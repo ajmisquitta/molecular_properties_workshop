@@ -1,8 +1,13 @@
-"""Build notebooks/03_electrostatic_energies_penetration.ipynb.  Run: python notebooks/_build/build_nb03.py"""
+"""Build notebooks/03_electrostatic_energies_penetration.ipynb.  Run: python notebooks/_build/build_nb03.py
+
+Conventions for the notebook text: every code cell is preceded by a short "what and why" note; "Your turn"
+cells ask students to write or change code; hints sit directly below each exercise; solutions and references
+are at the end. References carry an invisible <!-- CHECK-REF --> tag (search for it to verify citations).
+"""
 
 from pathlib import Path
 
-from nbtools import code, md, write
+from nbtools import code, hint, md, solution, write
 
 HERE = Path(__file__).resolve().parent
 cells = []
@@ -12,31 +17,47 @@ cells += [md(r"""
 # Notebook 3: Electrostatic interaction energies and the penetration energy
 
 **Distributed multipole models with Psi4 and horton-part.** Notation: Stone, *The Theory of Intermolecular
-Forces*, 2nd ed. Atomic units inside the code; energies shown in kJ/mol (kcal/mol in tables).
+Forces*, 2nd ed. [1]. Atomic units inside the code; energies shown in kJ/mol (kcal/mol in some tables).
 
-In Notebook 1 you computed single-centre and distributed multipoles for monomers. Here you will
+**Where we are going.** In Notebook 1 you computed single-centre and distributed multipoles for monomers. A model
+of the *interaction* between molecules is what we actually need, for example in a force field or to understand
+a hydrogen bond. In this notebook you will
 
-1. use them to compute the **electrostatic interaction energy** of two molecules, for any rank;
-2. compare with the exact first-order electrostatic energy $E^{(1)}_{\rm elst}$ from **SAPT(DFT)**, along
-   radial scans of three dimers: the water dimer, the formamide dimer and the neon dimer;
-3. discover where and why the multipole expansion fails, and define the **penetration energy**.
+1. use the multipoles to compute the **electrostatic interaction energy** of two molecules, at any rank;
+2. compare it with the exact first-order electrostatic energy $E^{(1)}_{\rm elst}$ from **SAPT(DFT)** [2–4] along
+   radial scans of three dimers (water, formamide, neon);
+3. see the single-centre expansion **break down** for a molecule as small as formamide, which is the sphere of
+   divergence you met with point charges, now for a real molecule;
+4. find what *no* multipole expansion can describe: the **penetration energy**.
 
 No quantum-chemistry calculation is needed: the SAPT(DFT) reference energies and the monomer moments are
-stored in `data/`. (Optional notebook A shows how to compute your own references.)
+stored in `data/`. (Optional notebook A shows how to compute your own.)
 
-**Time:** about 2.5 hours.
+**How to use this notebook.** Run the cells in order. Cells marked **Your turn** ask you to write or change code;
+each has a collapsed hint below it, and worked solutions are at the end. **Time:** about 3 hours.
+"""),
+md(r"""
+### Set-up
+
+**What:** imports, the choices you may want to change, and where the data live. **Why:** everything below
+reads from these settings, so changing `BASIS` or the data source here changes the whole notebook.
+
+* `REFERENCE_SOURCE`: use the stored SAPT(DFT) scans (`"stored"`) or your own from optional notebook A (`"mine"`).
+* `MOMENTS_SOURCE`: use stored monomer moments, or your own from Notebook 1.
+* `LMAX`: the highest rank used in the multipole models (the stored moments go up to 4).
+* `METHODS`: the partitioning methods of Notebook 1 (MBIS, L-ISA, ISA, GISA).
 """),
 code(r"""
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import MaxNLocator          # integer tick labels for ranks
 
-ROOT = Path.cwd().resolve()
+ROOT = Path.cwd().resolve()                         # find the repository root (the folder with pyproject.toml)
 while not (ROOT / "pyproject.toml").exists() and ROOT != ROOT.parent:
     ROOT = ROOT.parent
 
-from dmtools.geometry import Geometry
 from dmtools.interaction import (interaction_by_rank, interaction_by_site_pair, interaction_energy,
                                  point_charge_energy)
 from dmtools.io_formats import from_json
@@ -47,14 +68,15 @@ from dmtools.units import BOHR_TO_ANGSTROM, HARTREE_TO_KCALMOL, HARTREE_TO_KJMOL
 # ---- choices you can change ------------------------------------------------
 REFERENCE_SOURCE = "stored"      # "stored": data/reference;  "mine": data/reference/mine (optional notebook A)
 MOMENTS_SOURCE = "stored"        # "stored": data/precomputed; "mine": data/moments (Notebook 1)
-BASIS = "aug-cc-pvdz"
-LMAX = 4
+BASIS = "aug-cc-pvdz"            # basis of the stored calculations
+LMAX = 4                         # highest rank used in the multipole models
 METHODS = ["mbis", "lisa", "isa", "gisa"]
 # ------------------------------------------------------------------------------
 
-CODE = basis_code(BASIS)
+CODE = basis_code(BASIS)         # short tag used in file names, e.g. "avdz"
 REF_DIR = ROOT / ("data/reference" if REFERENCE_SOURCE == "stored" else "data/reference/mine")
 MOM_DIR = ROOT / ("data/precomputed" if MOMENTS_SOURCE == "stored" else "data/moments")
+# the three dimers: SAPT file stem, monomer file stems, and a label for plots
 SYSTEMS = {
     "water":     {"sapt": "sapt_water_dimer",     "A": "h2o_A_s22_2",       "B": "h2o_B_s22_2",       "label": "(H$_2$O)$_2$ (S22-2)"},
     "formamide": {"sapt": "sapt_formamide_dimer", "A": "formamide_A_s22_4", "B": "formamide_B_s22_4", "label": "(HCONH$_2$)$_2$ (S22-4)"},
@@ -62,13 +84,24 @@ SYSTEMS = {
 }
 print(f"references: {REF_DIR.relative_to(ROOT)}   moments: {MOM_DIR.relative_to(ROOT)}   basis: {BASIS}")
 """),
+md(r"""
+### Loading the data, and checking that it belongs together
+
+**What:** for each dimer, `load_system` reads the SAPT(DFT) scan and the multipole models of both monomers
+(single-centre `"total"` and each distributed method). `scan_energy` then computes the multipole interaction energy
+at every point of the scan, moving monomer B exactly as in the SAPT(DFT) calculation.
+
+**Why the checks?** A comparison is only meaningful if the multipoles describe the *same* monomers, with the same
+geometry, basis set and GRAC-corrected functional, as the reference. Otherwise differences could come from the
+mismatch rather than from the model. The `assert` statements stop the notebook if the files do not match.
+"""),
 code(r"""
 def load_system(name):
     # Load the SAPT(DFT) scan and the monomer models for one dimer, and check they belong together.
     s = dict(SYSTEMS[name])
     s["sapt"] = load_sapt(REF_DIR / f"{s['sapt']}_{CODE}.json")
     meta = s["sapt"]["meta"]
-    s["models"] = {}
+    s["models"] = {}                                   # kind -> (model of A, model of B)
     for kind in ["total"] + METHODS:
         fa, fb = MOM_DIR / f"{s['A']}_{CODE}_{kind}.json", MOM_DIR / f"{s['B']}_{CODE}_{kind}.json"
         if fa.exists() and fb.exists():
@@ -80,16 +113,25 @@ def load_system(name):
     for t, key in ((tA, "A"), (tB, "B")):
         if abs(t.meta["grac_shift"] - meta["grac_shift"][key]) > 1e-6:
             print(f"WARNING ({name}): GRAC shift of monomer {key} differs from the SAPT reference")
-    s["R"] = s["sapt"]["R_com_bohr"]                  # COM-COM distance (bohr)
-    s["f"] = s["sapt"]["R_factor"]                    # R / R_eq (S22x5 definition)
-    s["E1"] = s["sapt"]["elst1"]                      # SAPT(DFT) E(1)elst (hartree)
+    s["R"] = s["sapt"]["R_com_bohr"]                  # COM-COM distance at each scan point (bohr)
+    s["f"] = s["sapt"]["R_factor"]                    # f = R/R_eq (S22x5 definition, see Section 3)
+    s["E1"] = s["sapt"]["elst1"]                      # SAPT(DFT) E(1)elst at each point (hartree)
     return s
 
+
 def scan_energy(s, kind, lmax=LMAX, truncation="per_site", L=None):
-    # Multipole electrostatic energy (hartree) at every scan point: B is translated exactly as in the SAPT run.
+    # Multipole electrostatic energy (hartree) at every scan point.
+    # B.translate(shift) moves every site of B rigidly, exactly as in the SAPT(DFT) run;
+    # the moments themselves do not change because B is not rotated.
     A, B = s["models"][kind]
     return np.array([interaction_energy(A, B.translate(sh), lmax=lmax, truncation=truncation, L=L)
                      for sh in s["sapt"]["shift_bohr"]])
+
+
+def at(s, f):
+    # index of the scan point closest to f = R/R_eq
+    return int(np.argmin(np.abs(s["f"] - f)))
+
 
 data = {name: load_system(name) for name in SYSTEMS}
 for name, s in data.items():
@@ -108,10 +150,10 @@ $\rho_A$ and $\rho_B$ (nuclei and electrons) interact through
 $$E^{(1)}_{\rm elst} = \iint \frac{\rho_A(\mathbf r_1)\,\rho_B(\mathbf r_2)}{|\mathbf r_1-\mathbf r_2|}\, d^3r_1\,d^3r_2
 = \int \rho_A(\mathbf r)\, V_B(\mathbf r)\, d^3r .$$
 
-This is the first-order term of symmetry-adapted perturbation theory (SAPT): in SAPT(DFT) it is computed
-exactly from Kohn–Sham monomer densities (the GRAC-corrected PBE0 densities of Notebook 1).
+This is the first-order term of symmetry-adapted perturbation theory (SAPT). SAPT(DFT) [2–4] computes it exactly
+from Kohn–Sham monomer densities: here PBE0 [5] with the GRAC asymptotic correction [6], as in Notebook 1.
 
-**The multipole expansion** (Stone, ch. 3). If the two charge distributions do not overlap, the same energy
+**The multipole expansion** (Stone [1], ch. 3). If the two charge distributions do not overlap, the same energy
 is a sum over the multipoles of $A$ and $B$:
 
 $$U_{\rm elst} = \sum_{l_1\kappa_1}\sum_{l_2\kappa_2} Q^A_{l_1\kappa_1}\, T^{AB}_{l_1\kappa_1,l_2\kappa_2}(\mathbf R)\, Q^B_{l_2\kappa_2},
@@ -121,20 +163,24 @@ $$T^{AB}_{l_1\kappa_1,l_2\kappa_2}(\mathbf R) = \frac{(-1)^{l_1}}{(2l_1-1)!!\,(2
 R_{l_1\kappa_1}(\nabla)\,R_{l_2\kappa_2}(\nabla)\,\frac1R ,$$
 
 where $R_{l\kappa}(\nabla)$ is the solid harmonic with $x,y,z$ replaced by $\partial_X,\partial_Y,\partial_Z$
-(this follows from Hobson's theorem). Every term with ranks $(l_1, l_2)$ falls off as $R^{-(l_1+l_2+1)}$. Familiar special cases:
+(this follows from Hobson's theorem [7]). Every term with ranks $(l_1, l_2)$ falls off as $R^{-(l_1+l_2+1)}$.
+Familiar special cases:
 
 $$U_{qq} = \frac{q_Aq_B}{R},\qquad U_{q\mu} = -\frac{q_A\,\boldsymbol\mu_B\cdot\mathbf R}{R^3},\qquad
 U_{\mu\mu} = \frac{\boldsymbol\mu_A\cdot\boldsymbol\mu_B - 3(\boldsymbol\mu_A\cdot\hat{\mathbf R})(\boldsymbol\mu_B\cdot\hat{\mathbf R})}{R^3}.$$
 
 For **distributed** multipoles the same formula is applied to every pair of sites $a\in A$, $b\in B$, with
-$\mathbf R = \mathbf R_b - \mathbf R_a$, and summed.
+$\mathbf R = \mathbf R_b - \mathbf R_a$, and summed. In `dmtools` this is `interaction_energy(A, B, lmax=...)`.
 
 **Truncation.** We keep all terms with $l_1 \le L$ and $l_2 \le L$ ("per site", the default, $L = 4$). An
-alternative keeps all terms with $l_1 + l_2 \le L$, that is, all terms up to $R^{-(L+1)}$. `dmtools` offers both.
+alternative keeps all terms with $l_1 + l_2 \le L$, that is all terms up to $R^{-(L+1)}$ (`truncation="total"`).
 
-**Penetration.** The expansion is valid only if the charge distributions do not overlap. Real molecules
-have exponential density tails, so they *always* overlap a little. We define the **penetration energy** as
-what the multipole model misses:
+**When does the expansion converge?** Recall the point-charge notebook of this series
+(`01_multipole_expansion_point_charges.ipynb`): the multipole expansion of the potential of a charge distribution
+converges only *outside* the smallest sphere that encloses all of its charge, the **sphere of divergence**. For the
+interaction of two distributions, the series converges if the two enclosing spheres do not overlap. Real molecules
+have exponentially decaying electron densities with no edge, so strictly their spheres always overlap a little.
+We define the **penetration energy** as what the multipole model misses:
 
 $$E_{\rm pen}(R) = E^{(1)}_{\rm elst}(R) - U_{\rm elst}^{\rm mult}(R).$$
 """)]
@@ -143,36 +189,53 @@ $$E_{\rm pen}(R) = E^{(1)}_{\rm elst}(R) - U_{\rm elst}^{\rm mult}(R).$$
 cells += [md(r"""
 ## 2. First, test the machinery on point charges
 
-For point charges the exact energy is a simple Coulomb sum, so we can watch the multipole expansion
-converge. Two neutral "molecules" of four charges each, 8 bohr apart:
+**What:** two neutral "molecules" of four point charges each, 8 bohr apart. We compute their exact Coulomb
+energy, then the single-centre multipole energy with increasing rank $L$.
+
+**Why:** for point charges the exact answer is a simple sum, so we can check the `dmtools` code and watch the
+expansion converge before we trust it with real molecules. This is a reminder of the point-charge notebook.
 """),
 code(r"""
-rng = np.random.default_rng(1)
-qA = rng.normal(size=4); qA -= qA.mean(); pA = rng.normal(size=(4, 3)) * 0.7
-qB = rng.normal(size=4); qB -= qB.mean(); pB = rng.normal(size=(4, 3)) * 0.7 + [0.0, 0.0, 8.0]
-exact = point_charge_energy(qA, pA, qB, pB)
-print(f"exact Coulomb energy: {exact:.10f} E_h")
+rng = np.random.default_rng(1)                       # fixed seed: everyone gets the same charges
+qA = rng.normal(size=4); qA -= qA.mean()             # four charges summing to zero (a neutral "molecule")
+pA = rng.normal(size=(4, 3)) * 0.7                   # positions around the origin (bohr)
+qB = rng.normal(size=4); qB -= qB.mean()
+Z_B = 8.0                                            # distance between the two expansion centres (bohr)
+pB = rng.normal(size=(4, 3)) * 0.7 + [0.0, 0.0, Z_B]
+exact = point_charge_energy(qA, pA, qB, pB)          # sum_ij qA_i qB_j / r_ij
+rA = np.linalg.norm(pA, axis=1).max()                # radius of the sphere enclosing A's charges
+rB = np.linalg.norm(pB - [0, 0, Z_B], axis=1).max()
+print(f"exact Coulomb energy: {exact:.10f} E_h;   r_A + r_B = {rA + rB:.2f} bohr,  R = {Z_B} bohr")
 print(" L   U_mult (single centre)   error")
 for L in range(0, 9):
+    # single-centre models: the moments of all four charges about each molecule's centre, up to rank L
     A = SiteMultipoles(["A"], [[0, 0, 0]], point_charge_moments(qA, pA, [0, 0, 0], L)[None, :], L)
-    B = SiteMultipoles(["B"], [[0, 0, 8.0]], point_charge_moments(qB, pB, [0, 0, 8.0], L)[None, :], L)
+    B = SiteMultipoles(["B"], [[0, 0, Z_B]], point_charge_moments(qB, pB, [0, 0, Z_B], L)[None, :], L)
     U = interaction_energy(A, B)
     print(f"{L:2d}   {U:+.10f}         {U - exact:+.2e}")
 """),
 md(r"""
-The error falls by roughly the same factor with each rank: the expansion converges geometrically, with ratio
-of order $(r_A + r_B)/R$, where $r_A$ and $r_B$ are the radii of spheres enclosing each charge distribution.
+The error falls by roughly the same factor with each rank: the expansion converges geometrically, with a ratio of
+order $(r_A + r_B)/R$.
 
-> **Exercise 2.1.** Move molecule B closer (try $z = 3$). What happens to the convergence? Why?
+> **Exercise 2.1 (Your turn).** Change `Z_B` to `3.0` and rerun the cell. What happens to the convergence? Compare
+> $R$ with $r_A + r_B$ and explain, using what you learned about the sphere of divergence.
+"""),
+hint(r"""
+Look at whether the error keeps decreasing as $L$ grows. The printout gives $r_A + r_B$: are the two enclosing
+spheres still separated when $R = 3$ bohr?
 """)]
 
 # =============================================================================
 cells += [md(r"""
 ## 3. The reference: SAPT(DFT) electrostatic energies
 
-The stored scans translate monomer B rigidly away from A, along the shortest intermolecular contact (the
-hydrogen bond for water and formamide), the convention of the S22×5 database. $f = R/R_{\rm eq}$ scales that
-contact distance; $f = 1$ is the S22 equilibrium geometry. We plot against the centre-of-mass distance $R$.
+**What:** plot the reference energies $E^{(1)}_{\rm elst}$ for the three dimers along their scans.
+
+**Why:** this is the "truth" we will test the multipole models against. The scans start at the S22 equilibrium
+geometries [8] and move monomer B rigidly away along the shortest intermolecular contact (the hydrogen bond for water
+and formamide), as in the S22×5 database [9]. The factor $f = R/R_{\rm eq}$ scales that contact distance, with $f = 1$ at
+equilibrium. We plot against the centre-of-mass (COM) distance $R$, which is what the single-centre model uses.
 """),
 code(r"""
 fig, ax = plt.subplots(figsize=(7, 4))
@@ -183,67 +246,89 @@ ax.set(xlabel="centre-of-mass distance R / Å", ylabel=r"$E^{(1)}_{\rm elst}$ / 
        title="SAPT(DFT) first-order electrostatic energy", ylim=(-130, 5))
 ax.legend(); plt.show()
 for name, s in data.items():
-    i = int(np.argmin(np.abs(s["f"] - 1.0)))
+    i = at(s, 1.0)
     print(f"{name:9s}  R_eq(COM) = {s['R'][i] * BOHR_TO_ANGSTROM:.3f} A   E1elst(R_eq) = {s['E1'][i] * KJ:9.3f} kJ/mol"
           f" = {s['E1'][i] * HARTREE_TO_KCALMOL:8.3f} kcal/mol")
 """),
 md(r"""
-Note the neon dimer: its electrostatic energy is small but **not zero**, and it is attractive. Keep that
-in mind: every multipole moment of a neon atom is zero.
+Note the neon dimer: its electrostatic energy is small but **not zero**, and it is attractive. Keep that in mind:
+every multipole moment of a neon atom is zero.
 """)]
 
 # =============================================================================
 cells += [md(r"""
 ## 4. Long range: everything agrees
 
-Far apart, the multipole expansion must reproduce $E^{(1)}_{\rm elst}$. For two polar molecules the leading
-term is dipole–dipole, $\propto R^{-3}$.
+**What:** compare SAPT(DFT) with the single-centre (SC) and distributed (DM) models on a log–log plot, then
+split the distributed energy at $f = 2$ into contributions from each total rank $l_1 + l_2$.
+
+**Why:** far apart, there is no overlap, so *any* correct multipole model must reproduce $E^{(1)}_{\rm elst}$.
+This checks the whole chain (Psi4 → horton-part → `dmtools`) before we look at short range. On a log–log plot a power
+law $R^{-n}$ is a straight line of slope $-n$; for two dipolar molecules the leading term is dipole–dipole, $n = 3$.
 """),
 code(r"""
 s = data["water"]
-U_sc = scan_energy(s, "total")
-U_dm = scan_energy(s, "mbis")
+U_sc = scan_energy(s, "total")                     # single-centre, L = 4
+U_dm = scan_energy(s, "mbis")                      # distributed (MBIS), L = 4
 fig, ax = plt.subplots(figsize=(6.5, 4.2))
 ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -s["E1"] * KJ, "ko", label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
 ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -U_sc * KJ, "s--", mfc="none", label="single-centre, L = 4")
 ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -U_dm * KJ, "^-", mfc="none", label="distributed (MBIS), L = 4")
 Rg = np.array([4.0, 6.0])
-ax.loglog(Rg, 8.0 * (Rg / 4.0) ** -3, "k:", label="slope -3")
+ax.loglog(Rg, 8.0 * (Rg / 4.0) ** -3, "k:", label="slope -3")       # a guide to the eye
 ax.set(xlabel="R / Å", ylabel=r"$-E$ / kJ mol$^{-1}$", title="water dimer"); ax.legend(fontsize=8); plt.show()
 
-i = int(np.argmin(np.abs(s["f"] - 2.0)))
+i = at(s, 2.0)
 A, B = s["models"]["mbis"]
-Er = interaction_by_rank(A, B.translate(s["sapt"]["shift_bohr"][i])) * KJ
-print(f"distributed (MBIS) energy at f = 2.0 by total rank l1 + l2 (kJ/mol):")
+Er = interaction_by_rank(A, B.translate(s["sapt"]["shift_bohr"][i])) * KJ    # Er[l1, l2], summed over site pairs
+print("distributed (MBIS) energy at f = 2.0 by total rank l1 + l2 (kJ/mol):")
 for n in range(2 * LMAX + 1):
     print(f"  l1 + l2 = {n}:  {sum(Er[l1, n - l1] for l1 in range(LMAX + 1) if 0 <= n - l1 <= LMAX):+9.4f}")
 print(f"  sum: {Er.sum():+.4f}    SAPT: {s['E1'][i] * KJ:+.4f}")
 """),
 md(r"""
-> **Exercise 4.1.** For the distributed model the largest contribution at long range is $l_1+l_2 = 0$, the
-> interaction of the *atomic charges*. For the single-centre model, both molecules are neutral, so it is
-> $l_1 + l_2 = 2$ (dipole–dipole). Both add up to the same total. Explain how.
+> **Exercise 4.1.** For the distributed model the largest contribution at long range is $l_1+l_2 = 0$, the interaction
+> of the *atomic charges*. For the single-centre model both molecules are neutral, so the first non-zero term is
+> $l_1 + l_2 = 2$ (dipole–dipole). Both add up to the same total. How can that be?
+"""),
+hint(r"""
+Think about what the single-centre dipole is made of: shift the atomic charges and atomic dipoles to the COM
+(Notebook 1, Section 8). Which atomic terms end up in the molecular dipole?
+"""),
+md(r"""
+> **Exercise 4.2 (Your turn).** Make the same rank decomposition at $f = 2$ for the **single-centre** model. In the cell
+> below, use `interaction_by_rank` with the `"total"` models instead of `"mbis"`. Which total ranks are zero, and why?
+"""),
+code(r"""
+# Your turn (Exercise 4.2): rank decomposition of the single-centre energy at f = 2
+"""),
+hint(r"""
+Copy the last part of the previous cell and replace `s["models"]["mbis"]` by `s["models"]["total"]`. The single-centre
+models each have one site, so the sum over site pairs has a single term.
 """)]
 
 # =============================================================================
 cells += [md(r"""
 ## 5. The main comparison
 
-Now the whole scan, for each dimer: SAPT(DFT) against single-centre (SC) models of increasing rank and
-distributed (DM) models.
+**What:** the multipole energy along the whole scan for SC models ($L = 2, 4$) and DM models ($L = 0, 2, 4$),
+together with SAPT(DFT); below each, the error $U_{\rm mult} - E^{(1)}_{\rm elst}$.
+
+**Why:** this is the central question of the notebook: how close to $E^{(1)}_{\rm elst}$ can a multipole model get,
+and where does it fail? Watch three things: how the error changes with $R$, with rank, and between SC and DM.
 """),
 code(r"""
 fig, axes = plt.subplots(2, 2, figsize=(11, 7.5))
 for col, name in enumerate(["water", "formamide"]):
     s = data[name]
     x = s["f"]
-    ax, axe = axes[0, col], axes[1, col]
+    ax, axe = axes[0, col], axes[1, col]              # energies (top) and errors (bottom)
     ax.plot(x, s["E1"] * KJ, "k-", lw=2.5, label="SAPT(DFT)")
-    for L, ls in zip([2, 4], [":", "--"]):
+    for L, ls in zip([2, 4], [":", "--"]):            # single-centre models in blue
         U = scan_energy(s, "total", lmax=L)
         ax.plot(x, U * KJ, "C0" + ls, label=f"SC, L={L}")
         axe.plot(x, (U - s["E1"]) * KJ, "C0" + ls, label=f"SC, L={L}")
-    for L, ls in zip([0, 2, 4], [":", "-.", "-"]):
+    for L, ls in zip([0, 2, 4], [":", "-.", "-"]):    # distributed models in red
         U = scan_energy(s, "mbis", lmax=L)
         ax.plot(x, U * KJ, "C3" + ls, label=f"DM (MBIS), L={L}")
         axe.plot(x, (U - s["E1"]) * KJ, "C3" + ls, label=f"DM (MBIS), L={L}")
@@ -253,70 +338,106 @@ for col, name in enumerate(["water", "formamide"]):
     axe.set_ylim(-0.5 * abs(s["E1"].min()) * KJ, 0.5 * abs(s["E1"].min()) * KJ)
 axes[0, 0].legend(fontsize=8); plt.tight_layout(); plt.show()
 """),
+md(r"""
+**What:** the same comparison as numbers, at the equilibrium geometry ($f = 1$), for every method.
+**Why:** plots show trends; a table lets you compare methods and ranks quantitatively.
+"""),
 code(r"""
 print("Energies at the S22 equilibrium geometry (f = 1), kJ/mol")
-head = f"{'model':22s}" + "".join(f"{n:>13s}" for n in ("water", "formamide"))
-print(head)
+print(f"{'model':22s}" + "".join(f"{n:>13s}" for n in ("water", "formamide")))
 rows = [("SAPT(DFT) E1elst", None, None)] + [(f"SC, L={L}", "total", L) for L in (1, 2, 4)] + \
        [(f"DM {m.upper()}, L={L}", m, L) for m in METHODS for L in (0, 4)]
 for label, kind, L in rows:
     line = f"{label:22s}"
     for name in ("water", "formamide"):
         s = data[name]
-        i = int(np.argmin(np.abs(s["f"] - 1.0)))
+        i = at(s, 1.0)
         if kind is None:
             e = s["E1"][i]
-        elif kind in s["models"]:
+        else:
             A, B = s["models"][kind]
             e = interaction_energy(A, B.translate(s["sapt"]["shift_bohr"][i]), lmax=L)
-        else:
-            e = np.nan
         line += f"{e * KJ:13.3f}"
     print(line)
 """),
 md(r"""
-> **Exercise 5.1.** At $f = 1$, which is better: the single-centre model with $L = 4$, or the distributed
-> model with only atomic charges ($L = 0$)? Is the answer the same for water and formamide? Why does the
-> single-centre model do so much worse for formamide?
->
-> **Exercise 5.2.** How much do the four partitioning methods differ at $L = 4$? And at $L = 0$? What does that
-> tell you about where the method dependence of the atomic moments ends up?
-""")]
-
-# =============================================================================
-cells += [md(r"""
-### Convergence with rank at fixed separation
-
-At a fixed geometry, add ranks one at a time. A convergent series settles down; a divergent (asymptotic)
-one first improves and then gets worse.
+> **Exercise 5.1.** At $f = 1$, which is better: the single-centre model with $L = 4$, or the distributed model with
+> only atomic charges ($L = 0$)? Is the answer the same for water and formamide?
+"""),
+hint(r"""
+Compare each with the SAPT(DFT) value in the first row. For formamide, look also at how the SC energy changes from
+$L = 2$ to $L = 4$, and keep that in mind for Section 6.
+"""),
+md(r"""
+> **Exercise 5.2.** How much do the four partitioning methods differ at $L = 4$? And at $L = 0$? What does that tell you
+> about the method dependence of the atomic moments?
+"""),
+hint(r"""
+Read the spread (largest minus smallest) of the four DM values at $L=0$ and at $L=4$ for each dimer. Different methods
+put different amounts of the molecular charge distribution into the charges and into the higher atomic moments.
+"""),
+md(r"""
+> **Exercise 5.3 (Your turn).** Write your own function `charge_energy(A, B)` that computes the charge–charge energy
+> $\sum_{a\in A}\sum_{b\in B} q_a q_b / r_{ab}$ from two `SiteMultipoles` objects with numpy (the charges are `A.Q[:, 0]`,
+> the positions `A.positions`, in bohr). Check that it equals `interaction_energy(A, B, lmax=0)` for the MBIS water dimer at $f = 1$.
 """),
 code(r"""
-fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharey=False)
+# Your turn (Exercise 5.3)
+def charge_energy(A, B):
+    ...
+
+"""),
+hint(r"""
+`r_ab = np.linalg.norm(B.positions[None, :, :] - A.positions[:, None, :], axis=2)` gives all site–site distances
+as a matrix. Then use `np.sum(qA[:, None] * qB[None, :] / r_ab)`. Remember to translate B first:
+`B.translate(s["sapt"]["shift_bohr"][i])`.
+"""),
+md(r"""
+> **Exercise 5.4 (Your turn).** Recompute the water and formamide energies at $f = 1$ with the other truncation scheme,
+> `truncation="total", L=5` (all terms up to $R^{-6}$), and compare with the default (`per_site`, $L = 4$).
+"""),
+code(r"""
+# Your turn (Exercise 5.4)
+"""),
+hint(r"""
+`interaction_energy(A, B_shifted, truncation="total", L=5)`. The models hold moments up to rank 4, so with
+`truncation="total"` the terms kept are those with $l_1, l_2 \le 4$ and $l_1 + l_2 \le 5$.
+"""),
+md(r"""
+### Convergence with rank at fixed separation
+
+**What:** at fixed geometries, add ranks one at a time and plot the relative error.
+**Why:** a convergent series settles down as $L$ grows; a divergent (asymptotic) series first improves and then gets
+worse. This tells us whether adding ranks can ever fix the remaining error.
+"""),
+code(r"""
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
 for ax, name in zip(axes, ["water", "formamide"]):
     s = data[name]
     for fval, c in zip([0.9, 1.0, 1.2, 1.5], ["C3", "C1", "C2", "C0"]):
-        i = int(np.argmin(np.abs(s["f"] - fval)))
+        i = at(s, fval)
         sh = s["sapt"]["shift_bohr"][i]
         sc = [interaction_energy(s["models"]["total"][0], s["models"]["total"][1].translate(sh), lmax=L) for L in range(LMAX + 1)]
         dm = [interaction_energy(s["models"]["mbis"][0], s["models"]["mbis"][1].translate(sh), lmax=L) for L in range(LMAX + 1)]
         ax.plot(range(LMAX + 1), (np.array(sc) - s["E1"][i]) / abs(s["E1"][i]), c + "s--", mfc="none", label=f"SC, f={fval}")
         ax.plot(range(LMAX + 1), (np.array(dm) - s["E1"][i]) / abs(s["E1"][i]), c + "o-", label=f"DM, f={fval}")
     ax.axhline(0, color="k", lw=0.6)
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))       # ranks are integers
     ax.set(xlabel="rank L", ylabel=r"$(U_L - E^{(1)}_{\rm elst})/|E^{(1)}_{\rm elst}|$", title=s["label"], ylim=(-1.0, 1.0))
 axes[1].legend(fontsize=7, ncol=2); plt.tight_layout(); plt.show()
 """),
 md(r"""
-The distributed model converges quickly with rank, but **not to zero error** at short range: it converges to
-the wrong answer. The remaining difference is not a truncation error that more ranks could fix. It is the
-penetration energy.
+The distributed model converges quickly with rank, but **not to zero error** at short range: it converges to the wrong
+answer. That remaining difference cannot be fixed by more ranks. It is the penetration energy (Section 7).
 
-**Which atom pairs matter?** For the water dimer at equilibrium, the distributed energy split into site pairs:
+**Which atom pairs matter?** **What:** the distributed energy of the water dimer at equilibrium split into site pairs.
+**Why:** it shows that the total is a small difference of large site–site terms, which is why the *atomic* moments must be accurate.
 """),
 code(r"""
 s = data["water"]
-i = int(np.argmin(np.abs(s["f"] - 1.0)))
+i = at(s, 1.0)
 A, B = s["models"]["mbis"]
-P = interaction_by_site_pair(A, B.translate(s["sapt"]["shift_bohr"][i])) * KJ
+P = interaction_by_site_pair(A, B.translate(s["sapt"]["shift_bohr"][i])) * KJ     # P[a, b] in kJ/mol
 print("MBIS, L = 4, kJ/mol      " + "".join(f"{'B:' + b:>10s}" for b in B.labels))
 for a, row in zip(A.labels, P):
     print(f"{'A:' + a:24s} " + "".join(f"{v:10.3f}" for v in row))
@@ -325,27 +446,114 @@ print(f"sum = {P.sum():.3f} kJ/mol")
 
 # =============================================================================
 cells += [md(r"""
-## 6. The penetration energy
+## 6. When the single-centre expansion breaks down
 
-$E_{\rm pen} = E^{(1)}_{\rm elst} - U^{\rm DM}_{L=4}$. Plot it on a logarithmic scale against $R$.
+In the point-charge notebook you saw that a multipole expansion about one centre converges only outside the sphere
+that encloses all the charges. Here is the same lesson for a real molecule, and it is dramatic.
+
+**What:** take the distributed MBIS model of each monomer, which is a set of point multipoles at the atoms, and
+re-expand it about the molecule's COM up to a high rank, $L = 12$ (`model.extend(12).total(com, 12)`). Then compute
+the single-centre interaction energy for $L = 0, 1, \dots, 12$ and compare it with the distributed energy of the
+*same* model.
+
+**Why:** the single-centre expansion of this model is exact as $L \to \infty$ *if* it converges. Comparing with the
+distributed energy of the same model isolates the convergence question: there is no penetration and no
+partitioning error here, only the mathematics of the expansion. The series converges if the spheres enclosing the
+sites of A and B, with radii $r_A$ and $r_B$ about their COMs, do not overlap, that is if $R > r_A + r_B$.
+"""),
+code(r"""
+LBIG = 12                                              # highest single-centre rank to try
+fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.2), sharey=True)
+for ax, name in zip(axes, ["formamide", "water"]):
+    s = data[name]
+    dA, dB = s["models"]["mbis"]                       # distributed models (sites at the atoms)
+    cA, cB = s["models"]["total"][0].positions[0], s["models"]["total"][1].positions[0]   # the COMs
+    rA = np.linalg.norm(dA.positions - cA, axis=1).max()   # radius of the sphere enclosing A's sites
+    rB = np.linalg.norm(dB.positions - cB, axis=1).max()
+    scA = dA.extend(LBIG).total(cA, LBIG)              # re-expand the distributed model about the COM
+    scB = dB.extend(LBIG).total(cB, LBIG)
+    print(f"{name}: r_A + r_B = {(rA + rB) * BOHR_TO_ANGSTROM:.2f} A")
+    for fval in (0.8, 1.0, 1.2, 1.5, 2.0):
+        i = at(s, fval)
+        sh = s["sapt"]["shift_bohr"][i]
+        U_dm = interaction_energy(dA, dB.translate(sh))                  # the "exact" energy of this model
+        E = interaction_by_rank(scA, scB.translate(sh), lmax=LBIG)       # E[l1, l2]: compute once ...
+        U_sc = np.array([E[:L + 1, :L + 1].sum() for L in range(LBIG + 1)])   # ... then partial sums for each L
+        Rf = s["R"][i]
+        tag = "converges" if Rf > rA + rB else "diverges"
+        ax.semilogy(range(LBIG + 1), np.abs(U_sc - U_dm) * KJ + 1e-6, "o-", ms=4,
+                    label=f"f={fval}: R = {Rf * BOHR_TO_ANGSTROM:.2f} Å ({tag})")
+        if fval in (0.8, 1.0, 1.5):
+            print(f"  f = {fval}: U_DM = {U_dm * KJ:8.1f};  U_SC(L = 4, 8, 12) = "
+                  + ", ".join(f"{U_sc[L] * KJ:9.1f}" for L in (4, 8, 12)) + "  kJ/mol")
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set(xlabel="single-centre rank L", title=f"{s['label']}:  $r_A + r_B$ = {(rA + rB) * BOHR_TO_ANGSTROM:.2f} Å")
+    ax.legend(fontsize=8)
+axes[0].set_ylabel(r"$|U_{\rm SC}(L) - U_{\rm DM}|$ / kJ mol$^{-1}$")
+plt.tight_layout(); plt.show()
+"""),
+md(r"""
+For formamide the atoms lie up to 2 Å from the COM, so $r_A + r_B \approx 4$ Å, larger than the equilibrium COM–COM
+distance of 3.2 Å. Near equilibrium the single-centre series **diverges**: adding ranks makes it worse, without limit
+(hundreds or thousands of kJ/mol at $L = 12$). Beyond $R \approx 4$ Å it converges, to the distributed result. The
+distributed expansion is not affected, because its "spheres" are atomic in size.
+
+Close to the boundary, convergence is slow: the error falls roughly like $\left((r_A + r_B)/R\right)^L$, with
+odd–even oscillations. For water at $f = 0.8$ the ratio is $1.84/2.52 = 0.73$, so even $L = 12$ leaves an error of
+order 1 kJ/mol. The same ratio governed the point charges of Section 2 and of the point-charge notebook.
+
+This is why the single-centre $L = 4$ energy for formamide in Section 5 happened to land near SAPT(DFT): it is one
+term of a divergent series, and the agreement is an accident.
+
+> **Exercise 6.1.** Why does the single-centre series converge for water at all the separations shown, even at
+> $f = 0.8$? What would happen for a larger molecule, for example benzene?
+"""),
+hint(r"""
+Compare $R$ at $f = 0.8$ with $r_A + r_B$ for water, printed above. For benzene, estimate the distance of the H atoms
+from the ring centre (C–C 1.39 Å, C–H 1.09 Å), and compare $2r$ with typical intermolecular distances (3.5–5 Å).
+"""),
+md(r"""
+> **Exercise 6.2 (Your turn).** Repeat the analysis with a different partitioning method (for example `"gisa"`), or with
+> $L$ up to 16. Does the divergence depend on the method? Why or why not?
+"""),
+code(r"""
+# Your turn (Exercise 6.2)
+"""),
+hint(r"""
+Copy the cell above and change `"mbis"` to another method (and `LBIG` if you like). Ask whether the *convergence
+criterion* $R > r_A + r_B$ depends on the method.
+""")]
+
+# =============================================================================
+cells += [md(r"""
+## 7. The penetration energy
+
+**What:** $E_{\rm pen} = E^{(1)}_{\rm elst} - U^{\rm DM}_{L=4}$ for all three dimers, on a logarithmic scale against
+$R$, with a straight-line (exponential) fit over $1 \le f \le 1.75$.
+
+**Why:** the distributed model has converged with rank at these distances, so what remains is not a truncation error
+but a physical effect the multipole model cannot describe. Its sign, size and range tell us what it is. A straight line
+on a semilogarithmic plot means exponential decay, $E_{\rm pen} \propto e^{-\beta R}$.
 """),
 code(r"""
 grac = load_grac_cache(ROOT / "data/reference/grac_shifts.json")
 def ionisation_potential(molecule):
-    for k, v in grac.items():
+    # the Delta-SCF ionisation potential stored with the GRAC shift (hartree)
+    for v in grac.values():
         if v["molecule"] == molecule and v["basis"].lower() == BASIS.lower():
             return v["IP"]
     return np.nan
 
 fig, ax = plt.subplots(figsize=(7.5, 4.5))
 fits = {}
-for name, s, kind in [("water", data["water"], "mbis"), ("formamide", data["formamide"], "mbis"), ("neon", data["neon"], "mbis")]:
-    Epen = s["E1"] - scan_energy(s, kind)
+for name in ("water", "formamide", "neon"):
+    s = data[name]
+    Epen = s["E1"] - scan_energy(s, "mbis")
     R = s["R"]
-    ok = (s["f"] >= 1.0) & (s["f"] <= 1.75) & (np.abs(Epen) > 1e-7)
-    slope, icpt = np.polyfit(R[ok], np.log(np.abs(Epen[ok])), 1)
+    ok = (s["f"] >= 1.0) & (s["f"] <= 1.75) & (np.abs(Epen) > 1e-7)      # fitting window
+    slope, icpt = np.polyfit(R[ok], np.log(np.abs(Epen[ok])), 1)          # ln|E_pen| = icpt + slope * R
     fits[name] = -slope
-    line = ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(Epen) * KJ, "o", label=f"{s['label']}")[0]
+    line = ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(Epen) * KJ, "o", label=s["label"])[0]
     ax.semilogy(R[ok] * BOHR_TO_ANGSTROM, np.exp(icpt + slope * R[ok]) * KJ, "-", color=line.get_color(), lw=1)
 ax.set(xlabel="R / Å", ylabel=r"$|E_{\rm pen}|$ / kJ mol$^{-1}$", title=r"penetration energy $E^{(1)}_{\rm elst} - U^{\rm DM}_{L=4}$")
 ax.legend(); plt.show()
@@ -353,47 +561,68 @@ ax.legend(); plt.show()
 for name in fits:
     s = data[name]
     I = ionisation_potential(s["A"])
-    i = int(np.argmin(np.abs(s["f"] - 1.0)))
+    i = at(s, 1.0)
     Epen = (s["E1"] - scan_energy(s, "mbis"))[i]
     print(f"{name:9s}: E_pen(R_eq) = {Epen * KJ:8.3f} kJ/mol ({100 * Epen / s['E1'][i]:5.1f}% of E1elst);"
-          f"  fitted decay beta = {fits[name]:.2f} bohr^-1;  density decay 2*sqrt(2I) = {2 * np.sqrt(2 * I):.2f} bohr^-1")
+          f"  fitted beta = {fits[name]:.2f} bohr^-1;  density decay 2*sqrt(2I) = {2 * np.sqrt(2 * I):.2f} bohr^-1")
 """),
 md(r"""
 What the numbers say:
 
-* **Sign.** $E_{\rm pen}$ is *negative*: the true electrostatic interaction is **more attractive** than the
-  multipole model predicts.
+* **Sign.** $E_{\rm pen}$ is *negative*: the true electrostatic interaction is **more attractive** than the multipole
+  model predicts.
 * **Range.** It decays exponentially, roughly like the overlap of the two electron densities, which decay as
-  $e^{-2\sqrt{2I}\,r}$. No power series in $1/R$ can represent an exponential, which is why no finite (or
-  infinite) multipole expansion captures it. The fitted decay constants $\beta$ are somewhat *smaller* than
-  $2\sqrt{2I}$: an overlap of two exponential tails carries a polynomial prefactor ($\sim(1 + aR + \dots)e^{-aR}$),
-  which flattens the apparent slope, and a Gaussian basis set does not reproduce the true asymptotic tail.
-* **Noise floor.** Beyond about 5 Å the points level off. For water and neon this is numerical noise (around
-  $10^{-4}$ kJ/mol). For formamide the floor is higher: the neglected ranks $l > 4$, and the small difference
-  between SAPT's dimer-basis monomer densities and our monomer-basis ones, both start to matter there.
-* **Size.** At equilibrium it is a sizeable fraction of $E^{(1)}_{\rm elst}$ for the hydrogen-bonded dimers.
-* **Neon.** Every multipole of a neon atom vanishes, so $U_{\rm mult} = 0$ at every rank and *all* of
+  $e^{-2\sqrt{2I}\,r}$. No power series in $1/R$ can represent an exponential, so no multipole expansion captures it. The
+  fitted $\beta$ are somewhat *smaller* than $2\sqrt{2I}$: an overlap of two exponential tails carries a polynomial
+  prefactor ($\sim(1 + aR + \dots)e^{-aR}$), which flattens the apparent slope, and a Gaussian basis set does not
+  reproduce the true asymptotic tail.
+* **Size.** At equilibrium it is about a quarter of $E^{(1)}_{\rm elst}$ for the hydrogen-bonded dimers.
+* **Neon.** Every multipole of a neon atom vanishes, so $U_{\rm mult} = 0$ at every rank: *all* of
   $E^{(1)}_{\rm elst}$ is penetration.
+* **Noise floor.** Beyond about 5 Å the points level off: numerical noise for water and neon (about $10^{-4}$ kJ/mol); for
+  formamide also the neglected ranks $l > 4$ and the small difference between SAPT's dimer-basis monomer densities and
+  our monomer-basis ones.
 
-**Physical picture (Gauss's law).** Outside a spherical charge distribution, the field is that of a point
-charge at its centre. A neon atom is neutral, so from outside its potential is zero. A nucleus of the other
-atom that *enters* the electron cloud is no longer outside all of the electrons. It sees part of its
-partner's nuclear charge unscreened, and is attracted. The same happens, bond by bond, in water and formamide.
+**Physical picture (Gauss's law).** Outside a spherical charge distribution the field is that of a point charge at its
+centre; a neon atom is neutral, so from outside its potential is zero. A nucleus of the other atom that *enters* the
+electron cloud is no longer outside all of the electrons: it sees part of its partner's nuclear charge unscreened and
+is attracted. The same happens, bond by bond, in water and formamide. Models used in simulations add a damped
+"charge-penetration" term to the multipole electrostatics for this reason [10–12].
 
-> **Exercise 6.1.** Compare $E_{\rm pen}$ for the four partitioning methods at $f = 0.9$ and $f = 1.2$.
-> Is the penetration energy a property of the molecules, or of the model? (Hint: at long range all methods
-> agree; at short range they cannot all be "right".)
->
-> **Exercise 6.2.** Show that for two spherical, neutral atoms, each with an electron density that is a single
-> exponential, $E^{(1)}_{\rm elst}$ is negative at all separations.
->
-> **Exercise 6.3.** Repeat the fit of $\beta$ with `BASIS = "aug-cc-pvtz"` (when the stored aug-cc-pVTZ data are
-> available). Does $\beta$ move towards $2\sqrt{2I}$? Why might the basis set matter most for neon?
+> **Exercise 7.1 (Your turn).** Compute $E_{\rm pen}$ at $f = 0.9$, $1.0$ and $1.2$ for **all four** partitioning methods,
+> for water and formamide, and print a table. Is the penetration energy a property of the molecules or of the model?
+"""),
+code(r"""
+# Your turn (Exercise 7.1)
+"""),
+hint(r"""
+Loop over `METHODS` and over the three values of $f$; for each, `E_pen = s["E1"][i] - interaction_energy(A, B.translate(sh))`.
+For the second question, remember that all methods agree at long range, but at short range they cannot all be "right".
+"""),
+md(r"""
+> **Exercise 7.2.** A hydrogen atom is the simplest "spherical, neutral atom". Its potential (nucleus plus electron) is
+> $V(r) = (1 + 1/r)\,e^{-2r}$, and the electrostatic energy of two ground-state hydrogen atoms at distance $R$ is
+> $$E^{(1)}_{\rm elst}(R) = e^{-2R}\left(\frac1R + \frac58 - \frac{3R}{4} - \frac{R^2}{6}\right).$$
+> (a) Plot it. Where does it change sign? (b) Why is it attractive at large $R$ and repulsive at very short $R$?
+> (c) What would a multipole model predict?
+"""),
+hint(r"""
+(a) Plot it with numpy on $0.5 \le R \le 6$ bohr. (b) Write $E = Z_A V_B(R) - \int\rho^e_A V_B$: which term dominates when
+the nuclei are close, and which when A's electron cloud reaches into B's? (c) What are the multipole moments of a hydrogen atom?
+"""),
+md(r"""
+> **Exercise 7.3.** When the stored aug-cc-pVTZ data are available, repeat the fit with `BASIS = "aug-cc-pvtz"`. Does $\beta$
+> move towards $2\sqrt{2I}$? Why might the basis set matter most for neon?
+"""),
+hint(r"""
+Diffuse basis functions control the density tail, and the penetration energy at long range samples the tails only.
 """)]
 
 # =============================================================================
 cells += [md(r"""
-## 7. Summary
+## 8. Summary
+
+**What:** a four-panel summary for the water dimer. **Why:** one figure that collects the main messages.
 """),
 code(r"""
 s = data["water"]
@@ -407,13 +636,14 @@ ax = axes[0, 1]
 ax.plot(x, (Usc - s["E1"]) * KJ, "C0--", label="SC, L=4"); ax.plot(x, (U4 - s["E1"]) * KJ, "C3-", label="DM, L=4")
 ax.axhline(0, color="k", lw=0.6); ax.set(title=r"(b) $U - E^{(1)}_{\rm elst}$", ylabel="kJ/mol"); ax.legend()
 ax = axes[1, 0]
-i = int(np.argmin(np.abs(x - 1.0))); sh = s["sapt"]["shift_bohr"][i]
+i = at(s, 1.0); sh = s["sapt"]["shift_bohr"][i]
 for kind, c in (("total", "C0"), ("mbis", "C3")):
     A, B = s["models"][kind]
     ax.plot(range(LMAX + 1), [interaction_energy(A, B.translate(sh), lmax=L) * KJ for L in range(LMAX + 1)], c + "o-",
             label="SC" if kind == "total" else "DM (MBIS)")
 ax.axhline(s["E1"][i] * KJ, color="k", lw=2, label="SAPT(DFT)")
-ax.set(title="(c) rank convergence at f = 1", xlabel="L", ylabel="kJ/mol"); ax.legend()
+ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+ax.set(title="(c) rank convergence at f = 1", xlabel="rank L", ylabel="kJ/mol"); ax.legend()
 ax = axes[1, 1]
 ax.semilogy(s["R"] * BOHR_TO_ANGSTROM, np.abs(s["E1"] - U4) * KJ, "C3o")
 ax.set(title=r"(d) $|E_{\rm pen}|$ (MBIS)", xlabel="R / Å", ylabel="kJ/mol")
@@ -421,27 +651,175 @@ for a in axes[0]: a.set_xlabel(r"$f = R/R_{\rm eq}$")
 plt.suptitle("Water dimer: what multipole models get right and wrong"); plt.tight_layout(); plt.show()
 """),
 md(r"""
-* **Right:** the long-range electrostatics, including its anisotropy, at very low cost. Distributed multipoles
-  converge quickly with rank and remain accurate at much shorter range than single-centre multipoles.
-* **Wrong:** the **penetration energy**, an attractive, exponentially decaying contribution that arises because
-  real charge distributions overlap. It is invisible to any multipole expansion and is a sizeable fraction of
-  the electrostatic energy at equilibrium separations.
+* **Right:** the long-range electrostatics, including its anisotropy, at very low cost. Distributed multipoles converge
+  quickly with rank and remain valid at much shorter range than single-centre multipoles, whose expansion **diverges**
+  once the molecules' enclosing spheres overlap (Section 6), already for a molecule the size of formamide.
+* **Wrong:** the **penetration energy**, an attractive, exponentially decaying contribution that arises because real charge
+  distributions overlap. It is invisible to any multipole expansion and is about a quarter of the electrostatic energy at
+  equilibrium for hydrogen-bonded dimers.
 
-Models used in simulations therefore add a *damped* or *charge-penetration* term to the multipole electrostatics
-(for example, Slater-type charge densities built from MBIS shell parameters). Induction (from distributed
-polarisabilities) and dispersion are the subjects of later tutorials.
+Induction (from distributed polarisabilities) and dispersion are the subjects of later tutorials.
 
 ### Further exercises
 
-1. Use the other truncation scheme, `truncation="total"` with `L=5`, which keeps every term up to $R^{-6}$.
-   How do the conclusions change?
-2. Compare the four partitioning methods along the whole formamide scan. Where do they differ most?
-3. The S22 directory `data/xyz/s22/` contains 22 dimers. Choose one (e.g. the methane dimer, S22-8), compute
-   its monomer moments in Notebook 1 and its SAPT(DFT) scan (see `data/xyz/s22/README.md`), and repeat this
-   analysis. Is the methane dimer more like neon or more like water?
-4. (Harder) Build a simple penetration model: give each atom a Slater-type electron density with the
-   exponent of its outermost MBIS shell and the population that reproduces its charge, compute the overlap
-   correction to the charge–charge energy, and compare with $E_{\rm pen}$ for water.
+1. The directory `data/xyz/s22/` contains 22 dimers. Choose one (e.g. the methane dimer, S22-8), compute its monomer moments
+   with Notebook 1 and its SAPT(DFT) scan (see `data/xyz/s22/README.md`), and repeat this analysis. Is the methane dimer more
+   like neon or more like water?
+2. (Harder) Build a simple penetration model: give each atom a Slater-type electron density with the exponent of its outermost
+   MBIS shell and the population that reproduces its charge, compute the overlap correction to the charge–charge energy, and
+   compare with $E_{\rm pen}$ for water.
+"""),
+hint(r"""
+1. Methane is non-polar: its first non-vanishing moment is the octupole. What does that make the leading multipole term,
+   and how large will $U_{\rm mult}$ be compared with $E_{\rm pen}$?
+2. Use the formula of Exercise 7.2 generalised to Slater densities with exponent $\zeta$: the potential of a nucleus $Z$ plus
+   $N$ electrons in a $\zeta$-Slater cloud is $(Z-N)/r + N e^{-\zeta r}(1/r + \zeta/2)$. The MBIS shell parameters are in the
+   horton-part object (`part.cache.load("propars")`, Notebook 1).
+""", label="Hints for the further exercises")]
+
+# =============================================================================
+cells += [md(r"""
+## Solutions
+
+Try the exercises first. Each solution is collapsed; click to expand. Numbers are for the stored aug-cc-pVDZ data.
+"""),
+solution("2.1", r"""
+With `Z_B = 3.0` the errors no longer decrease steadily: they stall around $10^{-3}$ E$_h$ and change sign from rank to rank.
+The printout gives $r_A + r_B = 3.22$ bohr, larger than $R = 3$ bohr: the spheres enclosing the two sets of charges overlap,
+so we are inside the region where the expansion is not guaranteed to converge, exactly as in the point-charge notebook. The
+early terms can still look reasonable (an asymptotic series), but adding ranks does not help.
+"""),
+solution("4.1", r"""
+The single-centre dipole of a neutral molecule *contains* the atomic charges: shifting each atomic charge $q_a$ from its
+nucleus to the COM gives a contribution $q_a\mathbf d_a$ to the molecular dipole, in addition to the atomic dipoles. So the
+large charge–charge terms of the distributed model, together with the charge–dipole and dipole–dipole terms, are
+re-arranged by the single-centre expansion into molecular dipole–dipole, dipole–quadrupole, … terms. At long range both
+expansions converge to the same energy; they just distribute it differently among the ranks.
+"""),
+solution("4.2", r"""
+```python
+s = data["water"]
+A, B = s["models"]["total"]
+Er = interaction_by_rank(A, B.translate(s["sapt"]["shift_bohr"][at(s, 2.0)])) * KJ
+for n in range(2 * LMAX + 1):
+    print(n, sum(Er[l1, n - l1] for l1 in range(LMAX + 1) if 0 <= n - l1 <= LMAX))
+```
+The totals $l_1 + l_2 = 0$ and $1$ are zero because both molecules are neutral ($Q_{00} = 0$). The leading term is
+$l_1+l_2 = 2$ (dipole–dipole), followed by dipole–quadrupole ($l_1 + l_2 = 3$) and so on. The sum is close to the distributed
+value: at $f = 2$ both expansions converge.
+"""),
+solution("5.1", r"""
+* **Water:** the distributed charges alone ($L = 0$, MBIS: $-28.4$ kJ/mol) are closer to SAPT(DFT) ($-33.8$) than the
+  single-centre model at $L = 4$ ($-23.0$).
+* **Formamide:** the single-centre $L = 4$ value ($-124.5$) *seems* closer to SAPT(DFT) ($-106.7$) than the distributed
+  charges ($-70.2$). But the SC series jumps from $-42.1$ ($L = 2$) to $-124.5$ ($L = 4$): it is not converging. Section 6 shows
+  that it diverges at this distance ($-54.5$ at $L = 6$, $-340$ at $L = 12$), so its apparent success at $L = 4$ is an accident.
+"""),
+solution("5.2", r"""
+At $L = 4$ the four methods agree to within about 0.2 kJ/mol for water and 1.2 kJ/mol for formamide. At $L = 0$ they differ
+by about 3 kJ/mol (water) and 9 kJ/mol (formamide). The methods distribute the molecular charge density differently among
+the ranks: what one method puts in the charges another puts in the atomic dipoles and quadrupoles. Once the higher atomic
+moments are included, the description of the molecule's field outside the overlap region is nearly method independent.
+"""),
+solution("5.3", r"""
+```python
+def charge_energy(A, B):
+    qA, qB = A.Q[:, 0], B.Q[:, 0]
+    r = np.linalg.norm(B.positions[None, :, :] - A.positions[:, None, :], axis=2)   # r[a, b]
+    return float(np.sum(qA[:, None] * qB[None, :] / r))
+
+s = data["water"]; i = at(s, 1.0)
+A, B = s["models"]["mbis"]
+Bs = B.translate(s["sapt"]["shift_bohr"][i])
+print(charge_energy(A, Bs) * KJ, interaction_energy(A, Bs, lmax=0) * KJ)    # both -28.444 kJ/mol
+```
+"""),
+solution("5.4", r"""
+```python
+for name in ("water", "formamide"):
+    s = data[name]; i = at(s, 1.0); A, B = s["models"]["mbis"]; Bs = B.translate(s["sapt"]["shift_bohr"][i])
+    print(name, interaction_energy(A, Bs) * KJ, interaction_energy(A, Bs, truncation="total", L=5) * KJ)
+```
+Water: $-25.655$ (per site, $L = 4$) vs $-25.640$ kJ/mol (total, $L = 5$); formamide: $-79.203$ vs $-79.264$. The distributed
+expansion has converged, so the truncation scheme hardly matters. For the single-centre model it would matter much more.
+"""),
+solution("6.1", r"""
+For water $r_A + r_B = 1.84$ Å: the hydrogen atoms are only 0.9 Å from the COM. Even at $f = 0.8$, $R = 2.52$ Å $> r_A + r_B$,
+so the single-centre series converges (slowly). Benzene is much larger: the H atoms are about $1.39 + 1.09 = 2.48$ Å from the
+ring centre, so $r_A + r_B \approx 5$ Å, larger than typical benzene–benzene distances (3.5–5 Å). Its single-centre expansion
+would diverge at all relevant separations, which is why single-centre models are not used for molecules of that size.
+"""),
+solution("6.2", r"""
+Change `dA, dB = s["models"]["mbis"]` to another method (e.g. `"gisa"`). The **convergence criterion does not depend on the
+method**: $r_A$ and $r_B$ are set by the positions of the *sites* (the nuclei), which are the same for all methods. The size of
+the divergent terms depends a little on the atomic moments, but the series diverges for the same separations.
+"""),
+solution("7.1", r"""
+```python
+for name in ("water", "formamide"):
+    s = data[name]
+    for f in (0.9, 1.0, 1.2):
+        i = at(s, f); sh = s["sapt"]["shift_bohr"][i]
+        row = []
+        for meth in METHODS:
+            A, B = s["models"][meth]
+            row.append((s["E1"][i] - interaction_energy(A, B.translate(sh))) * KJ)
+        print(name, f, np.round(row, 2))
+```
+At $f = 1$: water $-8.18$ (MBIS), $-8.10$ (L-ISA), $-8.18$ (ISA), $-7.99$ (GISA) kJ/mol; formamide $-27.5$, $-26.3$, $-27.4$, $-26.8$.
+The penetration energy is defined *relative to a model*: its value at short range depends (a little) on how the density was
+partitioned, because there the multipole expansion of the different partitionings is no longer exact. Physically, though,
+the attractive, exponentially decaying overlap effect is a property of the molecules, and all methods agree that it is about
+a quarter of $E^{(1)}_{\rm elst}$ at equilibrium.
+"""),
+solution("7.2", r"""
+```python
+R = np.linspace(0.5, 6, 400)
+E = np.exp(-2 * R) * (1 / R + 5 / 8 - 3 * R / 4 - R**2 / 6)
+plt.plot(R, E * KJ); plt.axhline(0, color="k"); plt.xlabel("R / bohr"); plt.ylabel("kJ/mol"); plt.show()
+```
+(a) $E^{(1)}_{\rm elst}$ changes sign at $R \approx 1.38$ bohr: repulsive inside, attractive outside, and exponentially small
+at large $R$. (b) $E = Z_A V_B(R) - \int \rho^e_A V_B$, with $V_B(r) = (1 + 1/r)e^{-2r} > 0$: the potential of a neutral atom is
+positive everywhere (its nucleus is never completely screened). When the nuclei are very close, the nuclear term $Z_A V_B(R)$
+dominates (repulsion). At larger $R$, A's electron cloud extends further into the region near B's nucleus where $V_B$ is large, and
+the attractive electron term wins. (c) A hydrogen atom has no multipole moments at all ($q = 0$, and a spherical density has no
+higher moments), so any multipole model gives zero: all of $E^{(1)}_{\rm elst}$ is penetration, exactly as for neon.
+"""),
+solution("7.3", r"""
+One expects $\beta$ to move towards $2\sqrt{2I}$ as the basis set improves, since the density tail becomes more accurate. Neon is
+the most sensitive case: its penetration energy is tiny and comes entirely from the overlap of the outermost tails, which are
+described by the most diffuse basis functions.
+"""),
+solution("for the further exercises", r"""
+1. Methane is non-polar, with the octupole as its first non-vanishing moment, so the leading multipole term is octupole–octupole,
+   $\propto R^{-7}$, and $U_{\rm mult}$ is tiny. Like neon, its electrostatic energy is dominated by penetration.
+2. For each atom, use $(Z_a - N_a)/r + N_a e^{-\zeta_a r}(1/r + \zeta_a/2)$ with $N_a$ the electron population of the outer shell
+   model and $\zeta_a$ its exponent. The charge–charge energy between such smeared atoms minus the point-charge energy
+   $q_a q_b/r_{ab}$ is an exponentially decaying, attractive correction that recovers a large part of $E_{\rm pen}$; fitting one
+   scale factor per element is the basis of the models in refs. [10–12].
+""")]
+
+# =============================================================================
+cells += [md(r"""
+## References
+
+<!-- CHECK-REF: every entry below was written from memory; verify journal, volume, page and year. -->
+
+1. A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (Oxford University Press, 2013). <!-- CHECK-REF -->
+2. A. J. Misquitta and K. Szalewicz, *Chem. Phys. Lett.* **357**, 301 (2002). <!-- CHECK-REF -->
+3. A. J. Misquitta, R. Podeszwa, B. Jeziorski and K. Szalewicz, *J. Chem. Phys.* **123**, 214103 (2005). <!-- CHECK-REF -->
+4. A. Hesselmann, G. Jansen and M. Schütz, *J. Chem. Phys.* **122**, 014103 (2005). <!-- CHECK-REF -->
+5. C. Adamo and V. Barone, *J. Chem. Phys.* **110**, 6158 (1999) (PBE0). <!-- CHECK-REF -->
+6. M. Grüning, O. V. Gritsenko, S. J. A. van Gisbergen and E. J. Baerends, *J. Chem. Phys.* **114**, 652 (2001) (GRAC). <!-- CHECK-REF -->
+7. E. W. Hobson, *The Theory of Spherical and Ellipsoidal Harmonics* (Cambridge University Press, 1931). <!-- CHECK-REF -->
+8. P. Jurečka, J. Šponer, J. Černý and P. Hobza, *Phys. Chem. Chem. Phys.* **8**, 1985 (2006) (S22). <!-- CHECK-REF -->
+9. L. Gráfová, M. Pitoňák, J. Řezáč and P. Hobza, *J. Chem. Theory Comput.* **6**, 2365 (2010) (S22×5). <!-- CHECK-REF -->
+10. J.-P. Piquemal, N. Gresh and C. Giessner-Prettre, *J. Phys. Chem. A* **107**, 10353 (2003). <!-- CHECK-REF -->
+11. B. Wang and D. G. Truhlar, *J. Chem. Theory Comput.* **6**, 3330 (2010). <!-- CHECK-REF -->
+12. J. A. Rackers, Q. Wang, C. Liu, J.-P. Piquemal, P. Ren and J. W. Ponder, *Phys. Chem. Chem. Phys.* **19**, 276 (2017). <!-- CHECK-REF -->
+13. D. G. A. Smith *et al.*, *J. Chem. Phys.* **152**, 184108 (2020) (Psi4 1.4). <!-- CHECK-REF -->
+14. Y. Cheng, E. Cancès, V. Ehrlacher, A. J. Misquitta and B. Stamm, *J. Chem. Phys.* **162**, 074116 (2025) (horton-part, L-ISA). <!-- CHECK-REF -->
+15. T. Verstraelen *et al.*, *J. Chem. Theory Comput.* **12**, 3894 (2016) (MBIS). <!-- CHECK-REF -->
 """)]
 
 write(HERE.parent / "03_electrostatic_energies_penetration.ipynb", cells)
