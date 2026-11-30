@@ -15,7 +15,9 @@ Everything here follows three rules:
 Facts established with Psi4 1.11 (install/check_install.py):
 * after ``oeprop(wfn, "MULTIPOLE(4)", title=T)`` the arrays are the
   variables ``T DIPOLE``, ``T QUADRUPOLE``, ``T OCTUPOLE``, ``T HEXADECAPOLE``;
-* GRID_ESP reads ``grid.dat`` in angstrom and writes ``grid_esp.dat`` in E_h/e;
+* GRID_ESP reads ``grid.dat`` in the *units of the molecule input* (bohr for
+  molecules built here, angstrom for an angstrom input) and writes
+  ``grid_esp.dat`` in E_h/e;
 * ``dft_grac_shift`` is accepted; the GDMA add-on is not built in.
 """
 
@@ -196,15 +198,18 @@ def write_fchk(wfn, path) -> Path:
 def esp_on_points(wfn, points_bohr, workdir=None) -> np.ndarray:
     """Exact electrostatic potential (nuclei + electrons, E_h/e) at points given in bohr.
 
-    Uses Psi4's GRID_ESP, which reads grid.dat in angstrom; the files are
-    written in a scratch directory so nothing is left in the working directory.
+    Uses Psi4's GRID_ESP, which reads grid.dat in the units of the molecule
+    input (queried from the wavefunction's molecule, so this works for bohr
+    and angstrom inputs alike).  The files are written in a scratch directory.
     """
     psi4 = _psi4()
     pts = np.atleast_2d(np.asarray(points_bohr, dtype=float))
     tmp = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="dmtut_esp_"))
     tmp.mkdir(parents=True, exist_ok=True)
     with _in_directory(tmp):
-        np.savetxt("grid.dat", pts * BOHR_TO_ANGSTROM, fmt="%.12f")
+        units = str(wfn.molecule().units()).lower()
+        scale = BOHR_TO_ANGSTROM if units.startswith("ang") else 1.0
+        np.savetxt("grid.dat", pts * scale, fmt="%.12f")
         psi4.oeprop(wfn, "GRID_ESP")
         V = np.loadtxt("grid_esp.dat").reshape(-1)
     if V.size != len(pts):

@@ -163,8 +163,12 @@ def check_psi4(workdir: Path):
         v_if_bohr = dip @ r_bohr / np.linalg.norm(r_bohr) ** 3
         v_if_ang = dip @ r_ang / np.linalg.norm(r_ang) ** 3
         unit = "bohr" if abs(V - v_if_bohr) < abs(V - v_if_ang) else "angstrom"
-        report("GRID_ESP", True, f"V = {V:.4e}; dipole estimate {v_if_bohr:.4e} (bohr) / {v_if_ang:.4e} (Angstrom) -> grid.dat is in {unit}")
-        NOTES.append(f"GRID_ESP grid.dat units: {unit}")
+        mol_units = str(wfn.molecule().units())
+        consistent = unit.lower().startswith(mol_units.lower()[:3])
+        report("GRID_ESP", consistent, f"V = {V:.4e}; dipole estimate {v_if_bohr:.4e} (bohr) / {v_if_ang:.4e} (Angstrom) "
+               f"-> grid.dat read in {unit}; molecule input units: {mol_units}")
+        NOTES.append(f"GRID_ESP reads grid.dat in the molecule's input units ({mol_units} here); "
+                     "dmtools.psi4_driver.esp_on_points handles this automatically")
     except Exception as exc:  # noqa: BLE001
         report("GRID_ESP", False, str(exc))
 

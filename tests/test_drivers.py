@@ -118,3 +118,18 @@ def test_grac_shift_is_sensible(water):
 def test_grac_rejected_for_hf(water):
     with pytest.raises(ValueError):
         pd.run_scf(water["geom"], "hf", "cc-pvdz", grac_shift=0.1)
+
+
+def test_esp_independent_of_input_units(water):
+    """GRID_ESP reads grid.dat in the molecule's input units; esp_on_points must handle both."""
+    geom = water["geom"]
+    lines = ["0 1"] + [f"{s} {x:.12f} {y:.12f} {z:.12f}" for s, (x, y, z) in zip(geom.symbols, geom.coords_angstrom)]
+    lines += ["units angstrom", "symmetry c1", "no_com", "no_reorient"]
+    mol_ang = psi4.geometry("\n".join(lines), name="water_angstrom")
+    pd._set_options("cc-pvdz", None)
+    _, wfn_ang = psi4.energy("hf", molecule=mol_ang, return_wfn=True)
+    assert str(wfn_ang.molecule().units()).lower().startswith("ang")
+    pts = geom.center_of_mass() + np.array([[0.0, 0.0, 6.0], [4.0, -3.0, 2.0], [1.0, 1.0, -5.0]])
+    V_bohr_input = pd.esp_on_points(water["wfn"], pts)
+    V_ang_input = pd.esp_on_points(wfn_ang, pts)
+    np.testing.assert_allclose(V_ang_input, V_bohr_input, rtol=1e-6, atol=1e-9)
