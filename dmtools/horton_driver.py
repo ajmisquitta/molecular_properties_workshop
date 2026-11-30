@@ -185,7 +185,10 @@ def proatom_density(part, index: int, r) -> np.ndarray:
     """Spherical pro-atom density rho0_a(r) of atom `index` at distances r (bohr).
 
     MBIS: sum over Slater shells N S^3 exp(-S r) / (8 pi) from the fitted parameters.
-    Other stockholder methods (ISA, GISA, L-ISA, ...): horton-part's radial spline.
+    GISA, L-ISA: analytic basis-function expansion with the fitted shell populations
+                 (exactly what horton-part evaluates internally; splines of these
+                 functions oscillate in the far tail, where weights are ratios of tiny numbers).
+    ISA (numerical pro-atoms): horton-part's radial spline.
     """
     r = np.asarray(r, dtype=float)
     if type(part).__name__ == "MBISWPart":
@@ -196,6 +199,11 @@ def proatom_density(part, index: int, r) -> np.ndarray:
             N, S = propars[lo + 2 * ishell: lo + 2 * ishell + 2]
             out += N * S**3 * np.exp(-S * r) / (8 * np.pi)
         return out
+    if hasattr(part, "bs_helper") and getattr(part, "_ranges", None) is not None:
+        propars = np.asarray(part.cache.load("propars"))
+        populations = propars[part._ranges[index]: part._ranges[index + 1]]
+        return np.asarray(part.bs_helper.compute_proatom_dens(int(part.numbers[index]), populations, r, 0),
+                          dtype=float)
     spline = part.get_proatom_spline(index)
     return np.maximum(np.asarray(spline(r), dtype=float), 0.0)
 

@@ -137,13 +137,11 @@ def test_esp_independent_of_input_units(water):
     np.testing.assert_allclose(V_ang_input, V_bohr_input, rtol=1e-6, atol=1e-9)
 
 
-_SPLINE_XFAIL = pytest.mark.xfail(reason="pro-atoms evaluated from horton-part radial splines; tails inaccurate "
-                                         "(GISA/L-ISA need analytic Gaussian evaluation; ISA mismatch to investigate)",
-                                  strict=False)
+_ISA_XFAIL = pytest.mark.xfail(reason="ISA pro-atoms come from a radial spline; mismatch with horton-part's "
+                                      "stored weights still to be quantified", strict=False)
 
 
-@pytest.mark.parametrize("method", ["mbis", pytest.param("lisa", marks=_SPLINE_XFAIL),
-                                    pytest.param("isa", marks=_SPLINE_XFAIL), pytest.param("gisa", marks=_SPLINE_XFAIL)])
+@pytest.mark.parametrize("method", ["mbis", "lisa", pytest.param("isa", marks=_ISA_XFAIL), "gisa"])
 def test_aim_weights_at_points_match_horton(water, method):
     """Our w_a(r) at arbitrary points reproduces horton-part's own weights on its atomic grids."""
     _, part = hd.partition(water["dens"], method, lmax=2)
