@@ -76,7 +76,8 @@ def setup(memory: str = "2 GB", threads: int | None = None, output_file: str | N
     psi4.set_memory(memory)
     psi4.set_num_threads(threads or max(1, (os.cpu_count() or 2) // 2))
     if output_file:
-        psi4.core.set_output_file(str(output_file), append)
+        Path(output_file).resolve().parent.mkdir(parents=True, exist_ok=True)   # Psi4 cannot create directories
+        psi4.core.set_output_file(str(Path(output_file).resolve()), append)
     return psi4
 
 

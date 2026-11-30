@@ -100,7 +100,8 @@ def main(argv=None):
         return 0
 
     from dmtools import psi4_driver as pd  # noqa: PLC0415
-    out = Path(args.out)
+    out = Path(args.out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
     psi4 = pd.setup(args.memory, args.threads, str(out.with_suffix(".psi4.out")), append=True)
 
     # GRAC shifts
