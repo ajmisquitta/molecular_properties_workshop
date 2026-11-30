@@ -41,8 +41,10 @@ def test_references_helpers(tmp_path):
     assert lookup_grac(f, "nh3", "pbe0", "aug-cc-pvtz") is None
     doc = {"schema": "dmtools-sapt/1", "points": [
         {"R_factor": 2.0, "R_com_bohr": 8.0, "components_hartree": {"elst1": -0.001}},
-        {"R_factor": 1.0, "R_com_bohr": 4.0, "R_ref_bohr": 3.7, "components_hartree": {"elst1": -0.01, "total": -0.008}}]}
+        {"R_factor": 1.0, "R_com_bohr": 4.0, "R_ref_bohr": 3.7, "shift_bohr": [0.0, 0.0, 0.5],
+         "components_hartree": {"elst1": -0.01, "total": -0.008}}]}
     write_json_atomic(tmp_path / "s.json", doc)
     d = load_sapt(tmp_path / "s.json")
     assert list(d["R_factor"]) == [1.0, 2.0] and d["elst1"][0] == -0.01
     assert d["total"][0] == -0.008 and d["total"][1] != d["total"][1]      # NaN where missing
+    assert d["shift_bohr"].shape == (2, 3) and d["shift_bohr"][0, 2] == 0.5

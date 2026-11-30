@@ -76,7 +76,8 @@ def load_sapt(path) -> dict:
     """Load a SAPT scan file and return arrays sorted by R_factor.
 
     Returns a dict with 'meta' (everything except the points), 'R_factor',
-    'R_com_bohr', 'R_ref_bohr' and one array per component in hartree
+    'R_com_bohr', 'R_ref_bohr', 'shift_bohr' (translation of monomer B for each
+    point, shape (npts, 3)) and one array per component in hartree
     ('elst1', 'exch1', 'ind2', 'disp2', 'total', ... whatever was stored).
     """
     doc = json.loads(Path(path).read_text())
@@ -86,7 +87,8 @@ def load_sapt(path) -> dict:
     out = {"meta": {k: v for k, v in doc.items() if k != "points"},
            "R_factor": np.array([p["R_factor"] for p in pts]),
            "R_com_bohr": np.array([p["R_com_bohr"] for p in pts]),
-           "R_ref_bohr": np.array([p.get("R_ref_bohr", np.nan) for p in pts])}
+           "R_ref_bohr": np.array([p.get("R_ref_bohr", np.nan) for p in pts]),
+           "shift_bohr": np.array([p.get("shift_bohr", [np.nan] * 3) for p in pts])}
     keys = sorted({k for p in pts for k in p["components_hartree"]})
     for k in keys:
         out[k] = np.array([p["components_hartree"].get(k, np.nan) for p in pts])
