@@ -14,3 +14,8 @@ psi.*.clean
 *.out
 grid.dat
 grid_esp.dat
+
+# editor swap files
+*.swp
+*.swo
+*~
