@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dmtools"
+version = "0.1.0"
+description = "Support code for the distributed-multipoles tutorial (Psi4 + horton-part), in A. J. Stone's notation"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Alston Misquitta" }]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["dmtools"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

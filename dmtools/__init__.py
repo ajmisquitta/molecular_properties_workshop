@@ -1,0 +1,11 @@
+"""dmtools: support code for the distributed-multipoles tutorial.
+
+All conventions follow A. J. Stone, *The Theory of Intermolecular Forces*,
+2nd ed. (OUP, 2013): real, Racah-normalised regular solid harmonics R_lk,
+components ordered 0, 1c, 1s, 2c, 2s, ..., lc, ls within each rank l, and
+atomic units throughout.
+"""
+
+__version__ = "0.1.0"
+
+from . import harmonics  # noqa: F401
