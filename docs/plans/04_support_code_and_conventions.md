@@ -82,7 +82,7 @@ interaction_by_site_pair(A, B, lmax) -> np.ndarray
 # psi4_driver.py
 molecule_from_xyz(path, charge=0, mult=1) ; grac_shift(mol, functional, basis)
 run_scf(mol, functional, basis, grac) -> wfn ; total_moments(wfn, origin="COM", lmax=4) -> SiteMultipoles
-write_fchk(wfn, path) ; gdma(wfn, lmax=4) -> SiteMultipoles
+write_fchk(wfn, path)        # GDMA deferred: not in conda-forge Psi4
 
 # horton_driver.py
 load_density(fchk, grid="fine") -> (mol, grid, rho)

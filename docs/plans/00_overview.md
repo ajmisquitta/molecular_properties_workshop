@@ -56,7 +56,7 @@ properties/distributed_multipoles_tutorial/
 │   ├── moments.py                 # MultipoleSet / SiteMultipoles; Cartesian↔spherical; shifting; rotation
 │   ├── potential.py               # V from multipoles; exact ESP wrappers (Psi4 GRID_ESP / gbasis)
 │   ├── interaction.py             # T-functions, U_elst for site sets, rank decomposition
-│   ├── psi4_driver.py             # XYZ → psi4 molecule, GRAC shift, SCF, OEProp, fchk, GDMA
+│   ├── psi4_driver.py             # XYZ → psi4 molecule, GRAC shift, SCF, OEProp, fchk
 │   ├── horton_driver.py           # fchk → grid → density → horton-part (MBIS, LISA, ISA, GISA) → moments
 │   ├── io_formats.py              # JSON schema, ORIENT/GDMA punch (.mom) writer/reader
 │   └── plotting.py                # common plot styles
@@ -131,7 +131,7 @@ data/xyz/*.xyz ──NB1──► Psi4 (PBE0-GRAC) ──► total Q_lκ (COM)  
 ## 8. Additions (agreed 30 Nov 2026, now part of the plan)
 
 - **SAPT(DFT) references are stored and used by default** in NB3. Running SAPT(DFT) is moved to optional notebook A (`06_plan_nbA_optional_sapt_dft.md`). The production of all stored data is specified in `07_reference_data_production.md`.
-- **Add Stone's GDMA as a third distributed model.** Psi4 ships GDMA (`psi4.gdma(wfn)`), so DMA moments come for free in Stone's own convention. This allows a basis-set-dependence comparison: DMA moments shift with the basis, ISA-family moments hardly do. It is cheap and closes the loop with the book.
+- **GDMA (deferred, decided 30 Nov 2026).** Neither the conda-forge Psi4 1.11 nor the local Psi4 1.9.1 includes the GDMA add-on. GDMA is therefore **not part of the core pipeline**: the tutorial runs with the horton-part methods only. It can be added later with Stone's stand-alone `gdma` program reading the fchk files. The existing water GDMA file (`tests/data/h2o_gdma_Z4_L5.mom`) can already be used in NB1 as a stored illustration of the basis-partitioning approach (its total moments match BS-ISA's, while its charges differ by a factor of two).
 - **The Ne₂ case** (spherical atoms, zero multipole energy, non-zero E⁽¹⁾_elst) is the most persuasive single demonstration of penetration, and it costs almost nothing.
 - **Compute E⁽¹⁾_elst ourselves as ∫ρ_A V_B** on A's integration grid, using the same monomer densities as the multipoles. This removes the dimer- vs monomer-centred basis question from the penetration analysis, and it shows that "electrostatic energy = charge density of A in the potential of B".
 - **Use the CCSD(T) reference moments in `mom_pol_benchmark_bruno`** to show students how good PBE0-GRAC/aVTZ total moments are.

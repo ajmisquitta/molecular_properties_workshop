@@ -78,7 +78,7 @@
 - Table: q_O and q_H for MBIS, L-ISA, ISA, GISA (and GDMA, Mulliken for contrast, if included).
 - Bar chart of |Q^a_l| = (Σ_κ Q^a_lκ²)^½ against l for each site and method. This shows how fast atomic moments decay with rank (the "compactness" of the atoms).
 - AIM weight functions w_O(r) and w_H(r) in the molecular plane, and spherically averaged AIM densities on a log scale: exponential tails, MBIS shell structure.
-- **Optional, GDMA:** `psi4.gdma(wfn)` gives Stone's DMA moments directly. Repeat at aVDZ and aVTZ. DMA site charges move noticeably with basis; MBIS and L-ISA barely move. Discuss why: DMA partitions the basis set, while ISA partitions the density.
+- **Optional, GDMA (deferred: no GDMA in conda-forge Psi4; would need Stone's stand-alone `gdma` on the fchk).** For now, load the stored water file `tests/data/h2o_gdma_Z4_L5.mom` with `read_punch` as an illustration. If stand-alone GDMA is added later: Repeat at aVDZ and aVTZ. DMA site charges move noticeably with basis; MBIS and L-ISA barely move. Discuss why: DMA partitions the basis set, while ISA partitions the density.
 
 ### §10 Summary and hand-off
 - What we have: single-centre Q_lκ (COM) and distributed Q^a_lκ (several methods) for H₂O, Ne and formamide, all in one frame and one convention.
@@ -92,7 +92,7 @@
 5. (Harder) Prove that Q₁ of a neutral molecule is origin-independent using the shift formula, then show numerically that Q₂ is too for a molecule with zero dipole (CO₂).
 
 ## Pre-computed data needed
-`data/precomputed/{h2o,ne,formamide}_{avdz,avtz}.fchk`, `…_total.json`, `…_{mbis,lisa,isa,gisa,gdma}.json`, grac shifts, timing table.
+`data/precomputed/{h2o,ne,formamide}_{avdz,avtz}.fchk`, `…_total.json`, `…_{mbis,lisa,isa,gisa}.json (+ GDMA only if stand-alone gdma is added)`, grac shifts, timing table.
 
 ## Risks and checks
 - **Psi4 OEProp variable names and conventions** (raw vs traceless) differ between versions. Mitigation: wrap them in `psi4_driver` and unit-test with a point-charge-like check and the grid dipole.

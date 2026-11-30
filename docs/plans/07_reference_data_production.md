@@ -44,7 +44,7 @@ ccsdt_moments_<mol>.json                 # CCSD(T) reference moments (from mom_p
 ```
 <mol>_<basis>.fchk                       # monomer wavefunctions
 <mol>_<basis>_total.json                 # Psi4 OEProp total moments at the COM (dmtools schema)
-<mol>_<basis>_<method>.json              # distributed moments: mbis, lisa, isa, gisa, gdma (lmax = 4)
+<mol>_<basis>_<method>.json              # distributed moments: mbis, lisa, isa, gisa (lmax = 4); gdma deferred
 esp_<mol>_<basis>_<pointset>.npz         # exact ESP on planes, shells, isodensity surfaces, rays (for NB2)
 timings.json                             # wall times per step, so students can plan
 ```
