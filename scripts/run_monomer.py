@@ -35,7 +35,17 @@ from dmtools.references import basis_code, lookup_grac, store_grac, write_json_a
 
 
 def rank_diffs(Qa, Qb, lmax):
+    """Max |difference| of the components of each rank (e a0^l)."""
     return [float(np.max(np.abs(Qa[l * l:(l + 1) ** 2] - Qb[l * l:(l + 1) ** 2]))) for l in range(lmax + 1)]
+
+
+def rank_rel_diffs(Qa, Qb, lmax):
+    """|Q_l(a) - Q_l(b)| / max(|Q_l(b)|, 1e-3): relative error of each rank (rotationally invariant norms)."""
+    out = []
+    for l in range(lmax + 1):
+        sl = slice(l * l, (l + 1) ** 2)
+        out.append(float(np.linalg.norm(Qa[sl] - Qb[sl]) / max(np.linalg.norm(Qb[sl]), 1e-3)))
+    return out
 
 
 def main(argv=None):
@@ -116,24 +126,37 @@ def main(argv=None):
 
     # 4. partitioning
     run["methods"] = {}
+    run["failed_methods"] = {}
     for method in args.methods:
         t0 = time.time()
-        model, _ = hd.partition(dens, method, lmax=args.lmax)
+        try:
+            model, _ = hd.partition(dens, method, lmax=args.lmax)
+        except Exception as exc:  # noqa: BLE001  -- record and carry on with the other methods
+            run["failed_methods"][method] = f"{type(exc).__name__}: {exc}"
+            print(f"   {method:5s}: FAILED ({type(exc).__name__}: {exc}); continuing")
+            continue
         model.meta.update({"molecule": geom.name, "functional": args.functional, "basis": args.basis,
                            "grac_shift": shift})
         to_json(model, out / f"{tag}_{method}.json")
         write_punch(model, out / f"{tag}_{method}.mom", title=f"{geom.name} {method.upper()} distributed moments",
                     comments=[f"{args.functional}/{args.basis}, GRAC {shift}, horton-part"])
-        diffs = rank_diffs(model.total(com, args.lmax).Q[0], tot.Q[0], args.lmax)
+        summed = model.total(com, args.lmax).Q[0]
+        diffs = rank_diffs(summed, tot.Q[0], args.lmax)
+        rel = rank_rel_diffs(summed, tot.Q[0], args.lmax)
         dt = time.time() - t0
         run["methods"][method] = {"charges": model.Q[:, 0].tolist(), "sum_vs_psi4_max_by_rank": diffs,
+                                  "sum_vs_psi4_rel_by_rank": rel,
                                   "niter": model.meta.get("niter"), "time_s": dt}
         q = " ".join(f"{lab}{v:+.4f}" for lab, v in zip(model.labels, model.Q[:, 0]))
-        print(f"   {method:5s}: {q}; |sum - Psi4| by rank " + " ".join(f"{d:.1e}" for d in diffs) + f"  [{dt:.1f} s]")
+        print(f"   {method:5s}: {q}; rel. error of summed Q_l vs Psi4 " + " ".join(f"{d:.1e}" for d in rel)
+              + f"  [{dt:.1f} s]")
     write_json_atomic(out / f"{tag}_run.json", run)
-    worst = max(max(m["sum_vs_psi4_max_by_rank"][:3]) for m in run["methods"].values()) if run["methods"] else 0.0
-    if worst > 1e-3:
-        print(f"   WARNING: distributed moments (ranks 0-2) differ from Psi4 by {worst:.1e}; try --grid veryfine")
+    worst = max(max(m["sum_vs_psi4_rel_by_rank"][1:]) for m in run["methods"].values()) if run["methods"] else 0.0
+    if worst > 2e-3:
+        print(f"   WARNING: summed distributed moments differ from Psi4 by up to {worst:.1e} (relative); "
+              "try --grid veryfine")
+    if run["failed_methods"]:
+        print(f"   FAILED methods: {sorted(run['failed_methods'])} (details in {tag}_run.json)")
     print(f"   wrote {out}/{tag}_*")
     return 0
 

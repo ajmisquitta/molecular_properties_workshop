@@ -5,11 +5,12 @@
 # whose *_run.json exists are skipped unless FORCE=1.
 #
 #   BASIS=aug-cc-pvtz THREADS=8 MEMORY="16 GB" bash scripts/make_precomputed.sh
+# Output is also appended to logs/precompute_<basis code>.log (no need for tee).
 #   BASIS=aug-cc-pvdz bash scripts/make_precomputed.sh          # fast mode
 #   STAGE=monomers bash scripts/make_precomputed.sh             # only one stage (monomers | sapt)
 #
 # Long: run with nohup, e.g.
-#   nohup bash scripts/make_precomputed.sh > logs/precompute_avtz.log 2>&1 &
+#   nohup env BASIS=aug-cc-pvtz bash scripts/make_precomputed.sh > /dev/null 2>&1 &
 set -euo pipefail
 
 BASIS=${BASIS:-aug-cc-pvtz}
@@ -22,6 +23,7 @@ CODE=$(python -c "from dmtools.references import basis_code; print(basis_code('$
 PRE=data/precomputed
 REF=data/reference
 mkdir -p "$PRE" "$REF" logs
+exec > >(tee -a "logs/precompute_${CODE}.log") 2>&1
 
 echo "== make_precomputed: basis $BASIS ($CODE), threads $THREADS, memory $MEMORY, stage $STAGE"
 date
@@ -33,7 +35,11 @@ if [[ "$STAGE" == all || "$STAGE" == monomers ]]; then
     if [[ -f "$PRE/${stem}_${CODE}_run.json" && "$FORCE" != 1 ]]; then
       echo "-- $stem: done (skipped)"; continue
     fi
-    python scripts/run_monomer.py "$xyz" --basis "$BASIS" --methods mbis lisa isa gisa \
+    methods="mbis lisa isa gisa"
+    # A single atom is its own AIM: every partitioning gives the total moments, so MBIS suffices
+    # (and L-ISA appeared to fail for Ne in horton-part 1.2.0; traceback to be confirmed).
+    [[ "$stem" == ne ]] && methods="mbis"
+    python scripts/run_monomer.py "$xyz" --basis "$BASIS" --methods $methods \
            --outdir "$PRE" --threads "$THREADS" --memory "$MEMORY"
   done
 fi
