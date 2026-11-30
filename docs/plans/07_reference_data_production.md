@@ -18,6 +18,10 @@ Both bases are stored. A student who runs the fast mode themselves (optional not
 
 ## 2. Systems and geometries
 
+**Decided 30 Nov 2026:** stored SAPT(DFT) references are produced *only* for the core systems below.
+All 22 S22 dimers are provided as XYZ files (`data/xyz/s22/`, with an index and step-by-step instructions)
+so students can generate reference data themselves for further experimentation.
+
 | Dimer | Source | Monomers |
 |---|---|---|
 | (H₂O)₂ | S22 #2, taken from Psi4's bundled S22 database or BEGDB (not re-typed) | cut from the dimer, kept in the dimer frame |

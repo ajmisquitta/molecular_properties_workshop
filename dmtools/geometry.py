@@ -12,7 +12,8 @@ import numpy as np
 
 from .units import ANGSTROM_TO_BOHR, ATOMIC_MASSES, BOHR_TO_ANGSTROM
 
-__all__ = ["Geometry", "read_xyz", "write_xyz", "ATOMIC_NUMBERS"]
+__all__ = ["Geometry", "read_xyz", "write_xyz", "ATOMIC_NUMBERS", "contact_pair",
+           "scan_shift", "nuclear_repulsion", "dimer_psi4_string"]
 
 ATOMIC_NUMBERS = {s: i + 1 for i, s in enumerate(
     "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar".split())}
@@ -136,3 +137,82 @@ def write_xyz(symbols, coords_angstrom, path=None, comment: str = "") -> str:
     if path is not None:
         Path(path).write_text(text)
     return text
+
+
+# ---------------------------------------------------------------------------
+# Dimers and rigid-body scans
+# ---------------------------------------------------------------------------
+
+def contact_pair(A: Geometry, B: Geometry) -> tuple[int, int, float]:
+    """Indices (i in A, j in B) and distance (bohr) of the closest intermolecular atom pair."""
+    D = np.linalg.norm(A.coords[:, None, :] - B.coords[None, :, :], axis=2)
+    i, j = np.unravel_index(int(D.argmin()), D.shape)
+    return int(i), int(j), float(D[i, j])
+
+
+def scan_shift(A: Geometry, B: Geometry, factor: float, mode: str = "contact",
+               direction=None, ref_distance: float | None = None) -> tuple[np.ndarray, dict]:
+    """Rigid translation of B (bohr) for one point of a radial scan.
+
+    mode = "contact" : S22x5 convention (Grafova et al., JCTC 6, 2365 (2010)).
+                       B moves along the vector from atom i of A to atom j of B
+                       (the closest contact in the input geometry) so that this
+                       distance becomes factor * d_contact.
+    mode = "com"     : B moves along COM_A -> COM_B so the COM-COM distance
+                       becomes factor * R_com.
+    mode = "vector"  : B's COM is placed at COM_A + factor * ref_distance * u,
+                       with u = `direction` (unit vector) and ref_distance in
+                       bohr.  Used for atoms (e.g. Ne2 built from two copies of
+                       one atom at the origin).
+
+    Returns (shift, info) where info records the reference distance, the
+    direction and the resulting COM-COM and contact distances.
+    """
+    comA, comB = A.center_of_mass(), B.center_of_mass()
+    if mode == "contact":
+        i, j, d0 = contact_pair(A, B)
+        u = (B.coords[j] - A.coords[i]) / d0
+        shift = (factor - 1.0) * d0 * u
+        info = {"mode": mode, "contact_atoms": [i, j], "ref_distance": d0}
+    elif mode == "com":
+        v = comB - comA
+        d0 = float(np.linalg.norm(v))
+        u = v / d0
+        shift = (factor - 1.0) * d0 * u
+        info = {"mode": mode, "ref_distance": d0}
+    elif mode == "vector":
+        if direction is None or ref_distance is None:
+            raise ValueError("mode='vector' needs direction and ref_distance")
+        u = np.asarray(direction, dtype=float)
+        u = u / np.linalg.norm(u)
+        shift = comA + factor * ref_distance * u - comB
+        d0 = float(ref_distance)
+        info = {"mode": mode, "ref_distance": d0}
+    else:
+        raise ValueError("mode must be 'contact', 'com' or 'vector'")
+    Bs = B.translate(shift)
+    info.update({"factor": float(factor), "direction": u.tolist(), "shift": shift.tolist(),
+                 "R_com": float(np.linalg.norm(Bs.center_of_mass() - comA)),
+                 "R_min_contact": contact_pair(A, Bs)[2]})
+    if mode == "contact":
+        i, j = info["contact_atoms"]
+        info["R_ref_pair"] = float(np.linalg.norm(Bs.coords[j] - A.coords[i]))   # = factor * d_contact
+    return shift, info
+
+
+def nuclear_repulsion(*geoms: Geometry) -> float:
+    """Nuclear repulsion energy (hartree) of the combined system."""
+    Z = np.concatenate([g.numbers for g in geoms]).astype(float)
+    X = np.vstack([g.coords for g in geoms])
+    D = np.linalg.norm(X[:, None, :] - X[None, :, :], axis=2)
+    iu = np.triu_indices(len(Z), 1)
+    return float(np.sum(Z[iu[0]] * Z[iu[1]] / D[iu]))
+
+
+def dimer_psi4_string(A: Geometry, B: Geometry) -> str:
+    """Psi4 dimer block (two fragments separated by --), bohr, fixed frame."""
+    def frag(g):
+        return [f"{g.charge} {g.multiplicity}"] + [f"{s:<2s} {x:20.12f} {y:20.12f} {z:20.12f}"
+                                                  for s, (x, y, z) in zip(g.symbols, g.coords)]
+    lines = frag(A) + ["--"] + frag(B) + ["units bohr", "symmetry c1", "no_com", "no_reorient"]
+    return "\n".join(lines) + "\n"
