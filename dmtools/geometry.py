@@ -47,6 +47,7 @@ class Geometry:
     # -- constructors ----------------------------------------------------
     @classmethod
     def from_xyz(cls, path, charge: int = 0, multiplicity: int = 1, name: str | None = None) -> "Geometry":
+        """Read an XYZ file (angstrom) into a Geometry (bohr); `name` defaults to the file stem."""
         symbols, coords_ang, comment = read_xyz(path)
         name = name or Path(path).stem
         return cls(symbols, coords_ang * ANGSTROM_TO_BOHR, charge, multiplicity, name, {"comment": comment, "source": str(path)})
@@ -54,22 +55,27 @@ class Geometry:
     # -- properties --------------------------------------------------------
     @property
     def natom(self) -> int:
+        """Number of atoms."""
         return len(self.symbols)
 
     @property
     def numbers(self) -> np.ndarray:
+        """Atomic numbers Z_a."""
         return np.array([ATOMIC_NUMBERS[s] for s in self.symbols])
 
     @property
     def masses(self) -> np.ndarray:
+        """Most-abundant-isotope masses (u), used for the centre of mass."""
         return np.array([ATOMIC_MASSES[s] for s in self.symbols])
 
     @property
     def coords_angstrom(self) -> np.ndarray:
+        """Coordinates converted to angstrom."""
         return self.coords * BOHR_TO_ANGSTROM
 
     @property
     def nelectrons(self) -> int:
+        """Number of electrons: sum of Z_a minus the molecular charge."""
         return int(self.numbers.sum() - self.charge)
 
     def center_of_mass(self) -> np.ndarray:
@@ -88,10 +94,12 @@ class Geometry:
 
     # -- transformations -----------------------------------------------------
     def translate(self, d_bohr) -> "Geometry":
+        """Return a copy moved rigidly by d_bohr (3-vector, bohr)."""
         return Geometry(self.symbols, self.coords + np.asarray(d_bohr, float), self.charge,
                         self.multiplicity, self.name, dict(self.meta))
 
     def rotate(self, Rmat, center=None) -> "Geometry":
+        """Return a copy rotated actively by Rmat about `center` (default: the centre of mass)."""
         c = self.center_of_mass() if center is None else np.asarray(center, float)
         return Geometry(self.symbols, (self.coords - c) @ np.asarray(Rmat, float).T + c,
                         self.charge, self.multiplicity, self.name, dict(self.meta))
@@ -108,6 +116,7 @@ class Geometry:
         return "\n".join(lines) + "\n"
 
     def to_xyz(self, path=None, comment: str | None = None) -> str:
+        """Write the geometry as an XYZ file (angstrom); returns the text."""
         return write_xyz(self.symbols, self.coords_angstrom, path, comment if comment is not None else self.name)
 
 
@@ -212,6 +221,7 @@ def nuclear_repulsion(*geoms: Geometry) -> float:
 def dimer_psi4_string(A: Geometry, B: Geometry) -> str:
     """Psi4 dimer block (two fragments separated by --), bohr, fixed frame."""
     def frag(g):
+        """Lines of one Psi4 fragment: charge/multiplicity and atoms in bohr."""
         return [f"{g.charge} {g.multiplicity}"] + [f"{s:<2s} {x:20.12f} {y:20.12f} {z:20.12f}"
                                                   for s, (x, y, z) in zip(g.symbols, g.coords)]
     lines = frag(A) + ["--"] + frag(B) + ["units bohr", "symmetry c1", "no_com", "no_reorient"]

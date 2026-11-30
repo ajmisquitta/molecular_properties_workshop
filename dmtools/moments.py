@@ -253,13 +253,16 @@ class SiteMultipoles:
     # -- basic properties --------------------------------------------------
     @property
     def nsite(self) -> int:
+        """Number of expansion sites."""
         return len(self.labels)
 
     @property
     def charge(self) -> float:
+        """Total charge: sum of the rank-0 moments of all sites."""
         return float(np.sum(self.Q[:, 0]))
 
     def copy(self) -> "SiteMultipoles":
+        """Deep copy (positions, moments and meta are not shared)."""
         return SiteMultipoles(list(self.labels), self.positions.copy(), self.Q.copy(), self.lmax, dict(self.meta))
 
     def truncate(self, lmax: int) -> "SiteMultipoles":

@@ -49,6 +49,7 @@ def rank_rel_diffs(Qa, Qb, lmax):
 
 
 def main(argv=None):
+    """Command-line entry point (see the module docstring). Returns the exit status."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("xyz", help="monomer geometry (angstrom)")
     ap.add_argument("--name", help="molecule name (default: XYZ file stem)")

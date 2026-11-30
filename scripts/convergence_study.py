@@ -40,6 +40,7 @@ def rank_change(Qa, Qb, lmax):
 
 
 def main(argv=None):
+    """Command-line entry point (see the module docstring)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fchk")
     ap.add_argument("--grids", nargs="+", default=["fine:150", "veryfine:200", "ultrafine:250"],

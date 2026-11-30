@@ -53,14 +53,17 @@ class DensityOnGrid:
 
     @property
     def nelectrons(self) -> float:
+        """Integral of the electron density on the grid (should equal N)."""
         return float(self.grid.integrate(self.rho))
 
     @property
     def numbers(self) -> np.ndarray:
+        """Atomic numbers from the fchk file."""
         return np.asarray(self.mol.atnums)
 
     @property
     def coordinates(self) -> np.ndarray:
+        """Nuclear coordinates (bohr) from the fchk file; the frame Psi4 used."""
         return np.asarray(self.mol.atcoords)
 
     def density_at(self, points, chunk: int = 20000) -> np.ndarray:
@@ -75,6 +78,7 @@ class DensityOnGrid:
         return out
 
     def site_labels(self) -> list[str]:
+        """GDMA-style site labels numbered per element (O1, H1, H2, ...)."""
         count: dict[str, int] = {}
         out = []
         for z in self.numbers:

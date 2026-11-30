@@ -55,6 +55,7 @@ COMPONENTS = {  # our key: Psi4 variable names in order of preference
 
 
 def build(args):
+    """Monomers A, B and the list of (factor, translated B, scan info) for the requested scan."""
     A = Geometry.from_xyz(args.A, args.charge_A, args.mult_A)
     B = Geometry.from_xyz(args.B, args.charge_B, args.mult_B)
     direction = np.array(args.direction, float) if args.direction else None
@@ -67,6 +68,7 @@ def build(args):
 
 
 def main(argv=None):
+    """Command-line entry point (see the module docstring). Returns the exit status."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--A", required=True)
     ap.add_argument("--B", required=True)

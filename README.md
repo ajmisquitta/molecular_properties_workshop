@@ -24,6 +24,10 @@ If `environment.yml` cannot be solved on your machine:
 
 Windows users: work inside WSL2 (Ubuntu).
 
+## For developers
+
+How the code is organised, the data flow, conventions and file formats: `docs/code_guide.md`.
+
 ## Developer quick start (support package only)
 
 ```bash

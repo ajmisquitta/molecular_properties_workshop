@@ -4,6 +4,15 @@ All conventions follow A. J. Stone, *The Theory of Intermolecular Forces*,
 2nd ed. (OUP, 2013): real, Racah-normalised regular solid harmonics R_lk,
 components ordered 0, 1c, 1s, 2c, 2s, ..., lc, ls within each rank l, and
 atomic units throughout.
+
+Module map (layers; each uses only those below it; see docs/code_guide.md):
+
+    psi4_driver, horton_driver    drivers for Psi4 and horton-part (import them explicitly)
+    geometry, io_formats,         geometries and scans, file formats,
+    references, units             reference-data files, constants
+    potential, interaction        potential and interaction energy of multipole models
+    moments                       SiteMultipoles: shift, rotation, totals
+    harmonics                     solid harmonics in Stone's convention
 """
 
 __version__ = "0.1.0"

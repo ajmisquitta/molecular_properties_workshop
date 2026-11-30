@@ -28,15 +28,18 @@ from dmtools.units import ANGSTROM_TO_BOHR, BOHR_TO_ANGSTROM, HARTREE_TO_KJMOL  
 
 
 def locate_s22() -> Path:
+    """Path of databases/S22.py inside the installed Psi4."""
     import psi4  # noqa: PLC0415
     return Path(psi4.core.get_datadir()) / "databases" / "S22.py"
 
 
 def slug(text: str) -> str:
+    """File-name-safe lower-case version of a system name."""
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
 
 def main():
+    """Command-line entry point (see the module docstring)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("s22", nargs="?", help="path to Psi4's databases/S22.py")
     ap.add_argument("--out", default=str(ROOT / "data" / "xyz" / "s22"))

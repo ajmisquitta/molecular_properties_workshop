@@ -46,19 +46,23 @@ def write_json_atomic(path, obj) -> None:
 # ---------------------------------------------------------------------------
 
 def grac_key(molecule: str, functional: str, basis: str) -> str:
+    """Cache key '<molecule>|<functional>|<basis>' (lower-case functional and basis)."""
     return f"{molecule}|{functional.lower()}|{basis.lower()}"
 
 
 def load_grac_cache(path) -> dict:
+    """The whole GRAC cache as a dict ({} if the file does not exist)."""
     path = Path(path)
     return json.loads(path.read_text()) if path.exists() else {}
 
 
 def lookup_grac(path, molecule: str, functional: str, basis: str) -> dict | None:
+    """Cached GRAC entry for (molecule, functional, basis), or None."""
     return load_grac_cache(path).get(grac_key(molecule, functional, basis))
 
 
 def store_grac(path, molecule: str, result: dict) -> None:
+    """Add or replace the entry for `molecule` (result from psi4_driver.grac_shift)."""
     cache = load_grac_cache(path)
     cache[grac_key(molecule, result["functional"], result["basis"])] = {"molecule": molecule, **result}
     write_json_atomic(path, cache)
