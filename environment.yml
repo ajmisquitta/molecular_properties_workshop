@@ -1,0 +1,40 @@
+# Conda environment for the distributed-multipoles tutorial (primary route).
+#
+#   conda env create -f environment.yml
+#   conda activate dmtut
+#   pip install -e .                 # installs the tutorial's support package, dmtools
+#   python install/check_install.py
+#
+# Pins (Nov 2026):
+#   psi4 1.11       conda-forge builds exist for linux-64, osx-arm64 (Python 3.10-3.15)
+#   scipy < 1.17    required by horton-part 1.2.0
+#   numpy >= 2      required by qc-gbasis 1.0
+# Windows: use WSL2 (Ubuntu) and run the commands above inside it.
+name: dmtut
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - psi4=1.11
+  - numpy>=2
+  - scipy>=1.13,<1.17
+  - sympy
+  - pandas
+  - matplotlib
+  - plotly
+  - scikit-image          # marching cubes for isodensity surfaces (NB2)
+  - ipywidgets
+  - jupyterlab
+  - ipykernel
+  - pyyaml
+  - pytest
+  - cvxopt                # L-ISA solver
+  - quadprog
+  - pip
+  - pip:
+      - qc-iodata
+      - qc-grid>=0.0.9
+      - qc-gbasis>=1.0
+      - qpsolvers
+      - horton-part==1.2.0
+      - py3Dmol

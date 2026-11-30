@@ -1,0 +1,26 @@
+# Lightweight environment: runs NB2 and NB3 (and NB1 in RUN_MODE="precomputed")
+# from the stored data. No Psi4 or horton-part. Works natively on Windows too.
+#
+#   conda env create -f install/env-analysis-only.yml
+#   conda activate dm-analysis
+#   pip install -e .
+name: dm-analysis
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy>=2
+  - scipy
+  - sympy
+  - pandas
+  - matplotlib
+  - plotly
+  - scikit-image
+  - ipywidgets
+  - jupyterlab
+  - ipykernel
+  - pyyaml
+  - pytest
+  - pip
+  - pip:
+      - py3Dmol

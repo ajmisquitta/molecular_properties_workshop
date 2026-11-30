@@ -1,0 +1,30 @@
+# Fallback (split environments), part 2 of 2: horton-part and the analysis stack.
+# Use only if environment.yml cannot be solved on your platform.
+#   conda env create -f install/env-horton.yml && conda activate dm-horton && pip install -e .
+name: dm-horton
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy>=2
+  - scipy>=1.13,<1.17
+  - sympy
+  - pandas
+  - matplotlib
+  - plotly
+  - scikit-image
+  - ipywidgets
+  - jupyterlab
+  - ipykernel
+  - pyyaml
+  - pytest
+  - cvxopt
+  - quadprog
+  - pip
+  - pip:
+      - qc-iodata
+      - qc-grid>=0.0.9
+      - qc-gbasis>=1.0
+      - qpsolvers
+      - horton-part==1.2.0
+      - py3Dmol

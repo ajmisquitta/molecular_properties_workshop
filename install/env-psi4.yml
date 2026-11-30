@@ -1,0 +1,14 @@
+# Fallback (split environments), part 1 of 2: Psi4 only.
+# Use only if environment.yml cannot be solved on your platform.
+#   conda env create -f install/env-psi4.yml && conda activate dm-psi4 && pip install -e .
+name: dm-psi4
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - psi4=1.11
+  - numpy>=2
+  - scipy
+  - pyyaml
+  - pytest
+  - pip
