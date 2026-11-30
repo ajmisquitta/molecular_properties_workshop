@@ -467,6 +467,8 @@ if parts and dens is not None:
     line = O + t[:, None] * u
     fig, ax = plt.subplots(figsize=(7.5, 4))
     for m, part in parts.items():
+        if m not in ("mbis", "isa"):      # TODO: GISA/L-ISA pro-atoms need analytic evaluation (spline tails)
+            continue
         ax.plot(t * BOHR_TO_ANGSTROM, hd.aim_weights_at(part, line)[:, 1], label=f"{m}: $w_{{\\rm H1}}$")
     ax.axvline(0, color="k", lw=0.8); ax.axvline(np.linalg.norm(H1 - O) * BOHR_TO_ANGSTROM, color="k", lw=0.8)
     ax.set(xlabel="distance from O along the O-H1 bond / Å", ylabel="weight of H1", ylim=(-0.02, 1.02))
