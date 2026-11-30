@@ -25,7 +25,8 @@ from . import harmonics as h
 from .geometry import ATOMIC_NUMBERS
 from .moments import SiteMultipoles
 
-__all__ = ["DensityOnGrid", "load_density", "grid_moments", "partition", "METHODS"]
+__all__ = ["DensityOnGrid", "load_density", "grid_moments", "partition", "METHODS",
+           "proatom_density", "aim_weights_at"]
 
 _SYMBOLS = {z: s for s, z in ATOMIC_NUMBERS.items()}
 
@@ -174,3 +175,34 @@ def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int 
             "site_Z": dens.numbers.tolist()}
     model = SiteMultipoles(dens.site_labels(), dens.coordinates, Q, lmax, meta)
     return model, part
+
+
+# ---------------------------------------------------------------------------
+# Pro-atoms and AIM weight functions at arbitrary points (for plots)
+# ---------------------------------------------------------------------------
+
+def proatom_density(part, index: int, r) -> np.ndarray:
+    """Spherical pro-atom density rho0_a(r) of atom `index` at distances r (bohr).
+
+    MBIS: sum over Slater shells N S^3 exp(-S r) / (8 pi) from the fitted parameters.
+    Other stockholder methods (ISA, GISA, L-ISA, ...): horton-part's radial spline.
+    """
+    r = np.asarray(r, dtype=float)
+    if type(part).__name__ == "MBISWPart":
+        propars = np.asarray(part.cache.load("propars"))
+        lo = part._ranges[index]
+        out = np.zeros_like(r)
+        for ishell in range(part._nshells[index]):
+            N, S = propars[lo + 2 * ishell: lo + 2 * ishell + 2]
+            out += N * S**3 * np.exp(-S * r) / (8 * np.pi)
+        return out
+    spline = part.get_proatom_spline(index)
+    return np.maximum(np.asarray(spline(r), dtype=float), 0.0)
+
+
+def aim_weights_at(part, points) -> np.ndarray:
+    """Stockholder weights w_a(r) = rho0_a / sum_b rho0_b at points (bohr); shape (npts, natom)."""
+    pts = np.atleast_2d(np.asarray(points, dtype=float))
+    pro = np.column_stack([proatom_density(part, a, np.linalg.norm(pts - part.coordinates[a], axis=1))
+                           for a in range(part.natom)]) + 1e-100
+    return pro / pro.sum(axis=1, keepdims=True)

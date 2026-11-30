@@ -135,3 +135,19 @@ def test_esp_independent_of_input_units(water):
     V_bohr_input = pd.esp_on_points(water["wfn"], pts)
     V_ang_input = pd.esp_on_points(wfn_ang, pts)
     np.testing.assert_allclose(V_ang_input, V_bohr_input, rtol=1e-6, atol=1e-9)
+
+
+@pytest.mark.parametrize("method", ["mbis", "lisa", "isa", "gisa"])
+def test_aim_weights_at_points_match_horton(water, method):
+    """Our w_a(r) at arbitrary points reproduces horton-part's own weights on its atomic grids."""
+    _, part = hd.partition(water["dens"], method, lmax=2)
+    for a in range(part.natom):
+        grid = part.get_grid(a)
+        ref = np.asarray(part.cache.load(f"at_weights_{a}"))
+        if ref.shape[0] != grid.points.shape[0]:
+            pytest.skip("weights stored on a different grid for this method")
+        sel = slice(0, None, 7)                            # a subset is plenty
+        ours = hd.aim_weights_at(part, grid.points[sel])[:, a]
+        np.testing.assert_allclose(ours, ref[sel], atol=2e-6)
+    w = hd.aim_weights_at(part, water["geom"].coords + 0.3)
+    np.testing.assert_allclose(w.sum(axis=1), 1.0)

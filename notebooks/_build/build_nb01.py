@@ -307,7 +307,7 @@ if dens is not None:
     ax.contour(X * BOHR_TO_ANGSTROM, Z * BOHR_TO_ANGSTROM, rho, levels=[1e-3], colors="w", linewidths=1.5)
     ax.plot(atoms[:, 0] * BOHR_TO_ANGSTROM, atoms[:, 2] * BOHR_TO_ANGSTROM, "r+", ms=12)
     fig.colorbar(cs, label=r"$\log_{10}\,\rho_e$ / a.u.")
-    ax.set(xlabel="x / Å", ylabel="z / Å", title=r"water: $\rho_e$ in the molecular plane; white: $\rho=10^{-3}$")
+    ax.set(xlabel="x / Å", ylabel="z / Å", title="electron density in the molecular plane\n" + r"(white contour: $\rho_e = 10^{-3}$ a.u.)")
     ax.set_aspect("equal"); plt.show()
 """)]
 
@@ -389,9 +389,9 @@ if parts:
             hc = np.asarray(part.cache["history_charges"]); he = np.asarray(part.cache["history_entropies"])
         except Exception:
             continue
-        axes[0].plot(hc[:, 0], label=method)
+        axes[0].semilogy(np.abs(hc[:, 0] - hc[-1, 0]) + 1e-16, label=method)
         axes[1].semilogy(np.abs(he - he[-1]) + 1e-16, label=method)
-    axes[0].set(xlabel="iteration", ylabel="charge on O", title="convergence of q_O")
+    axes[0].set(xlabel="iteration", ylabel=r"$|q_O - q_O^{\rm final}|$", title="convergence of the O charge")
     axes[1].set(xlabel="iteration", ylabel="|S - S_final|", title="convergence of the KL entropy")
     for a in axes: a.legend()
     plt.tight_layout(); plt.show()
@@ -422,6 +422,64 @@ The atomic charges differ between methods: charges are not observables. The ques
 a model is how fast the **atomic** moments decrease with rank, because that controls how quickly a
 distributed expansion converges.
 """),
+md(r"""
+### Where does each atom live? The AIM weight functions
+
+The weight $w_a(\mathbf r)$ is the fraction of the density at $\mathbf r$ that is given to atom $a$. The
+weights sum to 1 everywhere. Below: $w_{\rm O}$ and $w_{\rm H}$ in the molecular plane for MBIS and ISA.
+The cyan line is the boundary where the weight equals ½, and the dashed white line is the $\rho = 10^{-3}$
+surface. (Needs the horton-part objects, so compute mode only.)
+"""),
+code(r"""
+if parts and dens is not None:
+    show = [m for m in ("mbis", "isa") if m in parts]
+    x = np.linspace(-3.0, 3.0, 151); z = np.linspace(-3.0, 3.0, 151)
+    X, Z = np.meshgrid(x, z)
+    plane = np.column_stack([X.ravel(), np.zeros(X.size), Z.ravel()])
+    centre = tot.positions[0]
+    pts = centre + plane @ R_STD
+    rho = dens.density_at(pts).reshape(X.shape)
+    atoms = (geom.coords - centre) @ R_STD.T
+    XA, ZA = X * BOHR_TO_ANGSTROM, Z * BOHR_TO_ANGSTROM
+    fig, axes = plt.subplots(len(show), 2, figsize=(9.5, 4.4 * len(show)), squeeze=False)
+    for row, m in enumerate(show):
+        W = hd.aim_weights_at(parts[m], pts)
+        for col, (a, lab) in enumerate([(0, "O"), (1, "H1")]):
+            ax = axes[row, col]
+            Wa = W[:, a].reshape(X.shape)
+            cs = ax.contourf(XA, ZA, Wa, levels=np.linspace(0, 1, 11), cmap="magma")
+            ax.contour(XA, ZA, Wa, levels=[0.5], colors="c", linewidths=2)
+            ax.contour(XA, ZA, rho, levels=[1e-3], colors="w", linestyles="--", linewidths=1)
+            ax.plot(atoms[:, 0] * BOHR_TO_ANGSTROM, atoms[:, 2] * BOHR_TO_ANGSTROM, "w+", ms=10)
+            ax.set(title=f"{m.upper()}: $w_{{\\rm {lab}}}(\\mathbf{{r}})$", xlabel="x / Å", ylabel="z / Å")
+            ax.set_aspect("equal")
+    fig.colorbar(cs, ax=axes, shrink=0.6, label="weight")
+    plt.show()
+else:
+    print("skipped: AIM weights need the horton-part objects (compute mode)")
+"""),
+code(r"""
+if parts and dens is not None:
+    # a cut along the O-H1 bond, extended beyond both atoms
+    O, H1 = geom.coords[0], geom.coords[1]
+    u = (H1 - O) / np.linalg.norm(H1 - O)
+    t = np.linspace(-1.5, 3.0, 400) / BOHR_TO_ANGSTROM        # bohr, measured from O along O->H1
+    line = O + t[:, None] * u
+    fig, ax = plt.subplots(figsize=(7.5, 4))
+    for m, part in parts.items():
+        ax.plot(t * BOHR_TO_ANGSTROM, hd.aim_weights_at(part, line)[:, 1], label=f"{m}: $w_{{\\rm H1}}$")
+    ax.axvline(0, color="k", lw=0.8); ax.axvline(np.linalg.norm(H1 - O) * BOHR_TO_ANGSTROM, color="k", lw=0.8)
+    ax.set(xlabel="distance from O along the O-H1 bond / Å", ylabel="weight of H1", ylim=(-0.02, 1.02))
+    ax2 = ax.twinx()
+    ax2.semilogy(t * BOHR_TO_ANGSTROM, dens.density_at(line), "k:", label=r"$\rho_e$")
+    ax2.set_ylabel(r"$\rho_e$ / a.u. (dotted)")
+    ax.legend(loc="center left", fontsize=8); plt.tight_layout(); plt.show()
+"""),
+md(r"""
+> **Exercise 9.0.** Where along the O–H bond does H take over ($w_{\rm H} = \tfrac12$)? Is it the bond
+> midpoint? Why is the hydrogen "atom" so small, and why does $w_{\rm H}$ fall again beyond the H nucleus?
+> Which method gives H the largest domain, and how does that relate to the H charges in the table below?
+"""),
 code(r"""
 labels = next(iter(models.values())).labels
 print("method " + "".join(f"{s:>10s}" for s in labels))
@@ -429,11 +487,12 @@ for method, model in models.items():
     print(f"{method:6s} " + "".join(f"{q:10.4f}" for q in model.Q[:, 0]))
 
 fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
-w = 0.8 / len(models)
+w = 0.8 / (len(models) + 1)
 for ax, site in zip(axes, [0, 1]):
     for k, (method, model) in enumerate(models.items()):
-        ax.bar(np.arange(LMAX + 1) + k * w, rank_magnitudes(model.Q[site]), width=w, label=method)
-    ax.bar(np.arange(LMAX + 1) - w, rank_magnitudes(tot.Q[0]), width=w, color="k", alpha=0.3, label="total (COM)")
+        ax.bar(np.arange(LMAX + 1) + (k - len(models) / 2) * w, rank_magnitudes(model.Q[site]), width=w, label=method)
+    ax.bar(np.arange(LMAX + 1) + (len(models) / 2) * w, rank_magnitudes(tot.Q[0]), width=w,
+           color="0.75", edgecolor="0.4", hatch="//", label="single-centre (COM)")
     ax.set_yscale("log"); ax.set_xticks(range(LMAX + 1))
     ax.set(xlabel="rank l", title=f"|Q_l| on {labels[site]}")
 axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[1].legend(fontsize=8)
