@@ -194,8 +194,8 @@ BASIS=aug-cc-pvdz bash scripts/make_precomputed.sh                # stored data 
 
 ## 11. Known issues
 
-* ISA weights evaluated at arbitrary points do not yet match horton-part's stored weights exactly (test marked xfail).
-* GISA/L-ISA analytic weight evaluation: written, still to be confirmed on macOS.
+* ISA weights evaluated at arbitrary points do not yet match horton-part's stored weights exactly (test marked
+  xfail). MBIS, GISA and L-ISA weights match (confirmed on macOS).
 * Grid and L-ISA basis convergence of the atomic moments: `scripts/convergence_study.py` to be run; the
   BS-ISA "set2" basis is to be added as a JSON basis file.
 * Exact E(1)elst from the monomer densities (∫ρ_A V_B) is planned but not yet implemented.
