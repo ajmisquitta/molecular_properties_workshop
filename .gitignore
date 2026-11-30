@@ -6,3 +6,11 @@ __pycache__/
 .DS_Store
 # large regenerable outputs (decide case by case before committing)
 *.fchk.tmp
+
+# run logs and Psi4 scratch output
+*.log
+timer.dat
+psi.*.clean
+*.out
+grid.dat
+grid_esp.dat

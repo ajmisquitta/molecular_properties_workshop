@@ -75,10 +75,12 @@ def to_json(model: SiteMultipoles, path=None, indent: int = 1) -> str:
 
 def from_json(source) -> SiteMultipoles:
     """Read a model from a JSON file path or JSON text."""
-    if isinstance(source, (str, Path)) and Path(str(source)).exists():
-        doc = json.loads(Path(source).read_text())
-    else:
+    # JSON text starts with '{'; anything else is a path.  (Do not probe the
+    # filesystem with the text itself: macOS raises ENAMETOOLONG for long strings.)
+    if isinstance(source, str) and source.lstrip().startswith("{"):
         doc = json.loads(source)
+    else:
+        doc = json.loads(Path(source).read_text())
     if doc.get("schema") != SCHEMA:
         raise ValueError(f"not a {SCHEMA} document (schema={doc.get('schema')!r})")
     if doc.get("units", {}).get("length", "bohr") != "bohr":

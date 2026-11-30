@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.metadata
 import os
 import subprocess
 import sys
@@ -68,7 +69,13 @@ def check_packages():
     for mod, name in mods:
         try:
             m = importlib.import_module(mod)
-            print(f"    {name:<14s} {getattr(m, '__version__', '?')}")
+            ver = getattr(m, "__version__", None)
+            if ver is None:
+                try:
+                    ver = importlib.metadata.version(name)
+                except Exception:  # noqa: BLE001
+                    ver = "?"
+            print(f"    {name:<14s} {ver}")
         except Exception as exc:  # noqa: BLE001
             print(f"    {name:<14s} {RED}not importable{RESET} ({type(exc).__name__}: {exc})")
 

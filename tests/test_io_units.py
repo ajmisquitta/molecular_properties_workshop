@@ -138,6 +138,16 @@ def test_json_round_trip(tmp_path):
     assert '"22c"' in to_json(m)
 
 
+def test_json_text_longer_than_path_limits():
+    """Regression: long JSON text must not be treated as a file name (macOS ENAMETOOLONG)."""
+    m = read_punch(GDMA)
+    m.meta["note"] = "x" * 5000            # exceed PATH_MAX on macOS (1024) and Linux (4096)
+    text = to_json(m)
+    assert len(text) > 4096
+    np.testing.assert_array_equal(from_json(text).Q, m.Q)
+    np.testing.assert_array_equal(from_json("  \n" + text).Q, m.Q)
+
+
 def test_json_rejects_wrong_schema():
     with pytest.raises(ValueError):
         from_json('{"schema": "something-else"}')
