@@ -271,6 +271,19 @@ class SiteMultipoles:
             raise ValueError(f"cannot truncate to lmax={lmax} > {self.lmax}")
         return SiteMultipoles(list(self.labels), self.positions.copy(), self.Q[:, : h.ncomp(lmax)], lmax, dict(self.meta))
 
+    def extend(self, lmax: int) -> "SiteMultipoles":
+        """Same sites with moments padded by zeros up to rank lmax (>= self.lmax).
+
+        Useful for re-expanding a distributed model about one centre to high rank: the
+        single-centre moments of rank l > self.lmax then come only from shifting the
+        lower-rank site moments (e.g. q_a d^l).
+        """
+        if lmax < self.lmax:
+            raise ValueError(f"cannot extend to lmax={lmax} < {self.lmax}; use truncate()")
+        Q = np.zeros((self.nsite, h.ncomp(lmax)))
+        Q[:, : self.Q.shape[1]] = self.Q
+        return SiteMultipoles(list(self.labels), self.positions.copy(), Q, lmax, dict(self.meta))
+
     def moment(self, site, lab: str) -> float:
         """Single component, e.g. m.moment('O', '21c') or m.moment(0, '10')."""
         i = self.labels.index(site) if isinstance(site, str) else int(site)

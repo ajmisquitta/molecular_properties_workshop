@@ -140,6 +140,16 @@ def _coeff_matrix(lmax: int) -> tuple[np.ndarray, tuple]:
     return C, monos
 
 
+@lru_cache(maxsize=None)
+def _sum_index(l1max: int, l2max: int):
+    """Monomials up to degree l1max + l2max, and idx[a, b] = position of m1[a] + m2[b] among them."""
+    m1, m2 = _monos_upto(l1max), _monos_upto(l2max)
+    order_monos = _monos_upto(l1max + l2max)
+    pos = {m: i for i, m in enumerate(order_monos)}
+    idx = np.array([[pos[(a[0] + b[0], a[1] + b[1], a[2] + b[2])] for b in m2] for a in m1], dtype=np.intp)
+    return order_monos, idx
+
+
 def T_matrix(R, l1max: int, l2max: int) -> np.ndarray:
     """Interaction functions T^{ab}_{tu}(R), R = R_b - R_a.
 
@@ -150,16 +160,16 @@ def T_matrix(R, l1max: int, l2max: int) -> np.ndarray:
     single = R.ndim == 1
     R = np.atleast_2d(R)
     D = coulomb_derivatives(R, l1max + l2max)
-    C1, m1 = _coeff_matrix(l1max)
-    C2, m2 = _coeff_matrix(l2max)
-    # Dmat[p, a, b] = d^(m1[a] + m2[b]) (1/R) for pair p
-    Dmat = np.empty((R.shape[0], len(m1), len(m2)))
-    for a, (i1, j1, k1) in enumerate(m1):
-        for b, (i2, j2, k2) in enumerate(m2):
-            Dmat[:, a, b] = D[(i1 + i2, j1 + j2, k1 + k2)]
+    C1, _ = _coeff_matrix(l1max)
+    C2, _ = _coeff_matrix(l2max)
+    # Dmat[p, a, b] = d^(m1[a] + m2[b]) (1/R) for pair p, gathered with a cached index table
+    order_monos, idx = _sum_index(l1max, l2max)
+    Darr = np.stack([D[m] for m in order_monos], axis=1)          # (npair, nmono(l1max + l2max))
+    Dmat = Darr[:, idx]                                           # (npair, nmono(l1max), nmono(l2max))
     s1 = np.array([(-1) ** l / _dfact(2 * l - 1) for l in range(l1max + 1) for _ in range(2 * l + 1)])
     s2 = np.array([1.0 / _dfact(2 * l - 1) for l in range(l2max + 1) for _ in range(2 * l + 1)])
-    T = np.einsum("ta,pab,ub->ptu", C1, Dmat, C2) * s1[None, :, None] * s2[None, None, :]
+    # T[p] = C1 @ Dmat[p] @ C2^T  (two matrix products; a single 4-index einsum is ~1000x slower at high rank)
+    T = np.matmul(np.matmul(C1[None, :, :], Dmat), C2.T[None, :, :]) * s1[None, :, None] * s2[None, None, :]
     return T[0] if single else T
 
 

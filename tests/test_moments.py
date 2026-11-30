@@ -210,3 +210,13 @@ def test_from_point_charges_total():
     q, p = cluster(n=4)
     sm = SiteMultipoles.from_point_charges(q, p, lmax=3)
     np.testing.assert_allclose(sm.total(np.zeros(3)).Q[0], M.point_charge_moments(q, p, lmax=3), atol=1e-12)
+
+
+def test_extend_pads_with_zeros_and_total_matches_point_charges():
+    q, p = cluster(n=5)
+    sm = SiteMultipoles.from_point_charges(q, p, lmax=0)
+    big = sm.extend(6)
+    assert big.lmax == 6 and np.all(big.Q[:, 1:] == 0.0)
+    np.testing.assert_allclose(big.total(np.zeros(3)).Q[0], M.point_charge_moments(q, p, lmax=6), atol=1e-10)
+    with pytest.raises(ValueError):
+        big.extend(3)
