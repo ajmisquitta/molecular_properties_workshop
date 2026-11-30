@@ -11,3 +11,4 @@ __version__ = "0.1.0"
 from . import harmonics  # noqa: F401
 from . import moments  # noqa: F401
 from .moments import SiteMultipoles  # noqa: F401
+from . import potential  # noqa: F401
