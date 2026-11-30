@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from nbtools import code, md, write
+from nbtools import code, hint, md, solution, write
 
 HERE = Path(__file__).resolve().parent
 cells = []
@@ -132,7 +132,13 @@ Q_{22c}=\tfrac{1}{\sqrt3}(\Theta_{xx}-\Theta_{yy}),\; Q_{22s}=\tfrac{2}{\sqrt3}\
 
 > **Exercise 1.1.** Use the polynomial for $R_{21c}$ printed above, and the definition of
 > $\Theta_{xz}$, to derive the factor $2/\sqrt3$ in $Q_{21c}=\tfrac{2}{\sqrt3}\Theta_{xz}$.
-
+"""),
+hint(r"""
+Write both quantities as integrals over $\rho$: $Q_{21c} = \int\rho\,R_{21c}$, and evaluate
+$\Theta_{xz}$ from its definition. The $r^2\delta_{\alpha\beta}$ term does not contribute to an
+off-diagonal element. Then eliminate $\int\rho\,xz$.
+"""),
+md(r"""
 **Origin dependence.** Moving the origin mixes lower ranks into higher ones
 ($\mathbf{Q}'_1 = \boldsymbol\mu + q\,\mathbf d$, and so on). Only the *first non-vanishing* moment is
 independent of the origin: for a neutral molecule, the dipole. We use the **centre of mass (COM)** as
@@ -164,6 +170,10 @@ share one set of axes.
 > **Exercise 2.1.** Why would a silent reorientation corrupt the *distributed* multipoles of molecule B
 > when they are later combined with those of molecule A in Notebook 3, even though the energy of B
 > alone is unchanged?
+"""),
+hint(r"""
+Which quantities in a `SiteMultipoles` object depend on the choice of axes, and which do not? The
+interaction energy of A and B depends on their *relative* position and orientation.
 """)]
 
 # =============================================================================
@@ -244,6 +254,14 @@ md(r"""
 >
 > **Exercise 4.2.** The quadrupole tensor $\Theta_{\alpha\beta}$ in the standard frame is printed below.
 > Check that it is traceless and diagonal, and that its elements agree with the $Q_{2\kappa}$ above.
+"""),
+hint(r"""
+**4.1.** $R_{lmc} \propto \cos m\phi$ and $R_{lms} \propto \sin m\phi$, times a function of $r$ and
+$\theta$. What does the reflection $y \to -y$ do to $\phi$? What does a rotation by $\pi$ about $z$ do to $\phi$?
+A component can be non-zero only if it is unchanged by every symmetry operation of the molecule.
+
+**4.2.** Use the relations in Section 1: the off-diagonal elements are proportional to $Q_{21c}$, $Q_{21s}$ and
+$Q_{22s}$; the diagonal follows from $Q_{20}$, $Q_{22c}$ and $\Theta_{xx}+\Theta_{yy}+\Theta_{zz}=0$.
 """),
 code(r"""
 q, mu_vec, theta = h.cartesian_rank2_from_spherical(tot_std.Q[0])
@@ -480,6 +498,11 @@ md(r"""
 > midpoint? Why is the hydrogen "atom" so small, and why does $w_{\rm H}$ fall again beyond the H nucleus?
 > Which method gives H the largest domain, and how does that relate to the H charges in the table below?
 """),
+hint(r"""
+Measure the crossover point on the cut and compare it with the O–H bond length (0.96 Å). At any point,
+the atom whose *pro-atom* density is largest takes the biggest share. How many electrons does the H pro-atom hold
+(look at the H charges)? Far from the molecule, which pro-atom density decays more slowly?
+"""),
 code(r"""
 labels = next(iter(models.values())).labels
 print("method " + "".join(f"{s:>10s}" for s in labels))
@@ -499,10 +522,16 @@ axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[1].legend(fontsize=8)
 plt.tight_layout(); plt.show()
 """),
 md(r"""
-> **Exercise 9.1.** Compare the atomic $|Q_l|$ with the single-centre $|Q_l|$ (grey bars). Why do the
+> **Exercise 9.1.** Compare the atomic $|Q_l|$ with the single-centre $|Q_l|$ (grey hatched bars). Why do the
 > single-centre moments grow with $l$ while the atomic ones do not? What does this imply for the
 > convergence of the two expansions (Notebooks 2 and 3)?
-
+"""),
+hint(r"""
+Move one atom's charge $q_a$ from its nucleus to the COM, a distance $d_a$ away, with the shift formula. Its
+rank-$l$ contributions grow like $q_a d_a^{\,l}$. Compare $d_a$ (about 1–2 bohr here) with the size of an atom's
+own density. For convergence, think of the ratio (size of the charge distribution)/(distance to the field point).
+"""),
+md(r"""
 **Basis-space partitioning, for contrast.** Stone's distributed multipole analysis (GDMA) assigns density
 via the basis functions rather than the density itself. The files in `data/examples` contain GDMA and BS-ISA
 (basis-space ISA, from CamCASP) moments for water, at a different geometry and level of theory.
@@ -521,6 +550,11 @@ partitionings, same molecule.
 
 > **Exercise 9.2.** Which of the methods computed above gives charges closest to BS-ISA? Is that what
 > you expect from the descriptions in Section 6?
+"""),
+hint(r"""
+BS-ISA is an ISA method whose pro-atoms are expanded in a (large) basis set. Which of the horton-part methods
+is the *unconstrained* ISA, and which restrict the shape of the pro-atoms? Remember that the example files are for
+a slightly different geometry and level of theory, so differences of about 0.01 e are not significant.
 """)]
 
 # =============================================================================
@@ -545,6 +579,101 @@ from several stockholder methods, all in one frame and in Stone's convention. Th
 4. (Harder) Prove from the shift formula that $\mathbf Q_1$ of a neutral molecule does not depend on the
    origin, then verify numerically that $\mathbf Q_2$ of a molecule with zero charge *and* zero dipole
    does not either.
+"""),
+hint(r"""
+1. CO$_2$ is linear and centrosymmetric (C–O = 1.16 Å). Which moments must vanish by symmetry? Use the result of
+   Section 1 on origin dependence.
+2. Diffuse functions mostly affect the *tail* of the density. Which moments weight the tail most heavily?
+3. Without GRAC the exchange–correlation potential decays too quickly, so the HOMO is too high and the density tail
+   too diffuse. The factor $r^l$ in $Q_{l\kappa}$ does the rest.
+4. Write $R_{l\kappa}(\mathbf r + \mathbf d)$ for $l = 1, 2$ explicitly and integrate against $\rho$. For the numerical
+   check, apply `shift(Q, d, LMAX)` with a few random vectors `d` and compare the rank-2 block.
+""", label="Hints for the further exercises")]
+
+# =============================================================================
+cells += [md(r"""
+## Solutions
+
+Try the exercises first. Each solution is collapsed; click to expand. Numbers quoted are for water B with
+PBE0-GRAC/aug-cc-pVDZ (the default settings); yours will differ slightly with other settings.
+"""),
+solution("1.1", r"""
+$R_{21c} = \sqrt3\,xz$, so $Q_{21c} = \sqrt3\int\rho\,xz$. From the definition,
+$\Theta_{xz} = \tfrac12\int\rho\,(3xz - r^2\delta_{xz}) = \tfrac32\int\rho\,xz$, so
+$\int\rho\,xz = \tfrac23\Theta_{xz}$ and
+
+$$Q_{21c} = \sqrt3\cdot\tfrac23\,\Theta_{xz} = \frac{2}{\sqrt3}\,\Theta_{xz}.$$
+
+The same argument gives $Q_{21s} = \tfrac{2}{\sqrt3}\Theta_{yz}$ and $Q_{22s} = \tfrac{2}{\sqrt3}\Theta_{xy}$, while
+$R_{22c} = \tfrac{\sqrt3}{2}(x^2-y^2)$ gives $Q_{22c} = \tfrac{1}{\sqrt3}(\Theta_{xx}-\Theta_{yy})$.
+"""),
+solution("2.1", r"""
+The charges ($l = 0$) do not depend on the axes, but the site **positions** and every moment component with
+$l \ge 1$ do: they are components of vectors and tensors referred to particular axes. The energy of B alone is the
+same in any frame, so a reorientation would go unnoticed in a monomer calculation. In Notebook 3, however, A and B are
+combined, and their *relative* position and orientation define the dimer. If B's sites and moments had been silently
+rotated or shifted into a different frame from A's, we would be computing the interaction of a *different* dimer:
+B would be displaced and its dipole (and higher moments) would point the wrong way.
+"""),
+solution("4.1", r"""
+In the standard frame the molecule lies in the $xz$ plane with the $C_2$ axis along $z$.
+
+* **Reflection $y \to -y$** (the molecular plane) sends $\phi \to -\phi$: $\cos m\phi$ is unchanged and
+  $\sin m\phi$ changes sign. A moment must be unchanged by a symmetry operation, so **all $s$ components vanish**.
+* **$C_2$ rotation about $z$** sends $\phi \to \phi + \pi$: $\cos m(\phi+\pi) = (-1)^m\cos m\phi$. Components with
+  **odd $m$ vanish**.
+
+What is left is $m$ even and cosine type: $Q_{l0}$, $Q_{l2c}$, $Q_{l4c}$, exactly the non-zero entries of the
+standard-frame table (for example $Q_{10}$, $Q_{20}$, $Q_{22c}$, $Q_{30}$, $Q_{32c}$, $Q_{40}$, $Q_{42c}$, $Q_{44c}$).
+The second mirror plane ($x \to -x$) gives nothing new.
+"""),
+solution("4.2", r"""
+Off-diagonal: $\Theta_{xz} = \tfrac{\sqrt3}{2}Q_{21c} = 0$, $\Theta_{yz} = \tfrac{\sqrt3}{2}Q_{21s} = 0$,
+$\Theta_{xy} = \tfrac{\sqrt3}{2}Q_{22s} = 0$, so the tensor is diagonal. Diagonal: $\Theta_{zz} = Q_{20} = -0.1003$;
+$\Theta_{xx} - \Theta_{yy} = \sqrt3\,Q_{22c} = \sqrt3 \times 2.0937 = 3.6264$; tracelessness gives
+$\Theta_{xx} + \Theta_{yy} = -\Theta_{zz} = 0.1003$. Hence $\Theta_{xx} = 1.8634$ and $\Theta_{yy} = -1.7630\ e\,a_0^2$, as printed.
+The large $\Theta_{xx} - \Theta_{yy}$ reflects the in-plane H atoms (positive charge along $\pm x$) and the
+out-of-plane lone pairs of O (negative charge along $\pm y$).
+"""),
+solution("9.0", r"""
+* The crossover $w_{\rm H} = \tfrac12$ lies about 0.8 Å from O, well beyond the bond midpoint (0.48 Å). Close to the
+  bond, the O pro-atom (about 8.8 electrons) is much larger than the H pro-atom (about 0.6 electrons), so O claims most of the
+  density along the bond.
+* The H "atom" is small because H has given away about 0.4 e to O; its pro-atom holds only about 0.6 electrons and is compact.
+* Beyond the H nucleus, $w_{\rm H}$ falls again: far from the molecule the most slowly decaying pro-atom wins, and that is the
+  O pro-atom (its outer shell is more diffuse than the H pro-atom). Stockholder partitioning gives the outermost density tail to O.
+* A larger H domain means more electrons for H, so a smaller positive charge: the ordering of the domains along the cut follows
+  the ordering of the H charges in the table (smallest $q_{\rm H}$, largest domain).
+"""),
+solution("9.1", r"""
+The single-centre moments are referred to the COM. Shifting an atomic charge $q_a$ from its nucleus to the COM, a distance
+$d_a$ away, adds terms of order $q_a d_a^{\,l}$ at every rank. For water, $q_{\rm H} \approx 0.4$ e and $d_{\rm H} \approx 1.6$
+bohr, so these grow with $l$. The *atomic* moments, by contrast, measure only the small departure of each nearly spherical atom
+from a point charge, so they are small and do not grow.
+
+For convergence: the potential of a charge distribution enclosed in a sphere of radius $a$ is expanded in powers of $a/r$. For the
+single-centre model, $a$ is the size of the whole molecule. For each atom it is only the atomic size, and the distances that
+matter are atom–atom distances. Distributed expansions therefore converge faster and remain valid closer to the molecule:
+Notebooks 2 and 3 show this quantitatively.
+"""),
+solution("9.2", r"""
+BS-ISA gives $q_{\rm O} = -0.838$. Of the horton-part methods, **ISA** ($-0.826$) and **L-ISA** ($-0.821$) are closest, followed by
+MBIS ($-0.860$) and GISA ($-0.813$). This is expected: BS-ISA is an ISA in which the pro-atoms are expanded in a large basis, so it
+approaches the unconstrained ISA limit. MBIS (a few Slater shells) and GISA (a small Gaussian basis) restrict the pro-atom shapes more.
+The example file is for a slightly different geometry and level of theory, so differences of about 0.01 e are not significant.
+"""),
+solution("for the further exercises", r"""
+1. CO$_2$ is neutral and centrosymmetric, so $q = 0$ and $\boldsymbol\mu = 0$: the **quadrupole** is the first non-vanishing
+   moment, and it is origin-independent (exercise 4 below). The total octupole also vanishes by inversion symmetry.
+2. Typically the dipole changes very little, and the changes grow with rank: the higher moments weight the density tail
+   ($\propto r^l$), which is what the extra diffuse functions describe.
+3. With `GRAC = 0` the density tail is too diffuse. The dipole changes slightly; the octupole and hexadecapole change much more,
+   again because of the factor $r^l$. This is why SAPT(DFT) and these tutorials use the asymptotic correction.
+4. $R_{1\kappa}(\mathbf r+\mathbf d) = R_{1\kappa}(\mathbf r) + R_{1\kappa}(\mathbf d)$, so $\mathbf Q'_1 = \mathbf Q_1 + q\,\mathbf d$,
+   which equals $\mathbf Q_1$ when $q = 0$. For $l = 2$, $R_{2\kappa}(\mathbf r+\mathbf d)$ contains terms of degree 2, 1 and 0 in
+   $\mathbf r$. The degree-1 terms give contributions linear in $\boldsymbol\mu$ and the degree-0 terms contributions proportional
+   to $q$. Both vanish if $q = 0$ and $\boldsymbol\mu = 0$, so $\mathbf Q'_2 = \mathbf Q_2$. Numerically: `shift(Q, d, 4)[4:9]` equals
+   `Q[4:9]` for any `d` when `Q[0:4]` are zero.
 """)]
 
 write(HERE.parent / "01_multipoles_psi4_hortonpart.ipynb", cells)
