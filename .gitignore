@@ -22,3 +22,11 @@ grid_esp.dat
 
 # local scratch (never committed)
 _scratch/
+
+# student / local outputs (stored reference data lives in data/precomputed and data/reference)
+data/moments/
+data/reference/mine/
+logs/
+*.json.tmp
+*.psi4.out
+*_psi4.out
