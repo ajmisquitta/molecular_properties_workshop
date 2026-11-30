@@ -1,0 +1,163 @@
+"""From a formatted checkpoint (fchk) file to distributed multipoles with horton-part.
+
+Pipeline (all in one Cartesian frame, bohr):
+
+    fchk --iodata--> basis + density matrix --gbasis--> rho(r) on a Becke-Lebedev
+    MolGrid (qc-grid) --horton-part--> AIM weights --> atomic multipoles Q^a_lk
+
+horton-part's ``pure_multipoles`` are -\\int rho_a(r) R_lk(r - R_a) d^3r plus
+Z_a for l = 0, with qc-grid's real Racah-normalised solid harmonics in the
+order 0, 1c, 1s, 2c, 2s, ...  This is Stone's convention; the tests verify it
+by summing the atomic moments and comparing with the molecule's total moments.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from . import harmonics as h
+from .geometry import ATOMIC_NUMBERS
+from .moments import SiteMultipoles
+
+__all__ = ["DensityOnGrid", "load_density", "grid_moments", "partition", "METHODS"]
+
+_SYMBOLS = {z: s for s, z in ATOMIC_NUMBERS.items()}
+
+METHODS = {
+    "mbis": ("MBISWPart", "Minimal Basis Iterative Stockholder (Verstraelen et al. 2016)"),
+    "lisa": ("LinearISAWPart", "Linear approximation of ISA, local version (Cheng et al. 2025)"),
+    "isa": ("ISAWPart", "Iterative Stockholder Analysis on the grid (Lillestolen & Wheatley 2008)"),
+    "gisa": ("GaussianISAWPart", "Gaussian ISA (Verstraelen et al. 2012)"),
+}
+
+
+@dataclass
+class DensityOnGrid:
+    """Molecular density on an integration grid."""
+
+    mol: object          # iodata.IOData
+    grid: object         # grid.MolGrid
+    rho: np.ndarray      # electron density at grid points (positive)
+    fchk: str
+    preset: str
+    nrad: int
+
+    @property
+    def nelectrons(self) -> float:
+        return float(self.grid.integrate(self.rho))
+
+    @property
+    def numbers(self) -> np.ndarray:
+        return np.asarray(self.mol.atnums)
+
+    @property
+    def coordinates(self) -> np.ndarray:
+        return np.asarray(self.mol.atcoords)
+
+    def site_labels(self) -> list[str]:
+        count: dict[str, int] = {}
+        out = []
+        for z in self.numbers:
+            s = _SYMBOLS.get(int(z), f"X{z}")
+            count[s] = count.get(s, 0) + 1
+            out.append(f"{s}{count[s]}")
+        return out
+
+
+def load_density(fchk, preset: str = "fine", nrad: int = 150, rmin: float = 5e-4,
+                 rmax: float = 20.0) -> DensityOnGrid:
+    """Read an fchk file and evaluate the electron density on an atom-centred grid.
+
+    preset : qc-grid angular preset ('coarse', 'medium', 'fine', 'veryfine',
+             'ultrafine', 'insane'); nrad radial points on an exponential
+             grid from rmin to rmax bohr.
+    """
+    from gbasis.evals.eval import evaluate_basis
+    from gbasis.wrappers import from_iodata
+    from grid import BeckeWeights, ExpRTransform, MolGrid, UniformInteger
+    from iodata import load_one
+
+    mol = load_one(str(fchk))
+    rgrid = ExpRTransform(rmin, rmax, nrad - 1).transform_1d_grid(UniformInteger(nrad))
+    grid = MolGrid.from_preset(mol.atnums, mol.atcoords, preset, rgrid, BeckeWeights(),
+                               rotate=False, store=True)
+    rdm = mol.one_rdms.get("post_scf", mol.one_rdms.get("scf"))
+    if rdm is None:
+        raise ValueError(f"{fchk}: no density matrix found")
+    basis = from_iodata(mol)
+    if isinstance(basis, tuple):          # older gbasis returned (basis, coord_types)
+        basis = basis[0]
+    bvals = evaluate_basis(basis, grid.points)
+    rho = np.einsum("ab,bp,ap->p", rdm, bvals, bvals, optimize=True)
+    return DensityOnGrid(mol, grid, rho, str(fchk), preset, nrad)
+
+
+def grid_moments(dens: DensityOnGrid, origin, lmax: int = 4) -> SiteMultipoles:
+    """Total moments of the molecule about `origin` (bohr) by direct grid integration.
+
+    Q_lk = sum_a Z_a R_lk(R_a - O) - \\int rho(r) R_lk(r - O) d^3r.  An
+    independent check on Psi4's OEProp moments and on summed AIM moments.
+    """
+    o = np.asarray(origin, dtype=float)
+    Q = dens.numbers @ h.regular(lmax, dens.coordinates - o)
+    Rg = h.regular(lmax, dens.grid.points - o)
+    Q = Q - np.array([dens.grid.integrate(dens.rho * Rg[:, i]) for i in range(h.ncomp(lmax))])
+    return SiteMultipoles(["total"], o[None, :], Q[None, :], lmax,
+                          {"source": "grid integration", "fchk": dens.fchk, "grid": dens.preset})
+
+
+def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int = 4,
+              threshold: float = 1e-8, maxiter: int = 1000, verbose: bool = False,
+              **kwargs) -> tuple[SiteMultipoles, object]:
+    """Partition the density with horton-part and return the distributed moments.
+
+    Parameters
+    ----------
+    dens : DensityOnGrid, or an fchk path (then loaded with default grid settings)
+    method : 'mbis', 'lisa', 'isa' or 'gisa'
+    lmax : highest rank of the atomic multipoles
+    threshold, maxiter : convergence controls passed to horton-part
+    verbose : show horton-part's own output
+    kwargs : extra keyword arguments for the horton-part class (e.g. solver='sc' for L-ISA)
+
+    Returns
+    -------
+    (SiteMultipoles, part) -- the moments in Stone's convention, and the
+    horton-part object (for weights, convergence history, etc.).
+    """
+    import horton_part
+
+    if not isinstance(dens, DensityOnGrid):
+        dens = load_density(dens)
+    key = method.lower().replace("-", "")
+    if key not in METHODS:
+        raise ValueError(f"unknown method {method!r}; choose from {sorted(METHODS)}")
+    cls = getattr(horton_part, METHODS[key][0])
+    args = dict(coordinates=dens.coordinates, numbers=dens.numbers, pseudo_numbers=dens.numbers.astype(float),
+                grid=dens.grid, moldens=dens.rho, lmax=lmax, threshold=threshold, maxiter=maxiter)
+    args.update(kwargs)
+    t0 = time.time()
+    sink = contextlib.nullcontext() if verbose else contextlib.redirect_stdout(io.StringIO())
+    with sink:
+        part = cls(**args)
+        part.do_all()
+    elapsed = time.time() - t0
+    Q = np.asarray(part.cache["pure_multipoles"], dtype=float)[:, : h.ncomp(lmax)]
+    try:
+        niter = int(np.asarray(part.cache["niter"]))
+    except Exception:  # noqa: BLE001
+        niter = None
+    meta = {"method": key, "method_description": METHODS[key][1], "lmax": lmax,
+            "charges": np.asarray(part.cache["charges"]).tolist(), "niter": niter,
+            "time_s": elapsed, "threshold": threshold, "fchk": dens.fchk,
+            "grid": {"preset": dens.preset, "nrad": dens.nrad, "npoints": int(dens.grid.size)},
+            "horton_part_version": getattr(horton_part, "__version__", None),
+            "site_Z": dens.numbers.tolist()}
+    model = SiteMultipoles(dens.site_labels(), dens.coordinates, Q, lmax, meta)
+    return model, part

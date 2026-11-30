@@ -14,3 +14,6 @@ from .moments import SiteMultipoles  # noqa: F401
 from . import potential  # noqa: F401
 from . import interaction  # noqa: F401
 from . import units, io_formats  # noqa: F401,E401
+from . import geometry  # noqa: F401,E402
+# psi4_driver and horton_driver are imported on demand (they need Psi4 / horton-part):
+#   from dmtools import psi4_driver, horton_driver
