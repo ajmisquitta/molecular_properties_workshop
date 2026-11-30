@@ -43,13 +43,15 @@ COMPONENTS = {  # our key: Psi4 variable names in order of preference
     "exch-ind2": ["SAPT EXCH-IND20,R ENERGY"],
     "disp2": ["SAPT DISP20 ENERGY"],
     "exch-disp2": ["SAPT EXCH-DISP20 ENERGY"],
-    "delta_hf": ["SAPT HF(2) ENERGY", "SAPT HF DELTA ENERGY"],
+    "delta_hf": ["SAPT(DFT) DELTA HF", "SAPT HF(2) ENERGY", "SAPT HF DELTA ENERGY"],
     "elst": ["SAPT ELST ENERGY"],
     "exch": ["SAPT EXCH ENERGY"],
     "ind": ["SAPT IND ENERGY"],
     "disp": ["SAPT DISP ENERGY"],
     "total": ["SAPT TOTAL ENERGY", "SAPT(DFT) TOTAL ENERGY"],
 }
+# Note: in SAPT(DFT) 'SAPT ELST ENERGY' is exactly E(1)elst (= Elst10,r); 'SAPT IND ENERGY'
+# includes the delta-HF correction (Psi4 1.11).
 
 
 def build(args):
@@ -150,9 +152,16 @@ def main(argv=None):
         psi4.core.clean_options()
         psi4.set_options(options)
         dimer = psi4.geometry(dimer_psi4_string(A, Bs), name=f"{name}_{f:.3f}")
-        psi4.energy("sapt(dft)", molecule=dimer)
-        allvars = {k: float(v) for k, v in psi4.core.variables().items()
-                   if k.startswith("SAPT") and isinstance(v, (int, float, np.floating))}
+        _, wfn = psi4.energy("sapt(dft)", molecule=dimer, return_wfn=True)
+        # Psi4 1.11 keeps only summed components as globals; individual terms (Elst10,r,
+        # Exch10(S^2), ...) may live on the wavefunction, so collect both.
+        raw = dict(psi4.core.variables())
+        try:
+            raw.update({k: v for k, v in wfn.variables().items() if k not in raw})
+        except Exception:  # noqa: BLE001
+            pass
+        allvars = {k: float(v) for k, v in raw.items()
+                   if "SAPT" in k and isinstance(v, (int, float, np.floating))}
         comps = {}
         for key, names in COMPONENTS.items():
             for n in names:
