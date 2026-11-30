@@ -13,7 +13,7 @@ def run(*args):
     return subprocess.run([sys.executable, *args], capture_output=True, text=True, cwd=ROOT)
 
 
-@pytest.mark.parametrize("script", ["run_monomer.py", "run_sapt_scan.py", "extract_s22.py"])
+@pytest.mark.parametrize("script", ["run_monomer.py", "run_sapt_scan.py", "extract_s22.py", "convergence_study.py"])
 def test_help(script):
     r = run(f"scripts/{script}", "--help")
     assert r.returncode == 0, r.stderr

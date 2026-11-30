@@ -18,6 +18,9 @@ THREADS=${THREADS:-4}
 MEMORY=${MEMORY:-"8 GB"}
 STAGE=${STAGE:-all}
 FORCE=${FORCE:-0}
+GRID=${GRID:-fine}                # qc-grid angular preset for horton-part (see scripts/convergence_study.py)
+NRAD=${NRAD:-150}                 # radial points per atom
+LISA_BASIS=${LISA_BASIS:-gauss}   # gauss | slater | path to a JSON basis file
 NE2_REQ=${NE2_REQ:-3.09}          # angstrom; Ne2 equilibrium distance used as the scan reference
 CODE=$(python -c "from dmtools.references import basis_code; print(basis_code('$BASIS'))")
 PRE=data/precomputed
@@ -26,6 +29,7 @@ mkdir -p "$PRE" "$REF" logs
 exec > >(tee -a "logs/precompute_${CODE}.log") 2>&1
 
 echo "== make_precomputed: basis $BASIS ($CODE), threads $THREADS, memory $MEMORY, stage $STAGE"
+echo "   horton-part grid $GRID / $NRAD radial; L-ISA basis $LISA_BASIS"
 date
 
 if [[ "$STAGE" == all || "$STAGE" == monomers ]]; then
@@ -40,7 +44,8 @@ if [[ "$STAGE" == all || "$STAGE" == monomers ]]; then
     # (and L-ISA appeared to fail for Ne in horton-part 1.2.0; traceback to be confirmed).
     [[ "$stem" == ne ]] && methods="mbis"
     python scripts/run_monomer.py "$xyz" --basis "$BASIS" --methods $methods \
-           --outdir "$PRE" --threads "$THREADS" --memory "$MEMORY"
+           --outdir "$PRE" --threads "$THREADS" --memory "$MEMORY" \
+           --grid "$GRID" --nrad "$NRAD" --lisa-basis "$LISA_BASIS"
   done
 fi
 

@@ -63,6 +63,9 @@ def main(argv=None):
     ap.add_argument("--lmax", type=int, default=4)
     ap.add_argument("--grid", default="fine", help="qc-grid angular preset")
     ap.add_argument("--nrad", type=int, default=150, help="radial points per atom")
+    ap.add_argument("--rmax", type=float, default=20.0, help="outermost radial point (bohr)")
+    ap.add_argument("--lisa-basis", default="gauss",
+                    help="L-ISA basis: 'gauss' (horton-part default, small), 'slater', or a JSON basis file")
     ap.add_argument("--outdir", default=str(ROOT / "data" / "moments"))
     ap.add_argument("--memory", default="4 GB")
     ap.add_argument("--threads", type=int, default=None)
@@ -77,7 +80,8 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     pd.setup(args.memory, args.threads, str(out / f"{tag}_psi4.out"))
     run = {"molecule": geom.name, "xyz": str(args.xyz), "functional": args.functional, "basis": args.basis,
-           "lmax": args.lmax, "grid": {"preset": args.grid, "nrad": args.nrad}, "timings_s": {}}
+           "lmax": args.lmax, "grid": {"preset": args.grid, "nrad": args.nrad, "rmax": args.rmax},
+           "lisa_basis": str(args.lisa_basis), "timings_s": {}}
     print(f"== {geom.name}: {geom.natom} atoms, {geom.nelectrons} electrons; {args.functional}/{args.basis}")
 
     # 1. GRAC shift
@@ -115,7 +119,7 @@ def main(argv=None):
 
     # 3. density on the grid, and check against Psi4
     t0 = time.time()
-    dens = hd.load_density(fchk, preset=args.grid, nrad=args.nrad)
+    dens = hd.load_density(fchk, preset=args.grid, nrad=args.nrad, rmax=args.rmax)
     com = geom.center_of_mass()
     gm = hd.grid_moments(dens, com, args.lmax)
     run["checks"] = {"nelectrons_grid": dens.nelectrons,
@@ -130,13 +134,16 @@ def main(argv=None):
     for method in args.methods:
         t0 = time.time()
         try:
-            model, _ = hd.partition(dens, method, lmax=args.lmax)
+            extra = {"basis_func": args.lisa_basis} if method == "lisa" else {}
+            model, _ = hd.partition(dens, method, lmax=args.lmax, **extra)
         except Exception as exc:  # noqa: BLE001  -- record and carry on with the other methods
             run["failed_methods"][method] = f"{type(exc).__name__}: {exc}"
             print(f"   {method:5s}: FAILED ({type(exc).__name__}: {exc}); continuing")
             continue
         model.meta.update({"molecule": geom.name, "functional": args.functional, "basis": args.basis,
                            "grac_shift": shift})
+        if method == "lisa":
+            model.meta["lisa_basis"] = str(args.lisa_basis)
         to_json(model, out / f"{tag}_{method}.json")
         write_punch(model, out / f"{tag}_{method}.mom", title=f"{geom.name} {method.upper()} distributed moments",
                     comments=[f"{args.functional}/{args.basis}, GRAC {shift}, horton-part"])
