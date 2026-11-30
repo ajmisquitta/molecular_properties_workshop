@@ -19,3 +19,6 @@ grid_esp.dat
 *.swp
 *.swo
 *~
+
+# local scratch (never committed)
+_scratch/
