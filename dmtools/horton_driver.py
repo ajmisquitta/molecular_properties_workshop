@@ -47,6 +47,8 @@ class DensityOnGrid:
     fchk: str
     preset: str
     nrad: int
+    basis: object = None     # gbasis basis (for evaluating rho at arbitrary points)
+    rdm: np.ndarray = None   # one-particle density matrix in that basis
 
     @property
     def nelectrons(self) -> float:
@@ -59,6 +61,17 @@ class DensityOnGrid:
     @property
     def coordinates(self) -> np.ndarray:
         return np.asarray(self.mol.atcoords)
+
+    def density_at(self, points, chunk: int = 20000) -> np.ndarray:
+        """Electron density at arbitrary points (bohr), e.g. on a plotting plane."""
+        from gbasis.evals.eval import evaluate_basis
+
+        pts = np.atleast_2d(np.asarray(points, dtype=float))
+        out = np.empty(len(pts))
+        for start in range(0, len(pts), chunk):
+            b = evaluate_basis(self.basis, pts[start:start + chunk])
+            out[start:start + chunk] = np.einsum("ab,bp,ap->p", self.rdm, b, b, optimize=True)
+        return out
 
     def site_labels(self) -> list[str]:
         count: dict[str, int] = {}
@@ -95,7 +108,7 @@ def load_density(fchk, preset: str = "fine", nrad: int = 150, rmin: float = 5e-4
         basis = basis[0]
     bvals = evaluate_basis(basis, grid.points)
     rho = np.einsum("ab,bp,ap->p", rdm, bvals, bvals, optimize=True)
-    return DensityOnGrid(mol, grid, rho, str(fchk), preset, nrad)
+    return DensityOnGrid(mol, grid, rho, str(fchk), preset, nrad, basis, rdm)
 
 
 def grid_moments(dens: DensityOnGrid, origin, lmax: int = 4) -> SiteMultipoles:

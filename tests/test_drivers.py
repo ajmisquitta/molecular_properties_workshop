@@ -56,6 +56,8 @@ def test_all_components_nonzero(water):
 
 def test_density_integrates_to_nelectrons(water):
     assert water["dens"].nelectrons == pytest.approx(10.0, abs=1e-5)
+    d = water["dens"]
+    np.testing.assert_allclose(d.density_at(d.grid.points[:500]), d.rho[:500], rtol=1e-10, atol=1e-14)
 
 
 def test_psi4_moments_equal_grid_moments(water):
