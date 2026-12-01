@@ -115,7 +115,40 @@ elif not (STORED / f"{TAG}_total.json").exists():
     raise FileNotFoundError(f"no stored results for {TAG}; try BASIS = 'auto'")
 print(f"RUN_MODE = {RUN_MODE}  (Psi4: {HAVE_PSI4}, horton-part: {HAVE_HORTON}, grid tools: {HAVE_GRID})")
 print(f"molecule {geom.name}: {FUNCTIONAL}/{BASIS}; results in {OUT.relative_to(ROOT)}/{TAG}_*")
-""")]
+"""),
+hint(r"""
+The set-up cell handles files and folders with Python's standard `pathlib` module. A `Path` object stands for a
+location on disk and knows how to work with it, so we never glue file names together as strings. The pieces used in
+these notebooks:
+
+| code | what it does | example here |
+|---|---|---|
+| `Path.cwd()` | the folder the notebook is running in | `notebooks/` |
+| `.resolve()` | the full, absolute path (no `..`, no symbolic links) | `/Users/you/.../distributed_multipoles_tutorial/notebooks` |
+| `.parent` | the folder one level up | used to climb from `notebooks/` to the repository root |
+| `p / "a/b.xyz"` | join paths with `/` (works the same on macOS, Linux and Windows) | `XYZ = ROOT / "data/xyz/h2o_B_s22_2.xyz"` |
+| `.exists()` | is there a file or folder at this path? | finding the root; checking for stored results |
+| `.mkdir(parents=True, exist_ok=True)` | create a folder (and its parents); no error if it is already there | `MINE.mkdir(...)` |
+| `.read_text()` | open the file, read it as text, close it | `print(XYZ.read_text())` in Section 2 |
+| `.name`, `.stem`, `.suffix` | `"h2o_B_s22_2.xyz"`, `"h2o_B_s22_2"`, `".xyz"` | `Geometry.from_xyz` names the molecule `XYZ.stem` |
+| `.with_suffix(".mom")` | the same path with another extension | writing the `.mom` file next to the `.json` |
+| `.relative_to(ROOT)` | the path written relative to another one | the short paths printed above |
+| `str(p)` | the path as plain text, for functions that want a string | `pd.setup(output_file=str(...))` |
+
+**How the repository root is found.** The loop
+
+```python
+ROOT = Path.cwd().resolve()
+while not (ROOT / "pyproject.toml").exists() and ROOT != ROOT.parent:
+    ROOT = ROOT.parent
+```
+
+starts in the current folder and climbs one level at a time until it finds `pyproject.toml`, the file that marks the
+top of the repository. (`ROOT != ROOT.parent` stops it at the top of the disk, where a folder is its own parent.) So the
+notebook works wherever you start Jupyter, and every other path is built from `ROOT`.
+
+Most functions in `dmtools`, and Python's own `open()`, accept a `Path` wherever they accept a file name.
+""", label="Python aside: paths and files with pathlib")]
 
 # =============================================================================
 cells += [md(r"""
