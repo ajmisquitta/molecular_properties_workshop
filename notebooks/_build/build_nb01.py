@@ -191,6 +191,14 @@ for lab in h.labels(2):
     print(f"R_{lab:<4s} = {poly_str(*h.parse_label(lab))}")
 """),
 md(r"""
+**Analysis.** Each $R_{l\kappa}$ is a polynomial of degree $l$ in $x, y, z$. $R_{00} = 1$ gives the charge. The three
+$R_{1\kappa}$ are simply $z$, $x$ and $y$, so the rank-1 moments are the dipole components, stored in the order
+$(\mu_z, \mu_x, \mu_y)$. The five $R_{2\kappa}$ are quadratic, and none of them contains $r^2 = x^2 + y^2 + z^2$:
+$R_{20} = z^2 - \tfrac12(x^2 + y^2)$, for example, has zero Laplacian. That is the polynomial form of "traceless": a
+rank-2 moment carries no spherical part $\int\rho\,r^2$. The factors $\sqrt3$ and $\sqrt3/2$ come from Racah's
+normalisation. They are why Stone's moments differ from the Cartesian ones by simple factors, as the next cell shows.
+"""),
+md(r"""
 The Cartesian moments you may know are $q$, $\mu_\alpha = \int\rho\, r_\alpha$ and the traceless
 quadrupole $\Theta_{\alpha\beta} = \tfrac12\int\rho\,(3r_\alpha r_\beta - r^2\delta_{\alpha\beta})$.
 From the table above (Stone, App. B):
@@ -243,6 +251,14 @@ print(f"O-H = {r1:.4f}, {r2:.4f} A;  H-O-H = {ang:.2f} deg;  COM = {geom.center_
 print("\nPsi4 molecule block:\n" + geom.psi4_string())
 """),
 md(r"""
+**Analysis.** The two O–H bonds are equal (0.959 Å) and the angle is 104.6°, close to the experimental gas-phase
+geometry of water (0.957 Å, 104.5°). The coordinates are not centred on the molecule. The centre of mass is at
+$x \approx 1.39$ Å, close to the oxygen (which is 16 times heavier than a hydrogen), because water B keeps its place in
+the dimer. The two H atoms differ only in the sign of $z$, so the plane $z = 0$ is a mirror plane of the molecule in this
+frame; Section 4 will show which moments that makes vanish. The Psi4 block gives the same coordinates in bohr
+(1 Å = 1.8897 bohr).
+"""),
+md(r"""
 The Psi4 block fixes the frame. Without them Psi4 would move the molecule to its centre of mass
 (`no_com` prevents this), rotate it to its principal axes (`no_reorient`), and use point-group
 symmetry (`symmetry c1` turns it off). Then Psi4, horton-part and the dimer geometries would no longer
@@ -276,7 +292,13 @@ hint(r"""
 `g = Geometry.from_xyz(ROOT / "data/xyz/s22/s22_01_ammonia_dimer_A.xyz")`. The coordinates are `g.coords` (bohr) or
 `g.coords_angstrom`; N is atom 0. `np.linalg.norm(c[i] - c[0])` is a bond length; `g.center_of_mass()` and
 `g.psi4_string()` do the rest.
-""")]
+"""),
+hint(r"""
+Like water, the ammonia monomer keeps its dimer coordinates: its centre of mass is not at the origin, and no axis
+is special. Its N–H bonds differ by about 0.002 Å because one H takes part in the hydrogen bond in the dimer. The S22
+monomers are not idealised, and that does not matter, provided the *same* geometry is used everywhere: in Psi4, in
+horton-part and in the SAPT(DFT) reference.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -350,6 +372,14 @@ GRAC = g["shift"]
 print(f"IP (Delta-SCF)  = {g['IP']:.6f} E_h = {g['IP'] * HARTREE_TO_EV:.3f} eV")
 print(f"eps_HOMO        = {g['eps_HOMO']:.6f} E_h = {g['eps_HOMO'] * HARTREE_TO_EV:.3f} eV")
 print(f"GRAC shift      = {GRAC:.6f} E_h = {GRAC * HARTREE_TO_EV:.3f} eV")
+"""),
+md(r"""
+**Analysis.** The ΔSCF ionisation energy, 0.4632 $E_h$ = 12.61 eV, is close to the experimental first ionisation
+energy of water (12.62 eV). The PBE0 HOMO eigenvalue, $-9.08$ eV, is 3.5 eV too shallow. In exact Kohn–Sham theory
+$-\varepsilon_{\rm HOMO} = I$, so this 3.5 eV measures the error of the approximate exchange–correlation potential,
+the same error as in the helium figures above. GRAC removes it: the bulk potential is shifted down by $I - |\varepsilon_{\rm HOMO}|$
+and joined to a potential with the right $-1/r$ tail. After the correction the HOMO lies at about $-0.462\,E_h$, within
+2 m$E_h$ of $-I$, and the density decays at the right rate (Notebook 5, Section 9).
 """)]
 
 # =============================================================================
@@ -412,8 +442,16 @@ mu = np.linalg.norm(tot.Q[0, 1:4])
 print(f"\n|mu| = {mu:.4f} e a0 = {mu * EA0_TO_DEBYE:.3f} D   (experiment: 1.855 D)")
 """),
 md(r"""
-**Symmetry.** In this frame (the S22 dimer frame) water has no special orientation, so almost every
-component is non-zero. Rotate the moments into a **standard frame**: the $C_2$ axis along $z$ (pointing
+**Analysis.** The molecule is neutral ($Q_{00} = 0$). $|\boldsymbol\mu| = 1.859$ D is within 0.2 % of the experimental
+value (1.855 D), so PBE0-GRAC with aug-cc-pVTZ describes the charge distribution well. In the dimer frame many
+components are exactly zero: $Q_{10}$, $Q_{21c}$, $Q_{21s}$, $Q_{30}$, $Q_{32c}$, $Q_{32s}$, $Q_{41c}$, $Q_{41s}$, $Q_{43c}$,
+$Q_{43s}$. These are the components with $l - \kappa$ odd, which change sign under $z \to -z$, and $z = 0$ is a mirror
+plane of the molecule in this frame. The magnitudes grow with rank: the octupole and hexadecapole components reach several
+$e\,a_0^l$. Part of this growth comes from measuring all moments about one point, the COM, as we shall see.
+"""),
+md(r"""
+**Symmetry.** In this frame (the S22 dimer frame) water's symmetry axis points in no special direction, so most
+components are non-zero; only the mirror plane $z = 0$ happens to be aligned with the axes. Rotate the moments into a **standard frame**: the $C_2$ axis along $z$ (pointing
 from the H atoms to O) and the molecule in the $xz$ plane. `SiteMultipoles.rotate` applies the real
 rotation matrices $D^l$ rank by rank.
 
@@ -433,6 +471,13 @@ tot_std = tot.rotate(R_STD, center=tot.positions[0])
 print(tot_std.table())
 print("\nrank magnitudes |Q_l| (frame-independent):", np.round(rank_magnitudes(tot.Q)[0], 4),
       "\n                                   std frame:", np.round(rank_magnitudes(tot_std.Q)[0], 4))
+"""),
+md(r"""
+**Analysis.** In the standard frame the table is much sparser: only the components with $\kappa = 0$, $2c$ and $4c$
+remain (Exercise 4.1 asks why). The dipole is now a single number, $Q_{10} = \mu_z = -0.731\,e\,a_0$. It is negative
+because $z$ points from the H atoms towards O, while the dipole points from the negative O end to the positive H end.
+The rank magnitudes $|Q_l|$ are identical in the two frames: they are invariant under rotation, which makes them a
+quick check that a rotation has been applied correctly. They also keep growing with $l$: 0.73, 2.12, 3.96 and 6.74.
 """),
 md(r"""
 > **Exercise 4.1.** In the standard frame only $Q_{l0}$ and $Q_{l\kappa}$ with $\kappa = 2c, 4c$ survive.
@@ -456,6 +501,13 @@ q, mu_vec, theta = h.cartesian_rank2_from_spherical(tot_std.Q[0])
 print("q =", round(q, 8), "\nmu (x, y, z) =", np.round(mu_vec, 5), "e a0\nTheta =\n", np.round(theta, 5), "e a0^2")
 """),
 md(r"""
+**Analysis.** The quadrupole tensor is diagonal in the standard frame and traceless ($1.890 - 1.779 - 0.112 = 0$). It
+is large in the molecular plane along $x$ ($+1.89$, the direction of the H atoms) and out of the plane along $y$
+($-1.78$, the direction of the O lone pairs), but almost zero along the symmetry axis ($-0.11$). Because $\Theta_{zz}$
+is so small, water's quadrupole contributes little to the potential along its axis, an effect you will meet again in
+Notebook 2.
+"""),
+md(r"""
 **Origin dependence, numerically.** **What:** move the expansion origin from the COM to the O nucleus with the
 exact shift formula, and compare the size of each rank. **Why:** to see Section 1's statement in numbers: the first
 non-vanishing moment (here the dipole) is unchanged, the higher ones are not.
@@ -466,6 +518,13 @@ Q_O = shift(tot.Q[0], tot.positions[0] - O_pos, LMAX)
 print("rank   |Q_l| about COM   |Q_l| about O")
 for l, (a, b) in enumerate(zip(rank_magnitudes(tot.Q[0]), rank_magnitudes(Q_O))):
     print(f"  {l}     {a:12.5f}    {b:12.5f}")
+"""),
+md(r"""
+**Analysis.** The dipole, the first non-vanishing moment of a neutral molecule, does not change. The quadrupole changes
+only slightly (2.1213 → 2.1195): the O nucleus is only 0.07 Å from the COM, and the change is the dipole times that
+displacement. The octupole and hexadecapole change by 13 % and 24 %. Every higher moment picks up contributions from all
+the lower ones, multiplied by powers of the displacement. Single-centre moments beyond the first non-vanishing one are
+therefore meaningful only together with their origin.
 """),
 md(r"""
 > **Exercise 4.3 (Your turn).** The dipole is stored as $(Q_{10}, Q_{11c}, Q_{11s}) = (\mu_z, \mu_x, \mu_y)$. In the
@@ -480,7 +539,12 @@ hint(r"""
 `mu = np.array([tot.Q[0, 2], tot.Q[0, 3], tot.Q[0, 1]])`: note the order. The $C_2$ axis is
 `O - 0.5 * (H1 + H2)` with `O, H1, H2 = geom.coords`. The angle follows from the dot product. Remember that the
 physicist's dipole points from negative to positive charge.
-""")]
+"""),
+hint(r"""
+Symmetry fixes the direction of water's dipole along the $C_2$ axis, so its only real information is the magnitude and
+the sense: from O towards the H atoms. The components $(\mu_x, \mu_y, \mu_z)$ depend on the frame, but the angle to a
+molecular axis does not. Quantities defined relative to the molecule are the ones to compare between frames.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -529,6 +593,13 @@ else:
     print("skipped: needs the fchk file and iodata/qc-grid/gbasis (full environment)")
 """),
 md(r"""
+**Analysis.** The grid of about 23 000 points integrates the density to 9.999997 electrons, an error of $3\times10^{-6}$.
+The moments integrated on the grid agree with Psi4's analytic ones to about $3\times10^{-5}$ for the dipole, and less
+well as the rank increases ($10^{-3}$ for the hexadecapole). The factor $r^l$ weights the outer region, where the grid
+points are sparse. Every atomic moment below is integrated on a grid like this one, so this is the level of numerical
+noise to keep in mind. (The stored partitionings were made on their own grids; Notebook 5 studies the grid dependence.)
+"""),
+md(r"""
 **What:** evaluate the electron density on a plane through the molecule and plot $\log_{10}\rho_e$.
 **Why:** it shows what is being partitioned: a smooth density with cusps at the nuclei and an exponential tail.
 The white contour, $\rho_e = 10^{-3}$ a.u., is a common definition of the molecular "surface".
@@ -551,6 +622,13 @@ if dens is not None:
     fig.colorbar(cs, label=r"$\log_{10}\,\rho_e$ / a.u.")
     ax.set(xlabel="x / Å", ylabel="z / Å", title="electron density in the molecular plane\n" + r"(white contour: $\rho_e = 10^{-3}$ a.u.)")
     ax.set_aspect("equal"); plt.show()
+"""),
+md(r"""
+**Analysis.** The density spans about eight orders of magnitude in this window. It peaks sharply at the nuclei (cusps),
+and away from them the contours are almost evenly spaced on this logarithmic scale: the density decays exponentially. The
+H nuclei sit in much lower density than the O nucleus. The $10^{-3}$ contour lies about 1.7–1.9 Å from the centre,
+roughly the size water has in contact with other molecules. Nothing in the density marks where one atom ends and the
+next begins, so any division into atoms needs a rule (Section 6).
 """)]
 
 # =============================================================================
@@ -668,6 +746,13 @@ if parts:
     axes[1].set(xlabel="iteration", ylabel="|S - S_final|", title="convergence of the KL entropy")
     for a in axes: a.legend()
     plt.tight_layout(); plt.show()
+"""),
+md(r"""
+**Analysis.** In compute mode the plots show the O charge and the entropy approaching their final values roughly
+geometrically, each method at its own rate. (In precomputed mode no plot is drawn.) The stored runs needed 69 (MBIS),
+70 (GISA), 86 (L-ISA) and 101 (ISA) iterations to reach the threshold of $10^{-8}$. ISA converges slowest because its
+pro-atoms are unconstrained spherical averages, updated a little at each step. MBIS and GISA have only a few parameters
+per atom. The number of iterations is a cost, not a measure of quality.
 """)]
 
 # =============================================================================
@@ -689,6 +774,12 @@ for method, model in models.items():
     rel = [np.linalg.norm(summed[l*l:(l+1)**2] - tot.Q[0, l*l:(l+1)**2]) / np.linalg.norm(tot.Q[0, l*l:(l+1)**2])
            for l in range(1, LMAX + 1)]
     print(f"{method:6s}  {summed[0]:+.1e}       " + "   ".join(f"{x:.1e}" for x in rel))
+"""),
+md(r"""
+**Analysis.** Every method reproduces Psi4's molecular moments to between $10^{-6}$ and $6\times10^{-5}$ (relative), and
+its atomic charges add up to zero within $3\times10^{-5}\,e$: the partitioning is numerically sound. The test cannot
+tell the methods apart, though: they pass equally well, yet their atomic charges differ by 0.035 $e$ on oxygen
+(Section 9). What, then, does the sum rule test? The next section answers that with a deliberately bad partitioning.
 """)]
 
 # =============================================================================
@@ -796,6 +887,13 @@ if becke is not None:
     axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[1].legend(); plt.tight_layout(); plt.show()
 """),
 md(r"""
+**Analysis.** For oxygen the Becke atomic moments are large at every rank above zero: $|Q_2| = 1.27$ and
+$|Q_4| = 1.14\,e\,a_0^l$, three to four times the MBIS and L-ISA values (0.38–0.39 and 0.29–0.40). For the hydrogen the
+contrast is greater still: the Becke hexadecapole on H1 is 0.53, against 0.008 (MBIS) and 0.024 (L-ISA). The stockholder
+atoms are nearly spherical, with small higher moments. The Becke atoms are lopsided pieces of density whose higher
+moments do not fall with rank. Part 4 shows what this does to an interaction energy.
+"""),
+md(r"""
 **Part 4: the consequence.** What we want from atomic multipoles is a model whose series in rank converges quickly,
 so that a few ranks per atom describe the molecule's field and its interactions (Notebooks 2 and 3). The next cell
 uses the stored water dimer (Notebook 3 explains the scan) to compute the electrostatic energy of the three
@@ -846,7 +944,13 @@ hint(r"""
 Copy the energy cell and change the file stems: `h2o_A_s22_2` → `formamide_A_s22_4`, `h2o_B_s22_2` →
 `formamide_B_s22_4`, and the SAPT file. Use only `f = 1.0`. For the hexadecapoles, loop over the sites and print
 `rank_magnitudes(model.Q[a], 4)[4]` next to `model.labels[a]`.
-""")]
+"""),
+hint(r"""
+For formamide the lesson of the water example is stronger. All three models share the molecular moments, but at the
+equilibrium separation the Becke series has not converged by $L = 4$, and its charges give only a third of the energy.
+The large hexadecapoles on C and N, atoms with three neighbours each, show that cutting through bonds by geometry alone
+makes lopsided atoms. The size of the atomic hexadecapoles is a quick diagnostic of a poorly chosen partitioning.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -930,6 +1034,11 @@ hint(r"""
 Copy the cell that draws the 2D weight maps and change the line `show = [m for m in ("mbis", "isa") if m in parts]`.
 To plot only oxygen, loop over `[(0, "O")]` instead of `[(0, "O"), (1, "H1")]` (and use `plt.subplots(len(show), 1, ...)`).
 """),
+hint(r"""
+The weight maps agree near the nuclei and differ between the atoms and in the outer tail, where the allowed pro-atom
+shapes matter most. These regions hold little charge, so the atomic charges barely notice. Because of the factor $r^l$,
+they matter for the higher moments: the method differences in the high-rank moments of Section 9 come from there.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ### The pro-atoms themselves
 
@@ -976,6 +1085,15 @@ else:
     print("skipped: no pro-atom profiles (they need compute mode, or stored results that include them)")
 """),
 md(r"""
+**Analysis.** Out to about 2 Å the four O pro-atoms are almost indistinguishable on this scale. They differ in the far
+tail: there MBIS, whose last shell is a single exponential, falls fastest, and GISA, built from a few Gaussians, falls
+slowest. The same holds for H beyond about 1.5 Å. The dashed lines are the two MBIS Slater shells of O, a tight one for
+the 1s core and a diffuse one for the valence electrons. Each pro-atom holds exactly $Z_a - q_a$ electrons, to the
+printed precision. At convergence the pro-atom is the spherical model of the atom it defines. The tails decide how
+the outermost density is shared between atoms, and they matter for the higher moments and for penetration (Notebooks 2
+and 5).
+"""),
+md(r"""
 > **Exercise 9.6 (Your turn).** Plot the **radial distribution** $4\pi r^2\rho^0_{\rm O}(r)$ on a *linear* scale for each
 > method. How many maxima do you see, and what do they correspond to? Which methods reproduce the shell structure of
 > the O atom, and which smooth it out? Check numerically that the area under each curve is the population $N_{\rm O}$.
@@ -988,6 +1106,12 @@ Use the `prof` dictionary from the previous cell: `r = np.array(prof[m]["r_bohr"
 (atom 0 is O). Plot `4 * np.pi * r**2 * rho` against `r` with `plt.plot`, and integrate it with `np.trapezoid` (or
 `np.trapz` in older numpy). Look for a sharp peak near the nucleus and a broader one further out.
 """),
+hint(r"""
+The radial distribution shows the shell structure of the atom, which the logarithmic plot hides. A pro-atom can match
+the density well overall and still distort the core or the tail. The multipole moments hardly feel the core, which
+is nearly spherical and close to the nucleus, but they are sensitive to the tail. So the methods should be compared
+where their tails differ, not where their peaks do.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 **What:** a table of the atomic charges for each method, and bar charts of the size of the atomic moments rank by
 rank, $|Q^a_l| = (\sum_\kappa (Q^a_{l\kappa})^2)^{1/2}$, compared with the single-centre moments.
@@ -1010,6 +1134,14 @@ for ax, site in zip(axes, [0, 1]):
     ax.set(xlabel="rank l", title=f"|Q_l| on {labels[site]}")
 axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[1].legend(fontsize=8)
 plt.tight_layout(); plt.show()
+"""),
+md(r"""
+**Analysis.** All four methods give $q_{\rm O}$ between $-0.84$ and $-0.88\,e$. ISA and L-ISA (set2) agree to
+$2\times10^{-4}\,e$, and MBIS gives the most polar atoms. On every atom the higher moments are small: 0.2–0.4 on O and
+0.01–0.03 on H for $l \ge 1$. The single-centre moments (grey) are an order of magnitude larger and grow with $l$
+(Exercise 9.1 asks why). The methods differ most in the small, high-rank moments of H: the hexadecapole of H1 is three
+times larger with L-ISA (0.024) than with MBIS (0.008). Small moments can still differ by a large factor between
+methods, which is why Notebook 5 judges methods by what the moments *do*, not by their values.
 """),
 md(r"""
 > **Exercise 9.1.** Compare the atomic $|Q_l|$ with the single-centre $|Q_l|$ (grey hatched bars). Why do the
@@ -1060,6 +1192,13 @@ hint(r"""
 rank-1 columns, in the order $(z, x, y)$: `mu_at = model.Q[:, [2, 3, 1]].sum(axis=0)`. The total is
 `tot.Q[0, [2, 3, 1]]`. Multiply by `EA0_TO_DEBYE` for debye. Compare the directions with a dot product.
 """),
+hint(r"""
+The atomic charges alone overshoot the dipole by about 30 % (about 2.4 D, against 1.86 D), and the atomic dipoles,
+pointing the other way, bring it back. How the dipole is shared between charges and atomic dipoles depends on the
+method; the total does not. Two consequences follow. A model of atomic charges alone, taken from any of these methods,
+gets the molecular dipole wrong. And comparing atomic charges between methods, without their dipoles, compares only half
+of the picture. (Notebook 5, Section 8.4 returns to charge-only models.)
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 > **Exercise 9.5 (Your turn): symmetry as a check of numerical precision.** Rotate the distributed MBIS model into the
 > standard frame (`models["mbis"].rotate(R_STD, center=tot.positions[0])`) and print, for O and for H1, the largest
@@ -1074,7 +1213,12 @@ The labels `h.labels(LMAX)` tell you which column is which (`"21s"`, `"33c"`, ..
 operations that leave *its own position* unchanged: which operations of $C_{2v}$ leave O fixed, and which leave H1 fixed?
 For the numerical part, think about how the integration grid is oriented in the *lab* frame (the S22 dimer frame,
 `geom.coords`) relative to each of the molecule's symmetry elements.
-""")]
+"""),
+hint(r"""
+Symmetry gives a free test of numerical accuracy. Quantities computed analytically (Psi4's total moments) have exact
+zeros. Quantities integrated on a grid (the atomic moments) have zeros only to about $10^{-4}$ wherever the grid does not
+share the symmetry. Any atomic moment smaller than this noise level should not be interpreted.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
