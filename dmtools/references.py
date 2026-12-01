@@ -14,7 +14,8 @@ from pathlib import Path
 import numpy as np
 
 __all__ = ["basis_code", "grac_key", "load_grac_cache", "lookup_grac", "store_grac",
-           "SAPT_SCHEMA", "load_sapt", "write_json_atomic", "DEFAULT_FACTORS", "S22X5_FACTORS"]
+           "SAPT_SCHEMA", "load_sapt", "write_json_atomic", "DEFAULT_FACTORS", "S22X5_FACTORS",
+           "PREFERRED_BASES", "stored_basis"]
 
 SAPT_SCHEMA = "dmtools-sapt/1"
 S22X5_FACTORS = [0.9, 1.0, 1.2, 1.5, 2.0]
@@ -93,3 +94,27 @@ def load_sapt(path) -> dict:
     for k in keys:
         out[k] = np.array([p["components_hartree"].get(k, np.nan) for p in pts])
     return out
+
+
+# The default level of theory of the stored data (Alston, 1 Dec 2026): aug-cc-pVTZ densities, L-ISA with the set2
+# pro-atom basis. aug-cc-pVDZ data (L-ISA with horton-part's gauss basis) are the fallback until aVTZ data exist.
+PREFERRED_BASES = ("aug-cc-pvtz", "aug-cc-pvdz")
+
+
+def stored_basis(root, preferred=PREFERRED_BASES, verbose=True) -> str:
+    """The first basis in `preferred` for which the stored core data exist (monomer moments and SAPT scans).
+
+    Lets the notebooks default to aug-cc-pVTZ and fall back to aug-cc-pVDZ while the aVTZ data are being made.
+    """
+    from pathlib import Path
+    root = Path(root)
+    for basis in preferred:
+        code = basis_code(basis)
+        need = [root / "data/precomputed" / f"h2o_A_s22_2_{code}_total.json",
+                root / "data/reference" / f"sapt_water_dimer_{code}.json"]
+        if all(p.exists() for p in need):
+            if verbose and basis != preferred[0]:
+                print(f"note: no stored {preferred[0]} data yet; using {basis}")
+            return basis
+    raise FileNotFoundError(f"no stored data for any of {preferred} under {root}")
+

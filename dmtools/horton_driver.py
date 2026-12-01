@@ -45,6 +45,10 @@ METHODS = {
     "becke": ("BeckeWPart", "Becke fuzzy-cell partitioning, geometric weights (Becke 1988)"),
 }
 
+# Default pro-atom basis of L-ISA in this tutorial: the set2 basis of BS-ISA (CamCASP), which reproduces ISA
+# closely; horton-part's own default ("gauss") gives poor hydrogen atoms (Notebook 5). Override with basis_func=.
+DEFAULT_LISA_BASIS = str(Path(__file__).resolve().parents[1] / "data" / "lisa_bases" / "set2.json")
+
 # methods whose weights are not built from pro-atoms (no pro-atom profiles to store)
 NON_STOCKHOLDER = {"becke"}
 
@@ -170,7 +174,8 @@ def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int 
     lmax : highest rank of the atomic multipoles
     threshold, maxiter : convergence controls passed to horton-part
     verbose : show horton-part's own output
-    kwargs : extra keyword arguments for the horton-part class (e.g. solver='sc' for L-ISA)
+    kwargs : extra keyword arguments for the horton-part class (e.g. solver='sc' for L-ISA). For L-ISA,
+             basis_func defaults to DEFAULT_LISA_BASIS (set2); pass basis_func="gauss" for horton-part's default.
 
     Returns
     -------
@@ -189,6 +194,8 @@ def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int 
                 grid=dens.grid, moldens=dens.rho, lmax=lmax)
     if key not in NON_STOCKHOLDER:         # Becke is not iterative: it takes no convergence controls
         args.update(threshold=threshold, maxiter=maxiter)
+    if key == "lisa":
+        kwargs.setdefault("basis_func", DEFAULT_LISA_BASIS)
     args.update(kwargs)
     t0 = time.time()
     sink = contextlib.nullcontext() if verbose else contextlib.redirect_stdout(io.StringIO())
@@ -207,6 +214,9 @@ def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int 
             "grid": {"preset": dens.preset, "nrad": dens.nrad, "npoints": int(dens.grid.size)},
             "horton_part_version": getattr(horton_part, "__version__", None),
             "site_Z": dens.numbers.tolist()}
+    if key == "lisa":
+        bf = kwargs["basis_func"]
+        meta["lisa_basis"] = Path(bf).stem if isinstance(bf, str) and bf.endswith(".json") else str(bf)
     if key not in NON_STOCKHOLDER:         # pro-atom radial profiles, stored for plotting (a few kB)
         try:
             meta["proatoms"] = proatom_profiles(part)

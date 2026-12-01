@@ -63,9 +63,11 @@ from dmtools.interaction import (T_matrix, interaction_by_rank, interaction_by_s
 from dmtools.io_formats import from_json, read_punch, to_json, write_punch
 from dmtools.moments import SiteMultipoles, rank_magnitudes, shift
 from dmtools.potential import multipole_potential, point_charge_potential
-from dmtools.references import basis_code, load_sapt
+from dmtools.references import basis_code, load_sapt, stored_basis
 from dmtools.units import BOHR_TO_ANGSTROM, EA0_TO_DEBYE, HARTREE_TO_KJMOL as KJ
 
+BASIS = stored_basis(ROOT)                        # aug-cc-pvtz if stored, else aug-cc-pvdz
+CODE = basis_code(BASIS)                         # e.g. "avtz", used in the stored file names
 STORED = ROOT / "data/precomputed"               # stored monomer results (read-only)
 REF = ROOT / "data/reference"                    # stored SAPT(DFT) scans (read-only)
 MINE = ROOT / "data/moments"                     # your own output
@@ -208,8 +210,8 @@ The stored MBIS model of water molecule A of the S22 water dimer, and its Psi4 t
 **Why:** rotations and translations are how molecules are placed and moved in every workflow below.
 """),
 code(r"""
-wA = from_json(STORED / "h2o_A_s22_2_avdz_mbis.json")
-wA_tot = from_json(STORED / "h2o_A_s22_2_avdz_total.json")         # Psi4 moments about the COM
+wA = from_json(STORED / f"h2o_A_s22_2_{CODE}_mbis.json")
+wA_tot = from_json(STORED / f"h2o_A_s22_2_{CODE}_total.json")         # Psi4 moments about the COM
 com_A = wA_tot.positions[0]
 err = np.abs(wA.total(com_A, 4).Q[0] - wA_tot.Q[0]).max()
 print(f"sum rule: max |sum of MBIS sites - Psi4| = {err:.1e}")
@@ -296,9 +298,9 @@ md(r"""
 **Why:** these decompositions turn one number into an explanation.
 """),
 code(r"""
-sapt_w = load_sapt(REF / "sapt_water_dimer_avdz.json")
+sapt_w = load_sapt(REF / f"sapt_water_dimer_{CODE}.json")
 i_eq = list(sapt_w["R_factor"]).index(1.0)
-wB = from_json(STORED / "h2o_B_s22_2_avdz_mbis.json").translate(sapt_w["shift_bohr"][i_eq])  # B at the S22 geometry
+wB = from_json(STORED / f"h2o_B_s22_2_{CODE}_mbis.json").translate(sapt_w["shift_bohr"][i_eq])  # B at the S22 geometry
 print(f"U(MBIS, L = 4) = {interaction_energy(wA, wB) * KJ:.2f} kJ/mol;  SAPT(DFT) E1elst = {sapt_w['elst1'][i_eq] * KJ:.2f}")
 E_rank = interaction_by_rank(wA, wB) * KJ
 print("by rank (rows l1 of A, columns l2 of B), kJ/mol:\n", np.round(E_rank, 2))
@@ -363,11 +365,12 @@ versions of the same recipe, with checks and logging: use them for production ru
 **Why:** a workflow that reuses stored results is fast to rerun, and the same code works with or without Psi4.
 """),
 code(r"""
-def monomer_moments(xyz, method="mbis", basis="aug-cc-pvdz", functional="pbe0", lmax=4, grid="fine", nrad=150):
+def monomer_moments(xyz, method="mbis", basis=None, functional="pbe0", lmax=4, grid="fine", nrad=150):
     # Distributed multipoles of the molecule in `xyz`: stored if available, else computed (needs Psi4 + horton-part).
     # Returns (distributed model, total model).
     geom = Geometry.from_xyz(xyz)
-    tag = f"{geom.name}_{basis_code(basis)}"                              # e.g. h2o_A_s22_2_avdz
+    basis = basis or BASIS                                               # the notebook default
+    tag = f"{geom.name}_{basis_code(basis)}"                              # e.g. h2o_A_s22_2_avtz
     for folder in (STORED, MINE):
         fd, ft = folder / f"{tag}_{method}.json", folder / f"{tag}_total.json"
         if fd.exists() and ft.exists():
@@ -411,9 +414,9 @@ code(r"""
 F_SCAN = 1.3
 i = list(sapt_w["R_factor"]).index(F_SCAN)
 sh = sapt_w["shift_bohr"][i]
-A_dm, B_dm = wA, from_json(STORED / "h2o_B_s22_2_avdz_mbis.json").translate(sh)
-A_sc, B_sc = wA_tot, from_json(STORED / "h2o_B_s22_2_avdz_total.json").translate(sh)
-A_li, B_li = (from_json(STORED / f"h2o_{x}_s22_2_avdz_lisa.json") for x in "AB")
+A_dm, B_dm = wA, from_json(STORED / f"h2o_B_s22_2_{CODE}_mbis.json").translate(sh)
+A_sc, B_sc = wA_tot, from_json(STORED / f"h2o_B_s22_2_{CODE}_total.json").translate(sh)
+A_li, B_li = (from_json(STORED / f"h2o_{x}_s22_2_{CODE}_lisa.json") for x in "AB")
 B_li = B_li.translate(sh)
 A_q3, B_q3 = (SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], m.positions) for m in (A_dm, B_dm))
 com_B = B_sc.positions[0]                                   # the single-centre site sits at B's COM
@@ -536,7 +539,7 @@ s = np.linspace(-4.0, 4.0, 161) / BOHR_TO_ANGSTROM + 1e-3      # (offset: never 
 S1, S2 = np.meshgrid(s, s)
 plane_pts = O + S1.ravel()[:, None] * e1 + S2.ravel()[:, None] * e2
 mask = outside_vdw(wA, plane_pts)
-wA_lisa = from_json(STORED / "h2o_A_s22_2_avdz_lisa.json")
+wA_lisa = from_json(STORED / f"h2o_A_s22_2_{CODE}_lisa.json")
 models_c = {"MBIS, L = 4": wA, "MBIS charges": wA.truncate(0), "single centre, L = 4": wA_tot}
 fig, axes = plt.subplots(1, 3, figsize=(13, 4.2), sharey=True)
 for ax, (name, m) in zip(axes, models_c.items()):

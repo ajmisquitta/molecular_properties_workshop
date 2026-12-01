@@ -30,7 +30,7 @@ import numpy as np  # noqa: E402
 
 from dmtools import harmonics as h  # noqa: E402
 from dmtools.geometry import Geometry  # noqa: E402
-from dmtools.horton_driver import METHODS  # noqa: E402
+from dmtools.horton_driver import DEFAULT_LISA_BASIS, METHODS  # noqa: E402
 from dmtools.io_formats import to_json, write_punch  # noqa: E402
 from dmtools.references import basis_code, lookup_grac, store_grac, write_json_atomic  # noqa: E402
 
@@ -66,12 +66,13 @@ def main(argv=None):
     ap.add_argument("--grid", default="fine", help="qc-grid angular preset")
     ap.add_argument("--nrad", type=int, default=150, help="radial points per atom")
     ap.add_argument("--rmax", type=float, default=20.0, help="outermost radial point (bohr)")
-    ap.add_argument("--lisa-basis", default="gauss",
+    ap.add_argument("--lisa-basis", default=DEFAULT_LISA_BASIS,
                     help="L-ISA basis: 'gauss' (horton-part default, small), 'slater', or a JSON basis file")
     ap.add_argument("--outdir", default=str(ROOT / "data" / "moments"))
     ap.add_argument("--memory", default="4 GB")
     ap.add_argument("--threads", type=int, default=None)
     args = ap.parse_args(argv)
+    lisa_tag = Path(args.lisa_basis).stem if str(args.lisa_basis).endswith(".json") else str(args.lisa_basis)
 
     from dmtools import horton_driver as hd  # noqa: PLC0415  (needs horton-part)
     from dmtools import psi4_driver as pd  # noqa: PLC0415  (needs Psi4)
@@ -83,7 +84,7 @@ def main(argv=None):
     pd.setup(args.memory, args.threads, str(out / f"{tag}_psi4.out"))
     run = {"molecule": geom.name, "xyz": str(args.xyz), "functional": args.functional, "basis": args.basis,
            "lmax": args.lmax, "grid": {"preset": args.grid, "nrad": args.nrad, "rmax": args.rmax},
-           "lisa_basis": str(args.lisa_basis), "timings_s": {}}
+           "lisa_basis": lisa_tag, "timings_s": {}}
     print(f"== {geom.name}: {geom.natom} atoms, {geom.nelectrons} electrons; {args.functional}/{args.basis}")
 
     # 1. GRAC shift
@@ -145,7 +146,7 @@ def main(argv=None):
         model.meta.update({"molecule": geom.name, "functional": args.functional, "basis": args.basis,
                            "grac_shift": shift})
         if method == "lisa":
-            model.meta["lisa_basis"] = str(args.lisa_basis)
+            model.meta["lisa_basis"] = lisa_tag
         to_json(model, out / f"{tag}_{method}.json")
         write_punch(model, out / f"{tag}_{method}.mom", title=f"{geom.name} {method.upper()} distributed moments",
                     comments=[f"{args.functional}/{args.basis}, GRAC {shift}, horton-part"])

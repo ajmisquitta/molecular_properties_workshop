@@ -20,7 +20,8 @@ STAGE=${STAGE:-all}
 FORCE=${FORCE:-0}
 GRID=${GRID:-fine}                # qc-grid angular preset for horton-part (see scripts/convergence_study.py)
 NRAD=${NRAD:-150}                 # radial points per atom
-LISA_BASIS=${LISA_BASIS:-gauss}   # gauss | slater | path to a JSON basis file
+LISA_BASIS=${LISA_BASIS:-data/lisa_bases/set2.json}   # default set2 (BS-ISA); or gauss | slater | another JSON file
+# (L-ISA with set2 fails on the ultrafine-250 grid in horton-part 1.2.0; fine/150 and veryfine/200 work)
 NE2_REQ=${NE2_REQ:-3.09}          # angstrom; Ne2 equilibrium distance used as the scan reference
 CODE=$(python -c "from dmtools.references import basis_code; print(basis_code('$BASIS'))")
 PRE=data/precomputed

@@ -50,7 +50,8 @@ md(r"""
 settings, so changing the molecule (`XYZ`), the basis set or the list of methods here changes the whole notebook.
 
 * `XYZ`: the molecule. Any file in `data/xyz/` works, including the 22 S22 dimers' monomers in `data/xyz/s22/`.
-* `FUNCTIONAL`, `BASIS`: the level of theory. `aug-cc-pvdz` is fast; `aug-cc-pvtz` is better and slower.
+* `FUNCTIONAL`, `BASIS`: the level of theory. The default (`"auto"`) is `aug-cc-pvtz`, the basis of the stored data;
+  if its stored results are not there yet (precomputed mode), `aug-cc-pvdz`. `aug-cc-pvdz` is faster in compute mode.
 * `LMAX`: the highest multipole rank computed (4 = hexadecapole).
 * `METHODS`: the horton-part partitioning methods to run (Section 6).
 
@@ -71,14 +72,14 @@ from dmtools import harmonics as h
 from dmtools.geometry import Geometry
 from dmtools.io_formats import from_json, read_punch, to_json, write_punch
 from dmtools.moments import rank_magnitudes, shift
-from dmtools.references import basis_code, lookup_grac, store_grac
+from dmtools.references import basis_code, lookup_grac, store_grac, stored_basis
 from dmtools.units import BOHR_TO_ANGSTROM, EA0_TO_DEBYE, HARTREE_TO_EV
 
 # ---- choices you can change ------------------------------------------------
 RUN_MODE = "auto"                                # "compute", "precomputed" or "auto"
 XYZ = ROOT / "data/xyz/h2o_B_s22_2.xyz"          # water molecule B of the S22 water dimer
 FUNCTIONAL = "pbe0"
-BASIS = "aug-cc-pvdz"                            # "aug-cc-pvtz": better, slower
+BASIS = "auto"                                   # "auto", "aug-cc-pvtz" (default data) or "aug-cc-pvdz" (fast)
 LMAX = 4                                         # highest rank of the multipoles
 METHODS = ["mbis", "lisa", "isa", "gisa"]        # horton-part partitioning methods
 # ------------------------------------------------------------------------------
@@ -97,8 +98,11 @@ if RUN_MODE == "auto":
     RUN_MODE = "compute" if (HAVE_PSI4 and HAVE_HORTON) else "precomputed"
 COMPUTE = RUN_MODE == "compute"
 
+if BASIS == "auto":                              # aug-cc-pVTZ, unless only aug-cc-pVDZ data are stored
+    BASIS = "aug-cc-pvtz" if COMPUTE else stored_basis(ROOT)
+CODE = basis_code(BASIS)                         # short tag used in file names, e.g. "avtz"
 geom = Geometry.from_xyz(XYZ)
-TAG = f"{geom.name}_{basis_code(BASIS)}"
+TAG = f"{geom.name}_{CODE}"
 STORED = ROOT / "data/precomputed"               # stored results (read-only)
 MINE = ROOT / "data/moments"                     # your own results
 OUT = MINE if COMPUTE else STORED
@@ -108,7 +112,7 @@ if COMPUTE:
     from dmtools import psi4_driver as pd
     psi4 = pd.setup(memory="4 GB", output_file=str(MINE / f"{TAG}_psi4.out"))
 elif not (STORED / f"{TAG}_total.json").exists():
-    raise FileNotFoundError(f"no stored results for {TAG}; try BASIS = 'aug-cc-pvdz'")
+    raise FileNotFoundError(f"no stored results for {TAG}; try BASIS = 'auto'")
 print(f"RUN_MODE = {RUN_MODE}  (Psi4: {HAVE_PSI4}, horton-part: {HAVE_HORTON}, grid tools: {HAVE_GRID})")
 print(f"molecule {geom.name}: {FUNCTIONAL}/{BASIS}; results in {OUT.relative_to(ROOT)}/{TAG}_*")
 """)]
@@ -706,8 +710,8 @@ code(r"""
 from dmtools.interaction import interaction_energy
 from dmtools.references import load_sapt
 KJ = 2625.4996394799                                         # kJ/mol per hartree
-sapt = load_sapt(ROOT / "data/reference/sapt_water_dimer_avdz.json")
-dimer = {m: (from_json(STORED / f"h2o_A_s22_2_avdz_{m}.json"), from_json(STORED / f"h2o_B_s22_2_avdz_{m}.json"))
+sapt = load_sapt(ROOT / f"data/reference/sapt_water_dimer_{CODE}.json")
+dimer = {m: (from_json(STORED / f"h2o_A_s22_2_{CODE}_{m}.json"), from_json(STORED / f"h2o_B_s22_2_{CODE}_{m}.json"))
          for m in ("becke", "mbis", "lisa")}
 fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
 for ax, f in zip(axes, (1.0, 2.0)):
@@ -736,8 +740,8 @@ every partitioning passes. Stockholder methods make each atom as close as possib
 excellent for *integration*, which is what they were designed for, and poor as *atoms*.
 
 > **Exercise 8.2 (Your turn).** Stored Becke moments also exist for the formamide dimer
-> (`formamide_A_s22_4_avdz_becke.json`, `formamide_B_...`). Repeat the energy-versus-rank comparison for formamide at
-> the equilibrium geometry (`data/reference/sapt_formamide_dimer_avdz.json`). Is the conclusion the same? Which atom
+> (`formamide_A_s22_4_<basis code>_becke.json`, `formamide_B_...`). Repeat the energy-versus-rank comparison for formamide at
+> the equilibrium geometry (`data/reference/sapt_formamide_dimer_<basis code>.json`). Is the conclusion the same? Which atom
 > of formamide has the largest Becke hexadecapole, and why might that be?
 """),
 code(r"""
@@ -1081,11 +1085,11 @@ and here that is from O towards the H atoms ($|\boldsymbol\mu| = 1.858$ D).
 """),
 solution("8.2", r"""
 ```python
-sapt_f = load_sapt(ROOT / "data/reference/sapt_formamide_dimer_avdz.json")
+sapt_f = load_sapt(ROOT / f"data/reference/sapt_formamide_dimer_{CODE}.json")
 i = list(sapt_f["R_factor"]).index(1.0)
 for m in ("becke", "mbis", "lisa"):
-    A = from_json(STORED / f"formamide_A_s22_4_avdz_{m}.json")
-    B = from_json(STORED / f"formamide_B_s22_4_avdz_{m}.json")
+    A = from_json(STORED / f"formamide_A_s22_4_{CODE}_{m}.json")
+    B = from_json(STORED / f"formamide_B_s22_4_{CODE}_{m}.json")
     E = [interaction_energy(A, B.translate(sapt_f["shift_bohr"][i]), lmax=L) * KJ for L in range(5)]
     print(m, np.round(E, 1))
     print("   |Q_4| by site:", {lab: round(float(rank_magnitudes(A.Q[a], 4)[4]), 2) for a, lab in enumerate(A.labels)})

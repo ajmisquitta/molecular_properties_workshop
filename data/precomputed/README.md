@@ -23,3 +23,9 @@ checks). Formats: `docs/code_guide.md`, section 6.
 counter-example (NB1 §8.1), from `scripts/partition_fchk.py`. Pro-atom profiles (`meta["proatoms"]`) added to the
 L-ISA, ISA and GISA JSON files of the water and formamide monomers by re-running the same partitionings on the
 stored fchk files; the moments were reproduced to better than 1e-8 and are unchanged.
+
+**Defaults from 1 Dec 2026.** The tutorial's default level for stored data is aug-cc-pVTZ with L-ISA in the set2
+basis (`data/lisa_bases/set2.json`, now the default of `run_monomer.py`, `make_precomputed.sh` and
+`horton_driver.partition`). The aug-cc-pVDZ files here are the fallback until the aVTZ files exist; their `*_lisa.json`
+used horton-part's `gauss` basis (`meta["lisa_basis"] = "gauss"`). The notebooks pick aVTZ automatically when it is
+present (`dmtools.references.stored_basis`).

@@ -137,6 +137,8 @@ Notebook 3:  interaction.interaction_energy(A, B.translate(shift))  vs  SAPT E(1
 * **Exact potential** (`DensityOnGrid.esp_at(points)`): analytic one-electron integrals (gbasis
   `electrostatic_potential`) with the fchk density matrix; nuclei included. Agrees with the Psi4 total moments to
   2e-6 at 25 bohr (tested). Used as the reference in Notebook 5.
+* **Defaults.** L-ISA uses the set2 basis (`horton_driver.DEFAULT_LISA_BASIS`) unless `basis_func` is given; stored
+  data default to aug-cc-pVTZ, with aug-cc-pVDZ as the fallback (`references.stored_basis`).
 * **Net charge** (`SiteMultipoles.neutralised()`): integration leaves atomic charges summing to 1e-5–1e-3 e; this
   routine removes the excess equally from all sites. Do it before comparing potentials at long range.
 * **Totals beyond the stored rank.** `model.total(origin, lmax)` with lmax > model.lmax pads the sites with zero

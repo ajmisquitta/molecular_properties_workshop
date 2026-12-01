@@ -118,3 +118,10 @@ def test_set2_library_basis_converts_and_loads():
     from horton_part.core.basis import load_params
     orders, exps, inits = load_params(str(root / "data" / "lisa_bases" / "set2.json"))
     assert np.all(orders[8] == 2) and len(exps[8]) == 12 and np.isclose(inits[8].sum(), 8.0)
+
+
+def test_lisa_defaults_to_set2(dens):
+    model, _ = hd.partition(dens, "lisa", lmax=1)
+    assert model.meta["lisa_basis"] == "set2"
+    isa, _ = hd.partition(dens, "isa", lmax=1)
+    assert np.allclose(model.Q[:, 0], isa.Q[:, 0], atol=5e-3)     # set2 L-ISA is close to ISA

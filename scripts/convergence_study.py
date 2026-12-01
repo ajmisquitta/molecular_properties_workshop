@@ -47,7 +47,8 @@ def main(argv=None):
                     help="preset:nrad, coarsest first; the last is the reference")
     ap.add_argument("--rmax", type=float, default=20.0)
     ap.add_argument("--methods", nargs="+", default=["isa", "mbis", "gisa"])
-    ap.add_argument("--lisa-bases", nargs="+", default=["gauss", "slater"])
+    ap.add_argument("--lisa-bases", nargs="+",
+                    default=["gauss", "slater", str(ROOT / "data" / "lisa_bases" / "set2.json")])
     ap.add_argument("--lmax", type=int, default=4)
     ap.add_argument("--threshold", type=float, default=1e-8)
     ap.add_argument("--out", help="JSON output (default: <fchk stem>_convergence.json)")

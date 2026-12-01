@@ -67,20 +67,22 @@ from dmtools.interaction import (interaction_by_rank, interaction_by_site_pair, 
 from dmtools.io_formats import from_json
 from dmtools.moments import SiteMultipoles, point_charge_moments, rank_magnitudes
 from dmtools.potential import multipole_potential
-from dmtools.references import basis_code, load_grac_cache, load_sapt
+from dmtools.references import basis_code, load_grac_cache, load_sapt, stored_basis
 from dmtools.units import BOHR_TO_ANGSTROM, HARTREE_TO_KCALMOL, HARTREE_TO_KJMOL as KJ
 
 # ---- choices you can change ------------------------------------------------
 REFERENCE_SOURCE = "stored"      # "stored": data/reference;  "mine": data/reference/mine (optional notebook A)
 MOMENTS_SOURCE = "stored"        # "stored": data/precomputed; "mine": data/moments (Notebook 1)
-BASIS = "aug-cc-pvdz"            # basis of the stored calculations
+BASIS = "auto"                   # "auto": aug-cc-pvtz if stored, else aug-cc-pvdz; or name one
 LMAX = 4                         # highest rank used in the multipole models
 METHODS = ["mbis", "lisa", "isa", "gisa"]
 DM_METHODS = ["mbis", "lisa"]    # the distributed models followed throughout (Section 9 compares them)
 DM_STYLE = {"mbis": ("C3", "MBIS"), "lisa": ("C4", "L-ISA")}   # colour and label of each in the plots
 # ------------------------------------------------------------------------------
 
-CODE = basis_code(BASIS)         # short tag used in file names, e.g. "avdz"
+if BASIS == "auto":
+    BASIS = stored_basis(ROOT)
+CODE = basis_code(BASIS)         # short tag used in file names, e.g. "avtz"
 REF_DIR = ROOT / ("data/reference" if REFERENCE_SOURCE == "stored" else "data/reference/mine")
 MOM_DIR = ROOT / ("data/precomputed" if MOMENTS_SOURCE == "stored" else "data/moments")
 # the three dimers: SAPT file stem, monomer file stems, and a label for plots
