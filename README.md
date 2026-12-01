@@ -5,8 +5,9 @@ charge distributions**:
 
 1. **Notebook 1:** from an XYZ file to total (single-centre) and distributed multipoles. Psi4 computes the
    wavefunction; horton-part partitions the density (MBIS, L-ISA, ISA, GISA).
-2. **Notebook 2:** how well single-centre and distributed models reproduce the exact electrostatic potential:
-   maps, power laws, penetration, and errors on the molecular surface.
+2. **Notebook 2:** how well single-centre and distributed models reproduce the exact electrostatic potential, why a
+   good potential still misses part of the interaction energy (penetration), and where the errors lie on the
+   molecular surface (interactive 3D views with the molecule inside).
 3. **Notebook 3:** electrostatic interaction energies of dimers compared with SAPT(DFT); where single-centre
    expansions diverge; the penetration energy.
 4. **Notebook 4:** building your own workflows with the support code (`dmtools`): models from scratch, file

@@ -5,8 +5,9 @@ For each fchk file the exact ESP (nuclei + electrons, analytic integrals over th
 no multipole expansion) and the electron density are evaluated on
 
 * ``plane``:  a square grid in the molecular plane (for an atom, the xz plane), +-6 angstrom, 0.15 angstrom spacing;
-* ``iso``:    the isodensity surface rho = 1e-3 e/bohr^3 (marching cubes on a 0.2 angstrom cube grid),
-              stored as vertices and triangular faces;
+* ``iso``:    isodensity surfaces rho = 1e-2, 1e-3 and 1e-4 e/bohr^3 (marching cubes on a 0.2 angstrom cube grid),
+              stored as vertices and triangular faces (keys iso_<level>_*, e.g. iso_1e-03_verts; the 1e-3 surface
+              also under the plain keys iso_verts, iso_faces, iso_V);
 * ``shells``: points on the surface of overlapping spheres of k x (van der Waals radius) around the atoms,
               k = 1.4, 1.6, 1.8, 2.0, 2.5 (about three points per square angstrom; the classic fitting shells);
 * ``line``:   outwards from the centroid of the nuclei through the heaviest atom, 0.3-8 angstrom beyond it
@@ -89,6 +90,8 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--half-width", type=float, default=6.0, help="plane half-width, angstrom")
     ap.add_argument("--step", type=float, default=0.15, help="plane spacing, angstrom")
+    ap.add_argument("--iso-levels", type=float, nargs="+", default=[1e-2, 1e-3, 1e-4],
+                    help="isodensity levels (e/bohr^3) for the molecular surfaces")
     args = ap.parse_args(argv)
 
     from dmtools.horton_driver import load_density  # noqa: PLC0415
@@ -107,9 +110,14 @@ def main(argv=None):
         out.update(plane_u=u, plane_points=P, plane_rho=dens.density_at(P), plane_V=dens.esp_at(P))
         print(f"{fchk.stem}: plane {len(P)} points, {time.time() - t0:.0f} s", flush=True)
 
-        verts, faces = isodensity_surface(dens)
-        out.update(iso_verts=verts, iso_faces=faces, iso_V=dens.esp_at(verts), iso_level=1e-3)
-        print(f"{fchk.stem}: isodensity surface {len(verts)} vertices, {time.time() - t0:.0f} s", flush=True)
+        for level in args.iso_levels:
+            verts, faces = isodensity_surface(dens, level=level, margin=4.5 if level < 1e-3 else 3.5)
+            tag = f"iso_{level:.0e}"
+            out.update({f"{tag}_verts": verts, f"{tag}_faces": faces, f"{tag}_V": dens.esp_at(verts)})
+            if abs(level - 1e-3) < 1e-12:
+                out.update(iso_verts=verts, iso_faces=faces, iso_V=out[f"{tag}_V"], iso_level=1e-3)
+            print(f"{fchk.stem}: isodensity surface {level:.0e}: {len(verts)} vertices, {time.time() - t0:.0f} s", flush=True)
+        out["iso_levels"] = np.array(args.iso_levels)
 
         for k in SHELL_FACTORS:
             S = vdw_shell(X, Z, k)

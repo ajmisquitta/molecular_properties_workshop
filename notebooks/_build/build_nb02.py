@@ -32,19 +32,20 @@ You will see three regimes:
   one is already good;
 * **close to the molecule**, no multipole model is exact, however high the rank. The electron density has no edge,
   and the potential of the part of it that "penetrates" past the point of interest is not described by any multipole
-  series. This is **penetration**, and Notebook 3 shows what it does to interaction energies.
+  series. This is **penetration**, and Section 4 shows what it does to interaction energies.
 
 **Plan**
 
 1. The exact potential and its multipole expansion
 2. The stored data
 3. Maps in the plane of the water molecule
-4. Along a line: power laws and penetration
-5. On the molecular surface: a number for each model
+4. Does a good potential give a good energy?
+5. Where is the potential wrong? Along a line, and on the molecular surface
 6. Formamide: where the single-centre expansion fails
-7. Discussion
-8. Summary
-9. Advanced: adding an explicit penetration term
+7. Where are the errors? The potential on molecular surfaces in 3D
+8. Discussion
+9. Summary
+10. Advanced: adding an explicit penetration term
 
 Everything runs from stored data (`data/esp/`, made with `scripts/esp_data.py`). Prerequisite: Notebook 1.
 """),
@@ -78,29 +79,6 @@ $|\mathbf r - \mathbf O| > |\mathbf r' - \mathbf O|$, that is, outside every bit
 * A **distributed** expansion has one small sphere for each atom instead of one large sphere for the molecule, so it
   converges much closer to the molecule [2]. Its penetration error remains, because the atoms' densities have no edges
   either.
-"""),
-md(r"""
-### An exact example: the hydrogen atom
-
-For a hydrogen atom everything can be done by hand. The 1s density is $\rho(r) = e^{-2r}/\pi$ (atomic units). By
-Gauss's law, the electrons inside radius $r$ act as a point charge at the nucleus, and those outside contribute a
-constant potential. Doing the two integrals gives the potential of the atom (nucleus plus electron)
-$$V_{\rm H}(r) = \left(1 + \frac1r\right) e^{-2r} .$$
-Now expand it in multipoles. The atom is neutral, so $Q_{00} = 0$, and it is spherical, so every higher moment
-vanishes too. **The multipole expansion of $V_{\rm H}$ is zero at every rank**, but $V_{\rm H}$ is not zero. All of it
-is penetration: it is the potential of the part of the electron cloud that lies beyond the point $r$, and it decays as
-$e^{-2r}$, like the density itself.
-
-The same argument holds for any atom in a molecule. Its spherical part produces the potential of its net charge,
-$q_a/r$, plus a positive, exponentially decaying term from the charge beyond $r$. Its non-spherical parts add the
-higher multipoles and their own penetration terms. Consequences:
-
-* the multipole expansion of the potential can be exact only *outside* the charge distribution, and a molecular density
-  has no outside;
-* the electrostatic energy of two molecules, $E^{(1)}_{\rm elst} = \sum_b Z_b V_A(\mathbf R_b) - \int \rho_B V_A\,d^3r$,
-  therefore differs from any multipole model wherever the densities overlap, and they always overlap a little. The
-  difference, the **penetration energy**, decays exponentially with the separation. For two hydrogen atoms the
-  multipole energy is zero at every distance, while $E^{(1)}_{\rm elst}$ is not (Notebook 3, Section 7, works it out).
 """),
 md(r"""
 ## 2. The stored data
@@ -192,33 +170,7 @@ md(r"""
 **Analysis.** The charge term is zero (a neutral molecule), the dipole term carries almost everything, and the sum up to rank 4
 agrees with the exact potential to about $10^{-3}$ kJ/mol/$e$. Along this line (the symmetry axis of water) the
 octupole term is larger than the quadrupole term: the component of water's quadrupole along its axis is small. We
-will meet this again in Section 4.
-
-**What:** the potential of a hydrogen atom from the formula of Section 1 and by numerical integration of the 1s
-density. **Why:** a second check, and a look at the size of a potential that no multipole model contains.
-"""),
-code(r"""
-from scipy.integrate import cumulative_trapezoid
-
-r = np.linspace(0.05, 6.0, 300)                                    # bohr
-rp = np.linspace(1e-6, 30.0, 300001); rho_H = np.exp(-2 * rp) / np.pi
-inside = cumulative_trapezoid(4 * np.pi * rp**2 * rho_H, rp, initial=0)          # electrons within rp
-outside = cumulative_trapezoid((4 * np.pi * rp * rho_H)[::-1], -rp[::-1], initial=0)[::-1]   # int_rp^inf 4 pi r' rho dr'
-V_num = 1 / r - np.interp(r, rp, inside) / r - np.interp(r, rp, outside)
-V_H = (1 + 1 / r) * np.exp(-2 * r)
-print(f"largest difference between the formula and the numerical integral: {np.max(np.abs(V_num - V_H)):.1e} hartree")
-fig, ax = plt.subplots(figsize=(5.5, 3.6))
-ax.semilogy(r * BOHR_TO_ANGSTROM, V_H * KJ, "k", label=r"$V_{\rm H} = (1 + 1/r)\,e^{-2r}$")
-ax.semilogy(r * BOHR_TO_ANGSTROM, np.exp(-2 * r) / np.pi * 1e3, "C0--", label=r"$\rho$ × 1000 (a.u.)")
-ax.set(xlabel="distance from the nucleus / Å", ylabel="kJ/mol per e", title="H atom: every multipole is zero")
-ax.legend(); plt.tight_layout(); plt.show()
-"""),
-md(r"""
-**Analysis.** The formula and the numerical integral agree to $3\times10^{-9}$ hartree. On the logarithmic scale $V_{\rm H}$ is close to a
-straight line, parallel to the density: both decay as $e^{-2r}$, and the factor $1 + 1/r$ only bends the line near the
-nucleus. The size is not small: about 90 kJ/mol per unit charge at 1 Å from the nucleus and about 2 kJ/mol at 2 Å,
-which is comparable to a hydrogen-bond energy at the distances where molecules touch. Every multipole model sets all of it
-to zero.
+will meet this again in Section 5.
 """),
 md(r"""
 ## 3. Maps in the plane of the water molecule
@@ -292,7 +244,179 @@ improvement far away and the deterioration close in come from the same terms. Th
 therefore no measure of its quality where neighbouring molecules sit.
 """, label="Analysis (open after you have tried the exercise)"),
 md(r"""
-## 4. Along a line: power laws and penetration
+## 4. Does a good potential give a good energy?
+
+Section 3 showed that the distributed models reproduce the exact potential well everywhere outside the molecular
+surface. The electrostatic energy of two molecules is the energy of the charges of one in the potential of the other,
+so a natural **expectation** is that the distributed model also gives the right electrostatic interaction energy. We can
+test this against the exact first-order electrostatic energy $E^{(1)}_{\rm elst}$ from SAPT(DFT), stored for three dimers
+along the S22×5 scans: distances $R = f\,R_{\rm eq}$ with $f$ from 0.8 to 2.5 (Notebook 3 explains the scans).
+
+> **Note.** Notebook 3 studies these interaction energies in much more detail. Some of the data and plots of this
+> section appear there as well.
+
+**What:** the three dimers at their equilibrium geometries. **Why:** to see what is being compared. The water dimer
+is hydrogen-bonded, the formamide dimer doubly hydrogen-bonded, and the neon dimer is held together by dispersion
+alone. Drag to rotate, scroll to zoom.
+"""),
+code(r"""
+from IPython.display import display
+from dmtools.geometry import Geometry
+from dmtools.interaction import interaction_energy
+from dmtools.references import load_sapt
+from dmtools.viz import show_structure
+
+XYZ = ROOT / "data/xyz"
+DIMERS = {"water": ("h2o_A_s22_2", "h2o_B_s22_2"), "neon": ("ne", "ne"),
+          "formamide": ("formamide_A_s22_4", "formamide_B_s22_4")}
+SAPT = {name: load_sapt(ROOT / "data/reference" / f"sapt_{name}_dimer_{CODE}.json") for name in DIMERS}
+
+def dimer_geometries(name, f=1.0):
+    # the two monomers, with B moved to the scan point closest to f (the S22 equilibrium for f = 1)
+    a, b = DIMERS[name]
+    s = SAPT[name]
+    i = int(np.argmin(np.abs(np.asarray(s["R_factor"]) - f)))
+    A, B = Geometry.from_xyz(XYZ / f"{a}.xyz"), Geometry.from_xyz(XYZ / f"{b}.xyz", name=f"{b}_B")
+    return A, B.translate(np.asarray(s["shift_bohr"][i]))     # (neon: B is the same atom, moved by the scan)
+
+for name in DIMERS:
+    print(name)
+    display(show_structure(*dimer_geometries(name), width=360, height=260))
+"""),
+md(r"""
+**What:** $E^{(1)}_{\rm elst}$ against the multipole interaction energy $U_L$ of the distributed models (MBIS and L-ISA,
+rank $L$ on every atom) along the three scans. Top: the energies at $L = 4$. Bottom: the **residual**
+$E^{(1)}_{\rm elst} - U_L$ on a logarithmic scale, for $L = 2$, 3 and 4. **Why:** if the expectation holds, the
+residual should be small, and it should shrink as $L$ grows.
+"""),
+code(r"""
+def dimer_energies(name, model_name):
+    # U_L (kJ/mol) at every scan point, L = 0..LMAX
+    a, b = DIMERS[name]
+    A, B = load_model(f"{a}_{CODE}", model_name), load_model(f"{b}_{CODE}", model_name)
+    return np.array([[interaction_energy(A, B.translate(sh), lmax=L) for L in range(LMAX + 1)]
+                     for sh in SAPT[name]["shift_bohr"]]) * KJ
+
+energies = {}
+fig, axes = plt.subplots(2, 3, figsize=(14, 7.5), sharex="col")
+for j, name in enumerate(["water", "neon", "formamide"]):
+    s = SAPT[name]
+    R = np.asarray(s["R_com_bohr"]) * BOHR_TO_ANGSTROM
+    E1 = np.asarray(s["elst1"]) * KJ
+    ok = np.asarray(s["R_factor"]) <= 2.0
+    axes[0, j].plot(R[ok], E1[ok], "ko", ms=5, label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
+    for model_name, ls in (("MBIS", "-"), ("L-ISA", "--")):
+        if not (ROOT / "data/precomputed" / f"{DIMERS[name][0]}_{CODE}_{MODELS[model_name][0]}.json").exists():
+            continue                                         # (no L-ISA file for neon: all its moments vanish anyway)
+        U = energies[name, model_name] = dimer_energies(name, model_name)
+        axes[0, j].plot(R[ok], U[ok, LMAX], ls, color=MODELS[model_name][1], label=f"{model_name}, $L = {LMAX}$")
+        for L, c in ((2, "C0"), (3, "C2"), (4, MODELS[model_name][1])):
+            if model_name == "L-ISA" and L < 4:
+                continue
+            axes[1, j].semilogy(R[ok], np.abs(E1 - U[:, L])[ok], ls, color=c, marker="o", ms=3,
+                                label=f"{model_name}, $L = {L}$")
+    axes[0, j].set(title=f"{name} dimer", ylabel="kJ/mol" if j == 0 else None)
+    axes[1, j].set(xlabel="R (centres of mass) / Å", ylabel=r"$|E^{(1)}_{\rm elst} - U_L|$ / kJ mol$^{-1}$" if j == 0 else None)
+    axes[0, j].legend(fontsize=8); axes[1, j].legend(fontsize=8)
+plt.tight_layout(); plt.show()
+
+print("residual E1elst - U_L (kJ/mol) at the equilibrium geometry (f = 1), MBIS; L = 2, 3, 4; and as a % of E1elst")
+for name in ["water", "neon", "formamide"]:
+    s = SAPT[name]
+    i = int(np.argmin(np.abs(np.asarray(s["R_factor"]) - 1.0)))
+    E1 = s["elst1"][i] * KJ
+    res = E1 - energies[name, "MBIS"][i, 2:]
+    print(f"   {name:10s} E1elst = {E1:9.3f}   residual = " + "  ".join(f"{x:8.3f}" for x in res)
+          + f"   ({100 * res[-1] / E1:.0f} %)")
+"""),
+md(r"""
+**Analysis.** The expectation fails, and the failure has a clear pattern.
+
+* **There is a residual, and it is large at contact.** At equilibrium the distributed models miss 8.2 kJ/mol for water
+  (24 % of $E^{(1)}_{\rm elst}$) and 28 kJ/mol for formamide (26 %), always on the same side: the true interaction is
+  *more attractive*. For neon the multipole energy is zero (every moment of a neon atom vanishes), so the whole
+  $E^{(1)}_{\rm elst}$, $-0.12$ kJ/mol, is residual.
+* **The residual decays exponentially.** On the logarithmic scale it falls on nearly straight lines, by roughly a
+  factor of e for every 0.5–0.6 bohr (about 0.3 Å), and it has all but vanished at twice the equilibrium distance
+  (below 0.2 kJ/mol for formamide). A truncation error would fall as a power of $R$. (The neon line flattens
+  beyond 4.3 Å, below $10^{-3}$ kJ/mol: that is the numerical precision of the SAPT(DFT) energies, not physics.)
+* **It hardly depends on $L$.** For water the residual at equilibrium is 8.38, 8.19 and 8.16 kJ/mol at $L$ = 2, 3 and
+  4. For formamide, the dramatic case, it is 33.7, 29.6 and 28.1 kJ/mol: the rank-2 model still has some truncation
+  error, but adding ranks converges to a residual, not to zero. MBIS and L-ISA give the same residual.
+
+So the distributed model converges, but to the wrong answer. Something is missing from every multipole model,
+whatever its rank.
+
+### The way out: a hydrogen atom
+
+For a hydrogen atom everything can be done by hand. The 1s density is $\rho(r) = e^{-2r}/\pi$ (atomic units). By
+Gauss's law, the electrons inside radius $r$ act as a point charge at the nucleus, and those outside contribute a
+constant potential. Doing the two integrals gives the potential of the atom (nucleus plus electron)
+$$V_{\rm H}(r) = \left(1 + \frac1r\right) e^{-2r} .$$
+Now expand it in multipoles. The atom is neutral, so $Q_{00} = 0$, and it is spherical, so every higher moment
+vanishes too. **The multipole expansion of $V_{\rm H}$ is zero at every rank**, but $V_{\rm H}$ is not zero. All of it
+is the potential of the part of the electron cloud that lies *beyond* the point $r$, and it decays as $e^{-2r}$, like the
+density itself. A second hydrogen atom whose electron cloud overlaps the first one feels this potential, and the multipole
+model knows nothing about it.
+
+**What:** $V_{\rm H}$ from the formula and by numerical integration of the 1s density. **Why:** to check the formula, and
+to see the size of a potential that no multipole model contains.
+"""),
+code(r"""
+from scipy.integrate import cumulative_trapezoid
+
+r = np.linspace(0.05, 6.0, 300)                                    # bohr
+rp = np.linspace(1e-6, 30.0, 300001); rho_H = np.exp(-2 * rp) / np.pi
+inside = cumulative_trapezoid(4 * np.pi * rp**2 * rho_H, rp, initial=0)          # electrons within rp
+outside = cumulative_trapezoid((4 * np.pi * rp * rho_H)[::-1], -rp[::-1], initial=0)[::-1]   # int_rp^inf 4 pi r' rho dr'
+V_num = 1 / r - np.interp(r, rp, inside) / r - np.interp(r, rp, outside)
+V_H = (1 + 1 / r) * np.exp(-2 * r)
+print(f"largest difference between the formula and the numerical integral: {np.max(np.abs(V_num - V_H)):.1e} hartree")
+fig, ax = plt.subplots(figsize=(5.5, 3.6))
+ax.semilogy(r * BOHR_TO_ANGSTROM, V_H * KJ, "k", label=r"$V_{\rm H} = (1 + 1/r)\,e^{-2r}$")
+ax.semilogy(r * BOHR_TO_ANGSTROM, np.exp(-2 * r) / np.pi * 1e3, "C0--", label=r"$\rho$ × 1000 (a.u.)")
+ax.set(xlabel="distance from the nucleus / Å", ylabel="kJ/mol per e", title="H atom: every multipole is zero")
+ax.legend(); plt.tight_layout(); plt.show()
+"""),
+md(r"""
+**Analysis.** The formula and the numerical integral agree to $3\times10^{-9}$ hartree. On the logarithmic scale
+$V_{\rm H}$ is close to a straight line, parallel to the density: both decay as $e^{-2r}$, and the factor $1 + 1/r$
+only bends the line near the nucleus. The size is not small: about 90 kJ/mol per unit charge at 1 Å from the nucleus and
+about 2 kJ/mol at 2 Å, comparable to a hydrogen-bond energy at the distances where molecules touch.
+
+This explains all three observations. Every atom in a molecule carries such a potential on top of its multipoles: it
+comes from the charge that lies beyond the point considered, so it decays like the atomic density tails
+(**exponentially**), and it is not part of any multipole term (**independent of $L$**). When two molecules overlap,
+each one's electrons feel it, and the interaction is more attractive than the multipole model predicts. The residual
+is the **penetration energy**. The rest of this notebook looks for it in the potential: Sections 5–7 find it close to
+the molecular surface, and Section 10 adds it back. Notebook 3 analyses the penetration energy itself (its sign, its
+decay constant and the exact result for two hydrogen atoms).
+
+> **Exercise 4.1.** Fit $\ln|E^{(1)}_{\rm elst} - U_4|$ against $R$ (in bohr) for the water and formamide dimers over
+> $1 \le f \le 1.5$, and for neon fit $\ln|E^{(1)}_{\rm elst}|$. Compare the decay constants with $2\sqrt{2I}$, the decay
+> rate of the density of a molecule with ionisation energy $I$ (water 0.463, formamide 0.371, neon 0.789 hartree).
+"""),
+code(r"""
+# Your turn (Exercise 4.1)
+"""),
+hint(r"""
+`f = np.asarray(SAPT[name]["R_factor"]); R = np.asarray(SAPT[name]["R_com_bohr"]); sel = (f >= 1) & (f <= 1.5)`, then
+`-np.polyfit(R[sel], np.log(np.abs(E1 - energies[name, "MBIS"][:, 4])[sel]), 1)[0]` with `E1 = np.asarray(SAPT[name]["elst1"]) * KJ`.
+"""),
+hint(r"""
+The penetration energy decays at a rate set by the density tails, close to $2\sqrt{2I}$ but not equal to it: over the
+range of the fit the overlapping densities are not yet in their asymptotic regime, and a sum over many atom pairs with
+different distances blurs a single exponential. The decay constant is a property of the molecules, not of the model.
+Every distributed model gives the same one.
+""", label="Analysis (open after you have tried the exercise)"),
+md(r"""
+## 5. Where is the potential wrong?
+
+Section 4 found an error in the energy that is exponential and independent of the rank. Its source must be in the
+potential close to the molecule, where the charge distributions of two molecules in contact overlap. This section
+looks for it: first along a line, where power laws and exponentials can be told apart, then on the molecular surface.
+
+### 5.1 Along a line: power laws and penetration
 
 **What:** $|\Delta V_L|$ against the distance from the oxygen along the line outwards through it, on log–log axes, for
 the single-centre and the MBIS model. **Why:** far away, the error of a model truncated at rank $L$ is dominated by the
@@ -346,16 +470,16 @@ md(r"""
 exponentially, roughly parallel to the density. No multipole model can describe it. (Beyond about 4.5 Å it falls
 below $10^{-6}$ kJ/mol/$e$, where the analytic integrals lose their precision, so the plot stops at 4 Å.)
 
-> **Exercise 4.1.** Fit straight lines to $\ln|\Delta V_L|$ against $\ln s$ for the single-centre model between 4 and
+> **Exercise 5.1.** Fit straight lines to $\ln|\Delta V_L|$ against $\ln s$ for the single-centre model between 4 and
 > 8 Å. Do the slopes agree with $-(L+2)$? Which one does not, and why?
 
-> **Exercise 4.2.** Fit $\ln V$ of neon against $s$ between 2 and 4 Å. The density far from an atom decays as
+> **Exercise 5.2.** Fit $\ln V$ of neon against $s$ between 2 and 4 Å. The density far from an atom decays as
 > $e^{-2\kappa r}$ with $\kappa = \sqrt{2I}$ (atomic units; $I$ the ionization energy, 0.789 hartree from
 > `data/reference/grac_shifts.json`). Does the potential decay at the same rate? (Notebook 5, Section 9 has more on
 > density tails.)
 """),
 code(r"""
-# Your turn (Exercises 4.1-4.2)
+# Your turn (Exercises 5.1-5.2)
 """),
 hint(r"""
 `np.polyfit(np.log(s[sel]), np.log(np.abs(e[sel, L])), 1)[0]` is the slope. For neon,
@@ -368,7 +492,7 @@ potential follows the density, as Gauss's law says it must. Over 2–4 Å both d
 region is not yet asymptotic.
 """, label="Analysis (open after you have tried the exercise)"),
 md(r"""
-## 5. On the molecular surface: a number for each model
+### 5.2 On the molecular surface: a number for each model
 
 **What:** the rms and maximum of $\Delta V_L$ over the isodensity surface $\rho = 10^{-3}$ a.u. for each model and rank,
 and the rms on the van der Waals shells $k = 1.4 \dots 2.5$ at $L = 4$. **Why:** the isodensity surface is roughly where
@@ -408,11 +532,11 @@ md(r"""
 * Further out (the shells) the errors of all the models fall steeply: from $k = 1.4$ to 2.5 the $L = 4$ error of MBIS
   falls by a factor of about 250, because the penetration error decays exponentially.
 
-> **Exercise 5.1.** Which rank of the MBIS model reproduces the surface potential of water as well as the single-centre
+> **Exercise 5.3.** Which rank of the MBIS model reproduces the surface potential of water as well as the single-centre
 > model does at $L = 4$? What does that mean for the number of parameters in each model?
 """),
 code(r"""
-# Your turn (Exercise 5.1)
+# Your turn (Exercise 5.3)
 """),
 hint(r"""
 Counting parameters is a fair way to compare models. For water, a distributed rank-2 model costs about as much as a
@@ -469,9 +593,115 @@ centroid) helps; a poor one (O) makes the series diverge. Distributing the expan
 problem instead of moving it.
 """, label="Analysis (open after you have tried the exercise)"),
 md(r"""
-## 7. Discussion
+## 7. Where are the errors? The potential on molecular surfaces in 3D
 
-* **Why multipole models cannot reproduce $E^{(1)}_{\rm elst}$.** The hydrogen atom (Section 1) is the cleanest case:
+The statistics of Sections 5 and 6 say *how large* the errors are on the molecular surface. A picture of the
+surface itself shows *where* they are. **What:** the exact potential on an isodensity surface, and the errors of the
+single-centre and the distributed (MBIS) models at $L = 4$, with the molecule drawn inside the semi-transparent surface.
+**Why:** to connect the errors with the structure of the molecule: which atoms, which regions, which sign.
+
+Two viewers are available. **plotly** (the default) draws interactive figures in Jupyter, JupyterLab and VS Code: drag
+to rotate, scroll to zoom, hover to read values. **mayavi** (VTK) draws high-quality images; it is optional, and the
+design follows the mayavi molecule viewer of B. von Bruening used in the workshop's original notebooks. Set `VIEWER`
+to `"plotly"`, `"mayavi"` or `"both"`. `ISO_LEVEL` chooses the surface: $10^{-2}$, $10^{-3}$ (the usual molecular
+surface) or $10^{-4}$ a.u. are stored; other levels can be computed in compute mode (hint below).
+"""),
+code(r"""
+from dmtools.viz import geometry_from_arrays, mayavi_surface_image, plotly_surface_figure
+
+VIEWER = "plotly"          # "plotly", "mayavi" or "both"
+ISO_LEVEL = 1e-3           # stored: 1e-2, 1e-3, 1e-4 (a.u.)
+DV_MAX = 20.0              # colour range of the errors, kJ/mol per e (errors beyond it are saturated)
+
+def iso_surface(d, level=ISO_LEVEL):
+    # vertices (bohr), triangles and exact V (hartree/e) of a stored isodensity surface
+    tag = f"iso_{level:.0e}"
+    if f"{tag}_verts" not in d:
+        raise KeyError(f"no stored surface at {level:.0e}; stored: {list(d.get('iso_levels', [1e-3]))}")
+    return d[f"{tag}_verts"], d[f"{tag}_faces"], d[f"{tag}_V"]
+
+def show_surfaces(d, mods, title, level=ISO_LEVEL, viewer=VIEWER, dv_max=DV_MAX):
+    verts, faces, V = iso_surface(d, level)
+    geom = geometry_from_arrays(d["numbers"], d["coordinates"])
+    Vk = V * KJ
+    panels = [{"values": Vk, "title": "exact V", "cmax": 150.0, "unit": "kJ/mol/e"},
+              {"values": (multipole_potential(mods["SC"], verts) - V) * KJ, "title": f"ΔV single centre, L = {LMAX}",
+               "cmax": dv_max, "unit": "kJ/mol/e"},
+              {"values": (multipole_potential(mods["MBIS"], verts) - V) * KJ, "title": f"ΔV MBIS, L = {LMAX}",
+               "cmax": dv_max, "unit": "kJ/mol/e"}]
+    for p in panels[1:]:
+        print(f"{title}, rho = {level:g}: {p['title']}: min {p['values'].min():7.1f}, max {p['values'].max():7.1f}, "
+              f"rms {rms(p['values']):5.1f} kJ/mol/e")
+    if viewer in ("plotly", "both"):
+        plotly_surface_figure(verts, faces, panels, geom=geom).show()
+    if viewer in ("mayavi", "both"):
+        try:
+            imgs = [mayavi_surface_image(verts, faces, p["values"], -p["cmax"], p["cmax"], geom=geom, size=(520, 460))
+                    for p in panels]
+        except ImportError:
+            print("mayavi is not installed (optional): `conda install -c conda-forge mayavi` or `pip install mayavi vtk`")
+            return
+        fig, axes = plt.subplots(1, 3, figsize=(13, 4))
+        for ax, img, p in zip(axes, imgs, panels):
+            ax.imshow(img); ax.axis("off"); ax.set_title(p["title"], fontsize=10)
+            sm = plt.cm.ScalarMappable(cmap="RdBu_r", norm=plt.Normalize(-p["cmax"], p["cmax"]))
+            fig.colorbar(sm, ax=ax, shrink=0.7, label=p["unit"])
+        fig.suptitle(f"{title}, rho = {level:g} a.u. (mayavi)"); plt.tight_layout(); plt.show()
+
+show_surfaces(water, models, "water")
+"""),
+code(r"""
+show_surfaces(form, fmodels, "formamide")
+"""),
+md(r"""
+**Analysis** ($\rho = 10^{-3}$ a.u.).
+
+* **The exact potential** is negative over the oxygen atoms (the lone pairs, and the carbonyl O of formamide) and
+  positive over the hydrogens, most strongly over the N–H hydrogens of formamide (up to +210 kJ/mol/$e$). This is
+  the map that tells a neighbouring molecule where to bind.
+* **The single-centre error** has both signs. For water it is up to $-19$ kJ/mol/$e$, largest over the hydrogens, the
+  part of the surface farthest from the centre of mass. For formamide it reaches $-100$ and $+158$ kJ/mol/$e$, in
+  patches of alternating sign around the molecule. That is the signature of a series that has not converged
+  (Section 6).
+* **The distributed error has the same sign everywhere**: $-4$ to $-11$ kJ/mol/$e$ for water and $-3$ to $-16$ for
+  formamide. It varies smoothly over the surface and is slightly larger over the hydrogens, whose small atoms let the
+  surface come closest to a nucleus. The model is too negative because it misses the positive penetration potential
+  of the density beyond the surface (Section 4). This uniform, one-signed error is what makes the penetration energy
+  of Section 4 attractive in every dimer.
+
+> **Exercise 7.1.** Set `ISO_LEVEL` to $10^{-2}$ (inside the usual surface) and to $10^{-4}$ (outside it) and rerun the
+> two cells. How do the errors of the two models change? Which of the two kinds of error, truncation or penetration,
+> grows faster as the surface moves in?
+
+> **Exercise 7.2.** Draw the MBIS error on the $10^{-3}$ surface of formamide for $L = 0$, 1 and 2 (use
+> `multipole_potential(model, verts, lmax=L)`). Where on the molecule do the atomic dipoles and quadrupoles make the
+> biggest difference?
+"""),
+code(r"""
+# Your turn (Exercises 7.1-7.2)
+"""),
+hint(r"""
+For 7.1 change `ISO_LEVEL` in the first cell of this section (or pass `level=1e-2` to `show_surfaces`). For 7.2 build
+the panels yourself, as in `show_surfaces`, with
+`{"values": (multipole_potential(fmodels["MBIS"], verts, lmax=L) - V) * KJ, "title": f"L = {L}", "cmax": 60}`
+and pass them to `plotly_surface_figure(verts, faces, panels, geom=geometry_from_arrays(form["numbers"], form["coordinates"]))`.
+
+Other levels (compute mode, full environment): `dens = hd.load_density(ROOT / "data/precomputed" / f"{FORMAMIDE}.fchk")`
+with `from dmtools import horton_driver as hd`; the function `isodensity_surface` in `scripts/esp_data.py` gives the
+vertices and triangles, and `dens.esp_at(verts)` the exact potential (about 20 ms a point).
+"""),
+hint(r"""
+Moving the surface inwards, from $10^{-3}$ to $10^{-2}$ a.u., multiplies the distributed (penetration) error by about
+ten, to an rms of 80–90 kJ/mol/$e$. Moving it outwards, to $10^{-4}$, divides it by about ten. The penetration error
+follows the density, which changes by a factor of ten between the surfaces. The single-centre error of water changes
+in a similar way, but that of formamide explodes inwards, to about $\pm1000$ kJ/mol/$e$ on the $10^{-2}$ surface, where
+the series diverges. With the charges alone ($L = 0$) the MBIS error has both signs; by $L = 2$ it is negative almost
+everywhere. The atomic dipoles and quadrupoles matter most over the polar groups, and what is left is penetration.
+""", label="Analysis (open after you have tried the exercise)"),
+md(r"""
+## 8. Discussion
+
+* **Why multipole models cannot reproduce $E^{(1)}_{\rm elst}$.** The hydrogen atom (Section 4) is the cleanest case:
   every moment is zero, so every multipole model gives zero potential and zero energy, while the exact potential and
   the exact electrostatic energy of two overlapping atoms are not zero. For molecules the same thing happens on top of
   the multipole part. The surface statistics of Sections 5 and 6 show it: the distributed models stop improving at
@@ -489,20 +719,23 @@ md(r"""
   the penetration energy is a quarter of the electrostatic energy of the water dimer (Notebook 3).
 * **What can be done about it?** The multipole model describes the potential outside the atoms; what it misses is
   the potential of the charge that overlaps. The hydrogen formula suggests the fix: if each atom's density is known
-  in a simple form, its penetration potential can be added explicitly. The advanced Section 9 does this with the
+  in a simple form, its penetration potential can be added explicitly. The advanced Section 10 does this with the
   pro-atom densities of MBIS and L-ISA.
 """),
 md(r"""
-## 8. Summary
+## 9. Summary
 
 * The exact potential of a molecule is the reference against which multipole models can be tested, at any point.
 * Far away every model converges, with errors falling as $s^{-(L+2)}$.
 * Near the molecule the single-centre expansion converges slowly or not at all, and higher ranks can make it worse.
   The distributed expansion converges at much shorter range, with few ranks.
+* A potential that is right outside the molecule does not give the right interaction energy: at contact the
+  distributed models miss about a quarter of $E^{(1)}_{\rm elst}$ for water and formamide, and all of it for neon.
 * Close to and inside the molecular surface no model is exact: the remaining error is **penetration**, which decays
-  exponentially with distance and does not depend on the rank.
+  exponentially with distance and does not depend on the rank. On the molecular surface it has the same sign
+  everywhere (Section 7).
 * MBIS and L-ISA give the same picture for the potential. Notebook 5 asks how to tell them apart.
-* The missing penetration can be added explicitly from the atoms' own densities (Section 9).
+* The missing penetration can be added explicitly from the atoms' own densities (Section 10).
 
 **Next:** Notebook 3 (interaction energies and the penetration energy).
 """),
@@ -510,7 +743,7 @@ md(r"""
 
 # =============================================================================
 cells += [md(r"""
-## 9. Advanced: adding an explicit penetration term
+## 10. Advanced: adding an explicit penetration term
 
 **The idea.** Write the potential of each atom as its multipole potential *plus* the penetration potential of its
 spherical density. For a spherical cloud of $N_a$ electrons with radial density $\rho_a(r)$, Gauss's law gives the
@@ -518,7 +751,7 @@ exact potential of nucleus plus cloud as
 $$V_a(r) = \frac{q_a}{r} + \underbrace{\frac{N_a - n_a(r)}{r} - \int_r^\infty 4\pi r'\rho_a(r')\,dr'}_{V^{\rm pen}_a(r)\;>\;0},
 \qquad n_a(r) = \int_0^r 4\pi r'^2 \rho_a(r')\,dr' ,$$
 where $q_a = Z_a - N_a$ and $n_a(r)$ is the number of electrons within $r$. The first term is the charge of the multipole
-model; the second is what it misses. For a hydrogen atom $V^{\rm pen} = (1 + 1/r)e^{-2r}$, the formula of Section 1.
+model; the second is what it misses. For a hydrogen atom $V^{\rm pen} = (1 + 1/r)e^{-2r}$, the formula of Section 4.
 If the density is a sum of Slater shells ($N_k$ electrons, exponent $\zeta_k$), as in MBIS, the integrals are analytic:
 $V^{\rm pen}_a = \sum_k N_k (1/r + \zeta_k/2)\,e^{-\zeta_k r}$.
 
@@ -626,19 +859,19 @@ further:
   Slater-ISA force field of Van Vleet, Misquitta, Stone and Schmidt [11];
 * density-based models that avoid multipoles altogether, such as GEM [12].
 
-> **Exercise 9.1.** Add ISA and GISA to the first table (their stored models are `*_isa.json` and `*_gisa.json`; add
+> **Exercise 10.1.** Add ISA and GISA to the first table (their stored models are `*_isa.json` and `*_gisa.json`; add
 > them to `MODELS`). Which does best with the penetration term, and which worst? Find the best scale for GISA at
 > $L = 4$. What does it tell you about Gaussian pro-atoms?
 
-> **Exercise 9.2.** The fitted scale factors differ between MBIS and L-ISA and between the molecules. Try the same
+> **Exercise 10.2.** The fitted scale factors differ between MBIS and L-ISA and between the molecules. Try the same
 > fit on the van der Waals shell $k = 1.4$ instead of the molecular surface. Is the best scale a property of the
 > atoms, or of the points chosen for the fit?
 """),
 code(r"""
-# Your turn (Exercises 9.1-9.2)
+# Your turn (Exercises 10.1-10.2)
 """),
 hint(r"""
-For 9.1: `MODELS["ISA"] = ("isa", "C2"); MODELS["GISA"] = ("gisa", "C0")`, and loop over the four names in
+For 10.1: `MODELS["ISA"] = ("isa", "C2"); MODELS["GISA"] = ("gisa", "C0")`, and loop over the four names in
 `penetration_table` (it reads the method from `MODELS`).
 """),
 hint(r"""
@@ -669,7 +902,7 @@ seven just outside the surface gets *worse*, and inside the surface nearly half 
 the series converges, and for the single-centre expansion of a non-compact molecule that excludes the region where
 neighbouring molecules sit.
 """),
-solution("4.1", r"""
+solution("5.1", r"""
 ```python
 e = errors(models["SC"], water["line_points"], water["line_V"])
 sel = (s > 4) & (s < 8)
@@ -680,7 +913,7 @@ except $L = 1$. Its error is dominated by the octupole term (the axial quadrupol
 $-4$; but near 7 Å the quadrupole and octupole contributions cancel, the error changes sign, and the fit through that dip
 is meaningless. Check by fitting over 3–6 Å instead.
 """),
-solution("4.2", r"""
+solution("5.2", r"""
 ```python
 sel = (sn > 2) & (sn < 4)
 beta = -np.polyfit(neon["line_s"][sel], np.log(neon["line_V"][sel]), 1)[0]
@@ -692,7 +925,7 @@ that of the charge beyond the point, which falls off like the density. Both deca
 range. 2–4 Å (4–8 bohr) is where the Gaussian basis makes the local decay rate of the density oscillate (Notebook 5,
 Section 9), and it is not yet the asymptotic region.
 """),
-solution("5.1", r"""
+solution("5.3", r"""
 MBIS at $L = 2$ (8.1 kJ/mol/$e$ rms) is a little better than single-centre $L = 4$ (9.2). In numbers of parameters
 they are about equal for water: $3 \times 9 = 27$ distributed moments against 25 single-centre moments. For water, the
 advantage of the distributed model is not economy on the surface, but that it converges closer in and that its error
@@ -714,7 +947,7 @@ No origin rescues it. Any sphere about a single origin that contains the whole m
 where the surface lies, so part of the surface is always inside the sphere of divergence. Distributing the expansion
 over the atoms is the only way to make every sphere small.
 """),
-solution("9.1", r"""
+solution("10.1", r"""
 ```python
 MODELS["ISA"] = ("isa", "C2"); MODELS["GISA"] = ("gisa", "C0")
 def penetration_table(stem, d, names=("MBIS", "L-ISA", "ISA", "GISA")):
@@ -733,7 +966,7 @@ molecules overlap, and they must be contracted by 6 % to match. The pro-atoms ca
 that the multipole moments do not, and a criterion based on them (how well does the pro-atom describe the penetration
 potential?) would separate the methods where the moments cannot.
 """),
-solution("9.2", r"""
+solution("10.2", r"""
 ```python
 for stem, d in ((WATER, water), (FORMAMIDE, form)):
     P, V = d["shell_1.4_points"], d["shell_1.4_V"]
@@ -748,6 +981,34 @@ formamide. On the molecular surface they were 0.975 and 1.02, and 0.985 and 1.01
 the potential is sampled, by a few per cent: a fitted parameter is a property of the atoms *and* of the fit. Two
 things are robust. MBIS always wants its atoms slightly expanded (its Slater exponents are too large; Notebook 5,
 Section 9). L-ISA's atoms are within 2 % of the best fit wherever they are tested.
+"""),
+solution("4.1", r"""
+```python
+I = {"water": 0.463, "formamide": 0.371, "neon": 0.789}
+for name in ["water", "formamide", "neon"]:
+    s = SAPT[name]
+    f, R = np.asarray(s["R_factor"]), np.asarray(s["R_com_bohr"])
+    E1 = np.asarray(s["elst1"]) * KJ
+    res = E1 - energies[name, "MBIS"][:, 4]
+    sel = (f >= 1) & (f <= 1.5)
+    beta = -np.polyfit(R[sel], np.log(np.abs(res[sel])), 1)[0]
+    print(name, round(beta, 2), round(2 * np.sqrt(2 * I[name]), 2))
+```
+Decay constants (bohr$^{-1}$): water 1.81, formamide 1.65, neon 2.29, against $2\sqrt{2I}$ = 1.92, 1.72 and 2.51.
+L-ISA gives the same within 0.02. They are close to, and a little below, the density decay rates. Notebook 3,
+Section 7 shows how the neon value depends on the basis set.
+"""),
+solution("7.1-7.2", r"""
+rms errors on the three surfaces ($10^{-2}$, $10^{-3}$, $10^{-4}$ a.u.), kJ/mol/$e$, $L = 4$:
+
+| | single centre | MBIS |
+|---|---|---|
+| water | 90, 9.2, 1.4 | 82, 7.9, 0.9 |
+| formamide | 314, 36, 8.3 | 89, 9.2, 1.1 |
+
+On the $10^{-2}$ surface the formamide single-centre error ranges from $-980$ to $+1690$. MBIS on the $10^{-3}$ surface
+of formamide has an rms error of 16.2, 13.0 and 11.1 kJ/mol/$e$ for $L$ = 0, 1 and 2, with errors of both signs at
+$L = 0$ ($-43$ to $+13$) and almost only negative ones at $L = 2$ ($-28$ to $0$).
 """),
 md(r"""
 ## References

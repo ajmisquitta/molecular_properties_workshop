@@ -20,6 +20,7 @@ distributed_multipoles_tutorial/
 │   ├── potential.py          electrostatic potential of a multipole model
 │   ├── interaction.py        interaction functions T; multipole interaction energies
 │   ├── penetration.py        spherical-atom penetration potentials and energies from stored pro-atoms
+│   ├── viz.py                molecular structures (py3Dmol) and properties on surfaces (plotly; mayavi optional)
 │   ├── geometry.py           Geometry (bohr), XYZ I/O, centre of mass, dimer scans (S22x5 convention)
 │   ├── units.py              CODATA constants and conversions; atomic masses
 │   ├── io_formats.py         JSON format for moments; GDMA/ORIENT/CamCASP .mom reader and writer

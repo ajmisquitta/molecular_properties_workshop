@@ -9,12 +9,13 @@ rho in e/bohr^3.
 |---|---|
 | `numbers`, `coordinates`, `centre`, `e1`, `e2`, `e3` | atoms; centroid of the nuclei and molecular frame (e3 normal to the plane) |
 | `plane_u`, `plane_points`, `plane_V`, `plane_rho` | square grid in the molecular plane, ±6 Å, 0.15 Å spacing (81 × 81) |
-| `iso_verts`, `iso_faces`, `iso_V`, `iso_level` | isodensity surface rho = 1e-3 (marching cubes, 0.2 Å cube grid) |
+| `iso_<level>_verts`, `iso_<level>_faces`, `iso_<level>_V`, `iso_levels` | isodensity surfaces rho = 1e-2, 1e-3, 1e-4 (keys e.g. `iso_1e-03_verts`; marching cubes, 0.2 Å cube grid) |
+| `iso_verts`, `iso_faces`, `iso_V`, `iso_level` | the 1e-3 surface again, under the plain keys |
 | `shell_factors`, `shell_<k>_points`, `shell_<k>_V` | outer surface of spheres of k × Bondi vdW radius, k = 1.4, 1.6, 1.8, 2.0, 2.5, ~3 points/Å² |
 | `line_atom`, `line_direction`, `line_s`, `line_points`, `line_V`, `line_rho` | line outwards from the heaviest atom, 0.3–8 Å |
 
 For Ne the potential beyond about 4.5 Å is below the precision of the integrals (~1e-6 kJ/mol/e) and changes sign.
 
-Command used (about 4 minutes, most of it formamide):
+Command used (about 5 minutes, most of it formamide):
 
     python scripts/esp_data.py data/precomputed/{ne,h2o_A_s22_2,formamide_A_s22_4}_avtz.fchk

@@ -1,6 +1,10 @@
 # Plan — Notebook 2: How good is a multipole model? The electrostatic potential
 
-> **Status (1 Dec 2026): built, lean version** (`notebooks/_build/build_nb02.py`; log 014). Kept: theory, exact ESP
+> **Status (1 Dec 2026): version 2** (log 024): §4 energies vs E(1)elst (residual exponential, weak in L; H atom as
+> the way out), §5 line and surface, §6 formamide, §7 3D surfaces (plotly / mayavi; molecule inside; levels 1e-2,
+> 1e-3, 1e-4), §§8–10 Discussion, Summary, Advanced. Version 1 is in `notebooks/archive/`.
+>
+> **Earlier status: built, lean version** (`notebooks/_build/build_nb02.py`; log 014). Kept: theory, exact ESP
 > (gbasis, stored in `data/esp/`), plane maps (SC L = 1, 2, 4; MBIS L = 0, 2, 4; L-ISA L = 4), a line (power laws,
 > penetration, Ne), isodensity surface and vdW shells, formamide, false alley 10 (Ex. 3.1). Dropped to keep it short:
 > separate Psi4 GRID_ESP route (the test suite checks gbasis against it), perpendicular plane, rays from the COM,

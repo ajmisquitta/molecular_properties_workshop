@@ -1077,7 +1077,7 @@ that the low ranks alone are closest to the converged answer of a different meth
 cells += [md(r"""
 ## 10. Advanced: putting the penetration back, without parameters
 
-Notebook 2 (Section 9) added to each atom's multipoles the exact potential of its *spherical* pro-atom, and the error
+Notebook 2 (Section 10) added to each atom's multipoles the exact potential of its *spherical* pro-atom, and the error
 of the potential on the molecular surface fell by a factor of three. Here the same atoms give a model of the energy.
 For two spherical atoms $a$ and $b$ at distance $R$ (nuclear charges $Z$, net charges $q$, electron densities $\rho$,
 penetration potentials $P$ as in Notebook 2), the exact Coulomb energy minus the charge–charge term is
@@ -1169,11 +1169,11 @@ md(r"""
 **Where next?** Practical penetration models use analytic (usually Slater-type) atoms with exponents fitted to the AIM
 densities, so the results depend on how the fit is made. **Notebook 6** fits the tails of the L-ISA atoms, asks how
 confident we can be in the fitted exponents, and carries that uncertainty into the penetration energy. For the
-literature, see refs. [10–12] and Notebook 2, Section 9.
+literature, see refs. [10–12] and Notebook 2, Section 10.
 
 > **Exercise 10.1 (the rank again).** Repeat the comparison with $L = 2$ (`energy_models(s, L=2)`). Does the penetration
 > term still help? Is the best combination of rank and penetration the same for the energy as for the potential on
-> the molecular surface (Notebook 2, Section 9)?
+> the molecular surface (Notebook 2, Section 10)?
 
 > **Exercise 10.2.** Add ISA and GISA (`DM_METHODS = ["mbis", "lisa", "isa", "gisa"]` and two entries in `DM_STYLE`
 > and `STY`). Which pro-atoms give the best penetration energy? Is it the same order as for the potential?

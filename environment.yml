@@ -37,4 +37,6 @@ dependencies:
       - qc-gbasis>=1.0
       - qpsolvers
       - horton-part==1.2.0
-      - py3Dmol
+      - py3Dmol             # molecular structures in the notebooks (dmtools.viz.show_structure)
+# Optional, for the mayavi viewer of Notebook 2, Section 7 (plotly is the default):
+#   conda install -c conda-forge mayavi      (or: pip install mayavi vtk)

@@ -324,7 +324,7 @@ md(r"""
   the tail more carefully cannot repair it.
 * **Fitted to tails, or fitted to energies?** Force fields usually fit their penetration parameters to energies
   (Exercise 4.1). This works at the geometries and for the molecules of the fit, but the parameters then absorb the
-  error of the model's form and of the truncation rank (Notebook 2, Section 9), and their transferability has to be
+  error of the model's form and of the truncation rank (Notebook 2, Section 10), and their transferability has to be
   tested. Parameters taken from AIM densities are transferable by construction. They are only as good as the model
   form that uses them, and as the AIM tails themselves (basis set, functional: Notebook 5, Section 9).
 * **The simplest useful model** (Notebook 5, Section 8) needs a form that is analytic, accurate at contact, and
