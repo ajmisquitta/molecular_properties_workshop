@@ -30,3 +30,6 @@ logs/
 *.json.tmp
 *.psi4.out
 *_psi4.out
+
+# installation test report (send it if the test fails; not committed)
+install_test_report.txt
