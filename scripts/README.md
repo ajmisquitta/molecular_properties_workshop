@@ -12,6 +12,8 @@ Each script documents itself: `python scripts/<name>.py --help`. See `docs/code_
 | `partition_fchk.py` | partition a stored fchk with more methods (e.g. Becke) without rerunning Psi4 | horton-part |
 | `camcasp_basis_to_json.py` | convert a CamCASP ISA auxiliary basis (e.g. set2) to an L-ISA basis JSON (`data/lisa_bases/`) | nothing |
 | `collect_comments.py` | list open `AJM:` review comments in the session log and the notebooks (see `docs/log/README.md`) | nothing |
+| `esp_data.py` | data for Notebook 2: the exact ESP and density on a plane, the isodensity surface, vdW shells and a line | qc-gbasis, scikit-image |
+| `density_tails.py` | data for Notebook 5, Section 9: the density along a line from the heaviest atom | qc-gbasis |
 | `robustness_data.py` | data for Notebook 5: moments for grids x variants (method, L-ISA basis) and the exact ESP on probe lines | horton-part |
 | `extract_s22.py` | all 22 S22 dimers from Psi4's database into `data/xyz/s22/`, verified | Psi4 (for the database file) |
 

@@ -20,7 +20,7 @@ Status legend: ✓ material already exists (only the framing is new); + needs ne
 | 7 | 3 | "The distributed model has converged with rank, so its remaining error must be numerical." | Adding ranks changes nothing, but the error at R_eq is 24% of E(1)elst. | Not a truncation error: penetration, which no power series in 1/R can describe (exponential decay). | ✓ |
 | 8 | 3 | "Two neutral spherical atoms always attract electrostatically" (generalising from 6). | H–H: E(1)elst becomes *repulsive* below 1.38 bohr. | Close enough, the nuclear repulsion of the incompletely screened nuclei wins (Exercise 7.2, reframed). We made this very mistake while writing the tutorial. | ✓ |
 | 9 | 3 | "The penetration energy decays like the density, e^{−2√(2I) R}." | The fitted β is 10–30% smaller, and for Ne much smaller. | Overlap integrals carry a polynomial prefactor, and Gaussian basis sets have the wrong tail (Exercise 7.3, with aug-cc-pVTZ). | ✓ / + (aVTZ data) |
-| 10 | 2 | "A higher-rank single-centre model gives a better potential everywhere." | Near the molecule, the single-centre ESP gets *worse* with L. | Sphere of divergence again, now in the potential; distributed models do not suffer from it. | + (NB2) |
+| 10 | 2 | "A higher-rank single-centre model gives a better potential everywhere." | Near the molecule, the single-centre ESP gets *worse* with L. | Sphere of divergence again, now in the potential; distributed models do not suffer from it. | done (NB2, Ex. 3.1 and §6) |
 | 11 | 1 | "Rotating the molecule changed Q₁₁c, so the dipole changed." | Component values change under rotation. | Components depend on the axes; \|Q_l\| does not (rotation invariants). | ✓ |
 
 **Suggested first set:** 2, 5, 6 and 8 (the strongest contradictions), then 1, 3, 4, 7 and 11 (reframing of existing
@@ -32,7 +32,7 @@ Implemented: **2** (NB1 §8.1, with stored Becke moments and Exercise 8.2), **5*
 the re-expanded single-centre series for formamide gives −106.1 kJ/mol at L = 5, within 1 kJ/mol of SAPT(DFT), then
 diverges), **6** and **8** (NB3 start of §7; Exercise 7.2 now checks the H–H formula numerically). While writing 6 the
 Gauss's-law paragraph of NB3 was corrected: A's *nucleus* in B's potential is repelled; A's *electrons* are attracted.
-Still to do: 1, 3, 4, 7, 11 (reframing of existing exercises), 9 (needs aVTZ data), 10 (NB2).
+Still to do: 1, 3, 4, 7, 11 (reframing of existing exercises), 9 (needs aVTZ data). Done since: 10 (NB2).
 
 **MBIS and L-ISA together (1 Dec 2026, at Alston's request).** All main analyses now show both distributed models:
 NB1 §8.1, NB3 §5–8 (`DM_METHODS`), NB4 workflows. NB3 has a new **Section 9 (Advanced): MBIS or L-ISA?** with three

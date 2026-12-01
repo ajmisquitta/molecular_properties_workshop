@@ -5,7 +5,8 @@ charge distributions**:
 
 1. **Notebook 1:** from an XYZ file to total (single-centre) and distributed multipoles. Psi4 computes the
    wavefunction; horton-part partitions the density (MBIS, L-ISA, ISA, GISA).
-2. **Notebook 2** (in preparation): how well each model reproduces the electrostatic potential.
+2. **Notebook 2:** how well single-centre and distributed models reproduce the exact electrostatic potential:
+   maps, power laws, penetration, and errors on the molecular surface.
 3. **Notebook 3:** electrostatic interaction energies of dimers compared with SAPT(DFT); where single-centre
    expansions diverge; the penetration energy.
 4. **Notebook 4:** building your own workflows with the support code (`dmtools`): models from scratch, file
@@ -21,8 +22,8 @@ contradiction, and are led out of it (see `docs/plans/08_false_alleys.md`).
 
 Notation and conventions follow A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (OUP, 2013).
 
-> **Status (December 2026):** under development. The support package and Notebooks 1, 3, 4 and 5 work; Notebook 2,
-> the optional SAPT(DFT) notebook and the stored reference data are being prepared.
+> **Status (December 2026):** under development. The support package and Notebooks 1–5 work; the optional SAPT(DFT)
+> notebook and the stored reference data are being prepared.
 
 ---
 

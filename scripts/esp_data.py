@@ -1,0 +1,133 @@
+#!/usr/bin/env python
+"""Data for Notebook 2: the exact electrostatic potential (ESP) of a molecule on a few point sets.
+
+For each fchk file the exact ESP (nuclei + electrons, analytic integrals over the wavefunction's basis; no grid and
+no multipole expansion) and the electron density are evaluated on
+
+* ``plane``:  a square grid in the molecular plane (for an atom, the xz plane), +-6 angstrom, 0.15 angstrom spacing;
+* ``iso``:    the isodensity surface rho = 1e-3 e/bohr^3 (marching cubes on a 0.2 angstrom cube grid),
+              stored as vertices and triangular faces;
+* ``shells``: points on the surface of overlapping spheres of k x (van der Waals radius) around the atoms,
+              k = 1.4, 1.6, 1.8, 2.0, 2.5 (about three points per square angstrom; the classic fitting shells);
+* ``line``:   outwards from the centroid of the nuclei through the heaviest atom, 0.3-8 angstrom beyond it
+              (for an atom: along z from the nucleus).
+
+Output: one compressed NumPy file per molecule, ``<out>/<stem>.npz`` (all coordinates in bohr, V in hartree/e,
+rho in e/bohr^3). The ESP is the expensive part (about 20 ms per point for formamide/aug-cc-pVTZ).
+
+    python scripts/esp_data.py data/precomputed/{h2o_A_s22_2,formamide_A_s22_4,ne}_avtz.fchk
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import numpy as np  # noqa: E402
+
+from dmtools.units import BOHR_TO_ANGSTROM  # noqa: E402
+
+DEFAULT_OUT = ROOT / "data" / "esp"
+A = 1.0 / BOHR_TO_ANGSTROM                        # one angstrom in bohr
+VDW_ANGSTROM = {1: 1.20, 6: 1.70, 7: 1.55, 8: 1.52, 9: 1.47, 10: 1.54, 16: 1.80, 17: 1.75}   # Bondi radii
+SHELL_FACTORS = (1.4, 1.6, 1.8, 2.0, 2.5)
+
+
+def molecular_frame(coords):
+    """Centroid and an orthonormal frame (e1, e2 in the best molecular plane, e3 normal to it)."""
+    centre = coords.mean(axis=0)
+    if len(coords) == 1:
+        return centre, np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), np.array([0, 1.0, 0])
+    _, _, vt = np.linalg.svd(coords - centre)
+    return centre, vt[0], vt[1], vt[2]
+
+
+def fibonacci_sphere(n):
+    """n nearly uniform unit vectors."""
+    k = np.arange(n) + 0.5
+    phi = np.arccos(1 - 2 * k / n)
+    theta = np.pi * (1 + 5**0.5) * k
+    return np.column_stack([np.cos(theta) * np.sin(phi), np.sin(theta) * np.sin(phi), np.cos(phi)])
+
+
+def vdw_shell(coords, numbers, factor, density=3.0):
+    """Points (bohr) on the outer surface of the union of spheres of radius factor x vdW around the atoms."""
+    radii = np.array([VDW_ANGSTROM.get(int(z), 1.8) for z in numbers]) * factor * A
+    pts = []
+    for a, (x, r) in enumerate(zip(coords, radii)):
+        n = max(20, int(density * 4 * np.pi * (r / A) ** 2))
+        p = x + r * fibonacci_sphere(n)
+        d = np.linalg.norm(p[:, None, :] - coords[None, :, :], axis=2)
+        inside = (d < radii[None, :] - 1e-8)
+        inside[:, a] = False
+        pts.append(p[~inside.any(axis=1)])
+    return np.vstack(pts)
+
+
+def isodensity_surface(dens, level=1e-3, spacing=0.2, margin=3.5):
+    """Vertices (bohr) and faces of the surface rho = level."""
+    from skimage.measure import marching_cubes  # noqa: PLC0415
+
+    X = dens.coordinates
+    lo, hi = X.min(axis=0) - margin * A, X.max(axis=0) + margin * A
+    h = spacing * A
+    axes = [np.arange(lo[i], hi[i] + h, h) for i in range(3)]
+    grid = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
+    rho = dens.density_at(grid.reshape(-1, 3)).reshape(grid.shape[:3])
+    verts, faces, _, _ = marching_cubes(rho, level=level, spacing=(h, h, h))
+    return verts + lo, faces
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("fchk", nargs="+", type=Path)
+    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--half-width", type=float, default=6.0, help="plane half-width, angstrom")
+    ap.add_argument("--step", type=float, default=0.15, help="plane spacing, angstrom")
+    args = ap.parse_args(argv)
+
+    from dmtools.horton_driver import load_density  # noqa: PLC0415
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    for fchk in args.fchk:
+        t0 = time.time()
+        dens = load_density(fchk, preset="coarse", nrad=50)     # the grid is not used: rho and V come from the basis
+        X, Z = dens.coordinates, dens.numbers
+        centre, e1, e2, e3 = molecular_frame(X)
+        out = {"numbers": Z, "coordinates": X, "centre": centre, "e1": e1, "e2": e2, "e3": e3}
+
+        u = np.arange(-args.half_width, args.half_width + 1e-9, args.step) * A
+        P = centre + u[:, None, None] * e1 + u[None, :, None] * e2
+        P = P.reshape(-1, 3)
+        out.update(plane_u=u, plane_points=P, plane_rho=dens.density_at(P), plane_V=dens.esp_at(P))
+        print(f"{fchk.stem}: plane {len(P)} points, {time.time() - t0:.0f} s", flush=True)
+
+        verts, faces = isodensity_surface(dens)
+        out.update(iso_verts=verts, iso_faces=faces, iso_V=dens.esp_at(verts), iso_level=1e-3)
+        print(f"{fchk.stem}: isodensity surface {len(verts)} vertices, {time.time() - t0:.0f} s", flush=True)
+
+        for k in SHELL_FACTORS:
+            S = vdw_shell(X, Z, k)
+            out[f"shell_{k:.1f}_points"] = S
+            out[f"shell_{k:.1f}_V"] = dens.esp_at(S)
+        out["shell_factors"] = np.array(SHELL_FACTORS)
+        print(f"{fchk.stem}: shells, {time.time() - t0:.0f} s", flush=True)
+
+        a = int(np.argmax(Z))
+        d = X[a] - centre
+        d = d / np.linalg.norm(d) if np.linalg.norm(d) > 1e-6 else np.array([0.0, 0.0, 1.0])
+        s = np.linspace(0.3, 8.0, 78) * A
+        L = X[a] + s[:, None] * d
+        out.update(line_atom=a, line_direction=d, line_s=s, line_points=L, line_V=dens.esp_at(L),
+                   line_rho=dens.density_at(L))
+        np.savez_compressed(args.out / f"{fchk.stem}.npz", **out)
+        print(f"{fchk.stem}: done in {time.time() - t0:.0f} s -> {args.out / (fchk.stem + '.npz')}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
