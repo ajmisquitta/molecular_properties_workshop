@@ -109,6 +109,20 @@ def test_esp_matches_multipoles_far_away(water):
     assert abs(pd.esp_on_points(wfn, near) - multipole_potential(tot, near)) > 1e-3
 
 
+def test_gbasis_esp_matches_psi4(water):
+    """DensityOnGrid.esp_at (gbasis, from the fchk) equals Psi4's GRID_ESP, close to and far from the molecule.
+
+    Notebooks 2 and 5 use esp_at as the exact potential, so it must agree with Psi4 to integral accuracy.
+    """
+    geom, dens = water["geom"], water["dens"]
+    rng = np.random.default_rng(7)
+    u = rng.normal(size=(12, 3)); u /= np.linalg.norm(u, axis=1)[:, None]
+    r = np.repeat([2.5, 4.0, 8.0, 15.0], 3)[:, None]
+    pts = geom.center_of_mass() + r * u                         # inside the density as well as outside
+    V_psi4 = pd.esp_on_points(water["wfn"], pts, workdir=water["tmp"] / "esp_cmp")
+    np.testing.assert_allclose(dens.esp_at(pts), V_psi4, rtol=1e-6, atol=1e-7)
+
+
 def test_grac_shift_is_sensible(water):
     res = pd.grac_shift(water["geom"], "pbe0", "cc-pvdz")
     assert 0.3 < res["IP"] < 0.6                      # water IP ~ 0.46 E_h
