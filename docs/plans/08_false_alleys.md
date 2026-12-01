@@ -33,3 +33,11 @@ the re-expanded single-centre series for formamide gives −106.1 kJ/mol at L = 
 diverges), **6** and **8** (NB3 start of §7; Exercise 7.2 now checks the H–H formula numerically). While writing 6 the
 Gauss's-law paragraph of NB3 was corrected: A's *nucleus* in B's potential is repelled; A's *electrons* are attracted.
 Still to do: 1, 3, 4, 7, 11 (reframing of existing exercises), 9 (needs aVTZ data), 10 (NB2).
+
+**MBIS and L-ISA together (1 Dec 2026, at Alston's request).** All main analyses now show both distributed models:
+NB1 §8.1, NB3 §5–8 (`DM_METHODS`), NB4 workflows. NB3 has a new **Section 9 (Advanced): MBIS or L-ISA?** with three
+convergence measures (energy increments by l1 + l2, per-rank potential on 1.4/2.0 × vdW surfaces, per-atom |Q_l|),
+ISA as the unconstrained reference, and Exercises 9.1 (add GISA) and 9.2 (low-rank truncation: MBIS better at L <= 2).
+Finding with the stored aVDZ data: L-ISA converges somewhat faster than MBIS for formamide (L 3 -> 4: -1.0 vs -1.7
+kJ/mol at f = 1), equal for water; L-ISA's H hexadecapoles (0.2-0.26) are an artefact of the default Gaussian pro-atom
+basis and should be revisited with the set2 basis.

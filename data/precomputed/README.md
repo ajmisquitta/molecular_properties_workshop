@@ -18,3 +18,8 @@ grid and L-ISA basis convergence study is done.
 Per molecule: `.fchk` (wavefunction), `_total.json/.mom` (single-centre moments about the centre of mass),
 `_<method>.json/.mom` (distributed moments, method = mbis, lisa, isa, gisa) and `_run.json` (energy, timings and
 checks). Formats: `docs/code_guide.md`, section 6.
+
+**Added 1 Dec 2026.** `*_becke.json/.mom` (water and formamide monomers): Becke fuzzy-cell moments, a teaching
+counter-example (NB1 §8.1), from `scripts/partition_fchk.py`. Pro-atom profiles (`meta["proatoms"]`) added to the
+L-ISA, ISA and GISA JSON files of the water and formamide monomers by re-running the same partitionings on the
+stored fchk files; the moments were reproduced to better than 1e-8 and are unchanged.

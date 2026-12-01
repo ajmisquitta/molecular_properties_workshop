@@ -631,7 +631,7 @@ else:
 
 if becke is not None:
     print("method   q_O      q_H1     q_H2     relative error of summed |Q_l| vs Psi4, l = 1 ... 4")
-    for name, model in [("becke", becke), ("mbis", models["mbis"])]:
+    for name, model in [("becke", becke), ("mbis", models["mbis"]), ("lisa", models["lisa"])]:
         summed = model.total(com, LMAX).Q[0]
         rel = [np.linalg.norm(summed[l*l:(l+1)**2] - tot.Q[0, l*l:(l+1)**2]) / np.linalg.norm(tot.Q[0, l*l:(l+1)**2])
                for l in range(1, LMAX + 1)]
@@ -639,8 +639,8 @@ if becke is not None:
         print(f"{name:6s}  {q}     " + "   ".join(f"{x:.1e}" for x in rel))
 """),
 md(r"""
-**The puzzle.** Becke passes the sum rule as well as MBIS does. Yet it says that oxygen carries about $-0.15\,e$,
-against $-0.86\,e$ from MBIS: the two sets of atoms are completely different. Both reproduce *every* molecular
+**The puzzle.** Becke passes the sum rule as well as MBIS and L-ISA do. Yet it says that oxygen carries about
+$-0.15\,e$, against $-0.86\,e$ (MBIS) and $-0.82\,e$ (L-ISA): the two kinds of atoms are completely different. Both reproduce *every* molecular
 moment. So which atoms are right, and what was the sum rule testing?
 
 **Way out, part 1: why the sum rule cannot fail.** Write the atomic moment as
@@ -650,23 +650,23 @@ $\sum_a w_a(\mathbf r) = 1$ at every point collapses the sum back to $\int \rho(
 *Any* weights that add up to 1 pass, so the sum rule tests the integration and the bookkeeping (signs, order,
 normalisation), not the partitioning. It was a necessary check, never a sufficient one.
 
-**Part 2: look at the weights.** The next cell plots the weight of H1 along the O–H bond for Becke and for MBIS,
+**Part 2: look at the weights.** The next cell plots the weight of H1 along the O–H bond for Becke, MBIS and L-ISA,
 together with the density.
 """),
 code(r"""
-# Becke weights need only the nuclei; MBIS weights come from the live object (compute mode) or from the
-# stored pro-atom profiles (precomputed mode), so this cell runs in both modes.
+# Becke weights need only the nuclei; stockholder weights come from the live horton-part object (compute mode)
+# or from the stored pro-atom profiles (precomputed mode), so this cell runs in both modes.
 O, H1 = geom.coords[0], geom.coords[1]
 u = (H1 - O) / np.linalg.norm(H1 - O)
 t = np.linspace(-1.0, 2.5, 500) / BOHR_TO_ANGSTROM            # bohr from O, along O -> H1
 line = O + t[:, None] * u
 from dmtools.horton_driver import becke_weights_at, stockholder_weights_from_profiles
 w_becke = becke_weights_at(geom.coords, geom.numbers, line)[:, 1]
-w_mbis = (hd.aim_weights_at(parts["mbis"], line) if "mbis" in parts
-          else stockholder_weights_from_profiles(models["mbis"], line))[:, 1]
 fig, ax = plt.subplots(figsize=(7.5, 4))
 ax.plot(t * BOHR_TO_ANGSTROM, w_becke, label="Becke: $w_{\\rm H1}$")
-ax.plot(t * BOHR_TO_ANGSTROM, w_mbis, label="MBIS: $w_{\\rm H1}$")
+for m, lab in (("mbis", "MBIS"), ("lisa", "L-ISA")):
+    w = (hd.aim_weights_at(parts[m], line) if m in parts else stockholder_weights_from_profiles(models[m], line))[:, 1]
+    ax.plot(t * BOHR_TO_ANGSTROM, w, label=f"{lab}: $w_{{\\rm H1}}$")
 d_OH = np.linalg.norm(H1 - O) * BOHR_TO_ANGSTROM
 for x in (0, d_OH):
     ax.axvline(x, color="k", lw=0.8)
@@ -677,9 +677,10 @@ ax.legend(loc="center left"); plt.tight_layout(); plt.show()
 """),
 md(r"""
 The Becke boundary sits where the radii put it, whatever the electrons are doing, and it is a steeper step. It is
-also closer to O (about 0.6 Å, against about 0.75 Å for MBIS), so Becke hands much of the O–H bond density to the
-hydrogens: that is why its H atoms are nearly neutral. Beyond the H nucleus, Becke gives H1 the whole tail along
-this line, while the MBIS weight falls again as the slowly decaying O pro-atom takes over (Exercise 9.0).
+also closer to O (about 0.6 Å, against about 0.75 Å for the two stockholder methods), so Becke hands much of the O–H
+bond density to the hydrogens: that is why its H atoms are nearly neutral. Beyond the H nucleus, Becke gives H1 the
+whole tail along this line, while the stockholder weights fall again as the slowly decaying O pro-atom takes over
+(Exercise 9.0). MBIS and L-ISA differ in detail, but they are far closer to each other than either is to Becke.
 
 **Part 3: look at the atoms.** A cell boundary that cuts through the density without regard to its shape leaves
 each atom with a lopsided, sharp-edged piece of density. Lopsided pieces have large higher moments.
@@ -689,8 +690,8 @@ from matplotlib.ticker import MaxNLocator
 if becke is not None:
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True)
     for ax, site in zip(axes, (0, 1)):
-        for k, (name, model) in enumerate([("Becke", becke), ("MBIS", models["mbis"])]):
-            ax.bar(np.arange(LMAX + 1) + (k - 0.5) * 0.38, rank_magnitudes(model.Q[site], LMAX), 0.38, label=name)
+        for k, (name, model) in enumerate([("Becke", becke), ("MBIS", models["mbis"]), ("L-ISA", models["lisa"])]):
+            ax.bar(np.arange(LMAX + 1) + (k - 1) * 0.27, rank_magnitudes(model.Q[site], LMAX), 0.27, label=name)
         ax.set(title=f"site {becke.labels[site]}", xlabel="rank $l$", yscale="log")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[1].legend(); plt.tight_layout(); plt.show()
@@ -698,7 +699,7 @@ if becke is not None:
 md(r"""
 **Part 4: the consequence.** What we want from atomic multipoles is a model whose series in rank converges quickly,
 so that a few ranks per atom describe the molecule's field and its interactions (Notebooks 2 and 3). The next cell
-uses the stored water dimer (Notebook 3 explains the scan) to compute the electrostatic energy of the two
+uses the stored water dimer (Notebook 3 explains the scan) to compute the electrostatic energy of the three
 models as the rank $L$ on each site increases, at the equilibrium separation and at twice that distance.
 """),
 code(r"""
@@ -707,7 +708,7 @@ from dmtools.references import load_sapt
 KJ = 2625.4996394799                                         # kJ/mol per hartree
 sapt = load_sapt(ROOT / "data/reference/sapt_water_dimer_avdz.json")
 dimer = {m: (from_json(STORED / f"h2o_A_s22_2_avdz_{m}.json"), from_json(STORED / f"h2o_B_s22_2_avdz_{m}.json"))
-         for m in ("becke", "mbis")}
+         for m in ("becke", "mbis", "lisa")}
 fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
 for ax, f in zip(axes, (1.0, 2.0)):
     i = list(sapt["R_factor"]).index(f)
@@ -722,11 +723,12 @@ for ax, f in zip(axes, (1.0, 2.0)):
 plt.tight_layout(); plt.show()
 """),
 md(r"""
-At twice the equilibrium distance the two models agree once $L \ge 2$: far away, only the molecular moments matter,
+At twice the equilibrium distance all three models agree once $L \ge 2$: far away, only the molecular moments matter,
 and the sum rule guarantees those. At the equilibrium distance they do not. The Becke charges give almost no
-energy (about $-1$ kJ/mol, against $-28$ from MBIS charges), and the Becke series swings from $-12$ to $-29$ to
-$-27$ kJ/mol without settling by $L = 4$; the MBIS series is converged to 0.1 kJ/mol by $L = 3$. (Neither reaches
-SAPT: that gap is the penetration energy of Notebook 3.)
+energy (about $-1$ kJ/mol, against $-28$ and $-26$ from the MBIS and L-ISA charges), and the Becke series swings from
+$-12$ to $-29$ to $-27$ kJ/mol without settling by $L = 4$; the MBIS and L-ISA series are converged to 0.1 kJ/mol by
+$L = 3$, and agree with each other to 0.1 kJ/mol ($-25.7$). (None reaches SAPT: that gap is the penetration energy of
+Notebook 3, whose Section 9 compares the convergence of MBIS and L-ISA in more detail.)
 
 **The truth.** A partitioning is judged by how quickly its atomic expansions converge, not by the sum rule, which
 every partitioning passes. Stockholder methods make each atom as close as possible to a spherical pro-atom
@@ -1081,7 +1083,7 @@ solution("8.2", r"""
 ```python
 sapt_f = load_sapt(ROOT / "data/reference/sapt_formamide_dimer_avdz.json")
 i = list(sapt_f["R_factor"]).index(1.0)
-for m in ("becke", "mbis"):
+for m in ("becke", "mbis", "lisa"):
     A = from_json(STORED / f"formamide_A_s22_4_avdz_{m}.json")
     B = from_json(STORED / f"formamide_B_s22_4_avdz_{m}.json")
     E = [interaction_energy(A, B.translate(sapt_f["shift_bohr"][i]), lmax=L) * KJ for L in range(5)]
@@ -1089,7 +1091,7 @@ for m in ("becke", "mbis"):
     print("   |Q_4| by site:", {lab: round(float(rank_magnitudes(A.Q[a], 4)[4]), 2) for a, lab in enumerate(A.labels)})
 ```
 With the aug-cc-pVDZ data: Becke gives $-21.6, -41.3, -67.7, -86.3, -83.2$ kJ/mol for $L = 0 \dots 4$; MBIS gives
-$-70.2, -66.7, -72.8, -77.5, -79.2$ (SAPT(DFT): $-106.7$). The conclusion is the same, and more striking: the Becke
+$-70.2, -66.7, -72.8, -77.5, -79.2$ and L-ISA $-67.6, -65.6, -72.8, -79.4, -80.4$ (SAPT(DFT): $-106.7$). The conclusion is the same, and more striking: the Becke
 series is still changing by several kJ/mol per rank at $L = 4$, and its charges give a third of the energy. The
 largest Becke hexadecapoles are on N and C ($|Q_4| \approx 1.9$ and $1.8\,e\,a_0^4$). For N this is more than three
 times the MBIS value (0.57); C has a large hexadecapole in MBIS too (1.55), a genuine feature of its trigonal bonding.

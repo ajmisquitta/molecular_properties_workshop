@@ -403,8 +403,8 @@ H-bond direction) and its hydrogen atoms swing around that axis. How much does t
 simple models get it right?
 
 **What:** rotate B about the axis through its centre of mass parallel to the O···O vector, in steps of 15°, and
-compute the energy with four models: MBIS to rank 4, MBIS charges only, TIP3P charges, and the single-centre
-Psi4 moments to rank 4. We do this at $f = 1.3$, where penetration is small (Notebook 3).
+compute the energy with five models: MBIS and L-ISA to rank 4, MBIS charges only, TIP3P charges, and the
+single-centre Psi4 moments to rank 4. We do this at $f = 1.3$, where penetration is small (Notebook 3).
 **Why:** this is new science from stored data, and it shows the anisotropy that charges-only models miss.
 """),
 code(r"""
@@ -413,15 +413,18 @@ i = list(sapt_w["R_factor"]).index(F_SCAN)
 sh = sapt_w["shift_bohr"][i]
 A_dm, B_dm = wA, from_json(STORED / "h2o_B_s22_2_avdz_mbis.json").translate(sh)
 A_sc, B_sc = wA_tot, from_json(STORED / "h2o_B_s22_2_avdz_total.json").translate(sh)
+A_li, B_li = (from_json(STORED / f"h2o_{x}_s22_2_avdz_lisa.json") for x in "AB")
+B_li = B_li.translate(sh)
 A_q3, B_q3 = (SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], m.positions) for m in (A_dm, B_dm))
 com_B = B_sc.positions[0]                                   # the single-centre site sits at B's COM
 axis = B_dm.positions[0] - A_dm.positions[0]                # the O...O direction
 
 angles = np.arange(0, 361, 15)
-curves = {"MBIS, L = 4": [], "MBIS charges": [], "TIP3P charges": [], "single centre, L = 4": []}
+curves = {"MBIS, L = 4": [], "L-ISA, L = 4": [], "MBIS charges": [], "TIP3P charges": [], "single centre, L = 4": []}
 for ang in angles:
     R = axis_angle(axis, np.radians(ang))
     curves["MBIS, L = 4"].append(interaction_energy(A_dm, B_dm.rotate(R, com_B)))
+    curves["L-ISA, L = 4"].append(interaction_energy(A_li, B_li.rotate(R, com_B)))
     curves["MBIS charges"].append(interaction_energy(A_dm, B_dm.rotate(R, com_B), lmax=0))
     curves["TIP3P charges"].append(interaction_energy(A_q3, B_q3.rotate(R, com_B), lmax=0))
     curves["single centre, L = 4"].append(interaction_energy(A_sc, B_sc.rotate(R, com_B)))
@@ -436,8 +439,8 @@ ax.set(xlabel="rotation of B about the O···O axis / degrees", ylabel="$U$ / k
 plt.tight_layout(); plt.show()
 """),
 md(r"""
-Both charge models predict an angular dependence about two and a half times that of the rank-4 distributed model
-(a range of about 8 kJ/mol against 3.4 kJ/mol). At this distance the single-centre series converges (Notebook 3,
+Both charge models predict an angular dependence about two and a half times that of the rank-4 distributed models
+(a range of about 8 kJ/mol against 3.4 kJ/mol; MBIS and L-ISA agree with each other to within 0.05 kJ/mol). At this distance the single-centre series converges (Notebook 3,
 Section 6), and it agrees with the distributed model to within about 0.6 kJ/mol at every angle: two independent
 multipole descriptions agree, and the charges are the odd ones out. The atomic quadrupole of O describes its lone-pair
 density, and it makes the acceptor much less sensitive to rotation about the H-bond axis than charges alone suggest.
@@ -488,13 +491,14 @@ def dimer_curve(stem, factors=(0.9, 1.0, 1.2, 1.5, 2.0), method="mbis", lmax=4):
     return np.array(rows)
 
 for stem in ["s22_04_formamide_dimer"] + (["s22_08_methane_dimer"] if COMPUTE else []):
-    curve = dimer_curve(stem)
+    curves_b = {m: dimer_curve(stem, method=m) for m in ("mbis", "lisa")}
     print(stem)
-    for f, u_dm, u_sc in curve:
-        print(f"   f = {f:4.2f}:  DM {u_dm:9.2f}   SC {u_sc:9.2f}  kJ/mol")
+    for k, f in enumerate(curves_b["mbis"][:, 0]):
+        print(f"   f = {f:4.2f}:  DM MBIS {curves_b['mbis'][k, 1]:9.2f}   DM L-ISA {curves_b['lisa'][k, 1]:9.2f}   "
+              f"SC {curves_b['mbis'][k, 2]:9.2f}  kJ/mol")
 """),
 md(r"""
-The formamide numbers at $f = 1$ are those of Notebook 3 ($-79.2$ and $-124.5$ kJ/mol): `scan_shift` reproduces the
+The formamide numbers at $f = 1$ are those of Notebook 3 ($-79.2$ (MBIS), $-80.4$ (L-ISA) and $-124.5$ kJ/mol): `scan_shift` reproduces the
 displacements used in the stored SAPT(DFT) scan, so these energies can be compared with it point by point.
 
 > **Exercise 7.2 (compute mode).** Run `dimer_curve("s22_08_methane_dimer")`. Methane has no charge, dipole or
@@ -532,6 +536,7 @@ s = np.linspace(-4.0, 4.0, 161) / BOHR_TO_ANGSTROM + 1e-3      # (offset: never 
 S1, S2 = np.meshgrid(s, s)
 plane_pts = O + S1.ravel()[:, None] * e1 + S2.ravel()[:, None] * e2
 mask = outside_vdw(wA, plane_pts)
+wA_lisa = from_json(STORED / "h2o_A_s22_2_avdz_lisa.json")
 models_c = {"MBIS, L = 4": wA, "MBIS charges": wA.truncate(0), "single centre, L = 4": wA_tot}
 fig, axes = plt.subplots(1, 3, figsize=(13, 4.2), sharey=True)
 for ax, (name, m) in zip(axes, models_c.items()):
@@ -558,8 +563,8 @@ theta = np.radians(np.arange(-90, 91, 5))
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharex=True)
 for ax, r in zip(axes, (1.6, 2.2)):
     circle = O + (r / BOHR_TO_ANGSTROM) * (np.cos(theta)[:, None] * e1 + np.sin(theta)[:, None] * e2)
-    for name, m in models_c.items():
-        ax.plot(np.degrees(theta), multipole_potential(m, circle), label=name)
+    for name, m in {**models_c, "L-ISA, L = 4": wA_lisa}.items():
+        ax.plot(np.degrees(theta), multipole_potential(m, circle), "--" if "L-ISA" in name else "-", label=name)
     ax.set(title=f"r = {r} Å from O", xlabel="angle from the C$_2$ axis, out of the molecular plane / degrees",
            ylabel="V / hartree $e^{-1}$"); ax.set_xticks(range(-90, 91, 30))
 axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
@@ -567,7 +572,7 @@ axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
 md(r"""
 The charges-only potential is sharply peaked on the $C_2$ axis and, near the molecule, too negative by about
 $0.02\,E_h/e$ (50 kJ/mol for a unit charge). The rank-4 MBIS potential is almost flat over $\pm 50°$ across the
-lone-pair region, with very shallow minima at about $\pm 45°$ at 1.6 Å: the oxygen quadrupole spreads the negative
+lone-pair region (L-ISA is indistinguishable from MBIS on this scale), with very shallow minima at about $\pm 45°$ at 1.6 Å: the oxygen quadrupole spreads the negative
 potential over the lone-pair region. This is the same physics as in workflow (a), where the charge models exaggerated
 the dependence on orientation. (At 1.6 Å from O we are inside the outer density, where the true potential also contains
 penetration effects that no multipole model has: Notebook 2.)
@@ -599,7 +604,7 @@ code(r"""
 gdma = read_punch(ROOT / "data/examples/h2o_gdma_Z4_L5.mom")
 bsisa = read_punch(ROOT / "data/examples/h2o_bsisa_L4.mom")
 print("site   method    |Q_0|    |Q_1|    |Q_2|    |Q_3|    |Q_4|")
-for name, m in (("GDMA", gdma), ("BS-ISA", bsisa), ("MBIS", wA)):
+for name, m in (("GDMA", gdma), ("BS-ISA", bsisa), ("MBIS", wA), ("L-ISA", wA_lisa)):
     for a in (0, 1):
         mags = rank_magnitudes(m.Q[a], 4)
         print(f"{m.labels[a]:5s}  {name:7s} " + " ".join(f"{x:8.3f}" for x in mags))
@@ -678,7 +683,9 @@ axis=2)`, `M = 1 / d`; build `K = np.zeros((n + 1, n + 1))`, fill `K[:n, :n] = M
 `SiteMultipoles.from_point_charges(q, model.positions, labels=model.labels)`.
 """),
 md(r"""
-> **Exercise 8.2.** ESP-fitted charges depend on the choice of points. Refit with `scales=(1.2, 1.4)` and with
+> **Exercise 8.2.** ESP-fitted charges depend on the choice of points, and on the reference potential. Repeat the fit
+> with the L-ISA model (`wA_lisa`) as the reference: do the fitted charges change?
+> ESP-fitted charges also depend on the choice of points. Refit with `scales=(1.2, 1.4)` and with
 > `scales=(2.5, 3.0, 3.5)`. How much do the charges change? Why are the charges of buried atoms in larger molecules
 > notoriously ill-determined by such fits [10]?
 """),

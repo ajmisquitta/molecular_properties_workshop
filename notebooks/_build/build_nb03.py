@@ -29,6 +29,7 @@ a hydrogen bond. In this notebook you will
 3. see the single-centre expansion **break down** for a molecule as small as formamide, which is the sphere of
    divergence you met with point charges, now for a real molecule;
 4. find what *no* multipole expansion can describe: the **penetration energy**.
+5. *(advanced)* compare how quickly two partitioning methods, MBIS and L-ISA, converge with rank.
 
 No quantum-chemistry calculation is needed: the SAPT(DFT) reference energies and the monomer moments are
 stored in `data/`. (Optional notebook A shows how to compute your own.)
@@ -46,6 +47,9 @@ reads from these settings, so changing `BASIS` or the data source here changes t
 * `MOMENTS_SOURCE`: use stored monomer moments, or your own from Notebook 1.
 * `LMAX`: the highest rank used in the multipole models (the stored moments go up to 4).
 * `METHODS`: the partitioning methods of Notebook 1 (MBIS, L-ISA, ISA, GISA).
+* `DM_METHODS`: the distributed models used in the main analyses. We follow two: MBIS (compact, few parameters)
+  and L-ISA (a flexible approximation to ISA). They usually agree to about 1 kJ/mol; Section 9 compares how quickly
+  each converges with rank.
 """),
 code(r"""
 from pathlib import Path
@@ -61,7 +65,8 @@ while not (ROOT / "pyproject.toml").exists() and ROOT != ROOT.parent:
 from dmtools.interaction import (interaction_by_rank, interaction_by_site_pair, interaction_energy,
                                  point_charge_energy)
 from dmtools.io_formats import from_json
-from dmtools.moments import SiteMultipoles, point_charge_moments
+from dmtools.moments import SiteMultipoles, point_charge_moments, rank_magnitudes
+from dmtools.potential import multipole_potential
 from dmtools.references import basis_code, load_grac_cache, load_sapt
 from dmtools.units import BOHR_TO_ANGSTROM, HARTREE_TO_KCALMOL, HARTREE_TO_KJMOL as KJ
 
@@ -71,6 +76,8 @@ MOMENTS_SOURCE = "stored"        # "stored": data/precomputed; "mine": data/mome
 BASIS = "aug-cc-pvdz"            # basis of the stored calculations
 LMAX = 4                         # highest rank used in the multipole models
 METHODS = ["mbis", "lisa", "isa", "gisa"]
+DM_METHODS = ["mbis", "lisa"]    # the distributed models followed throughout (Section 9 compares them)
+DM_STYLE = {"mbis": ("C3", "MBIS"), "lisa": ("C4", "L-ISA")}   # colour and label of each in the plots
 # ------------------------------------------------------------------------------
 
 CODE = basis_code(BASIS)         # short tag used in file names, e.g. "avdz"
@@ -328,10 +335,13 @@ for col, name in enumerate(["water", "formamide"]):
         U = scan_energy(s, "total", lmax=L)
         ax.plot(x, U * KJ, "C0" + ls, label=f"SC, L={L}")
         axe.plot(x, (U - s["E1"]) * KJ, "C0" + ls, label=f"SC, L={L}")
-    for L, ls in zip([0, 2, 4], [":", "-.", "-"]):    # distributed models in red
+    for L, ls in zip([0, 2, 4], [":", "-.", "-"]):    # distributed MBIS models in red
         U = scan_energy(s, "mbis", lmax=L)
         ax.plot(x, U * KJ, "C3" + ls, label=f"DM (MBIS), L={L}")
         axe.plot(x, (U - s["E1"]) * KJ, "C3" + ls, label=f"DM (MBIS), L={L}")
+    U = scan_energy(s, "lisa")                         # and L-ISA at L = 4, in purple
+    ax.plot(x, U * KJ, "C4-", lw=1, label="DM (L-ISA), L=4")
+    axe.plot(x, (U - s["E1"]) * KJ, "C4-", lw=1, label="DM (L-ISA), L=4")
     ax.set(title=s["label"], ylabel=r"$E$ / kJ mol$^{-1}$", ylim=(1.3 * s["E1"].min() * KJ, 5))
     axe.axhline(0, color="k", lw=0.6)
     axe.set(xlabel=r"$f = R/R_{\rm eq}$", ylabel=r"$U_{\rm mult} - E^{(1)}_{\rm elst}$ / kJ mol$^{-1}$")
@@ -396,6 +406,8 @@ for ax, name in zip(axes, ["water", "formamide"]):
     ax.plot(range(LSC + 1), U_sc, "C0o-", label="single centre, rank $L$")
     ax.axhline(s["E1"][i] * KJ, color="k", lw=2, label="SAPT(DFT)")
     ax.axhline(interaction_energy(dA, dB.translate(sh)) * KJ, color="C3", ls="--", label="DM (MBIS), L = 4")
+    lA, lB = s["models"]["lisa"]
+    ax.axhline(interaction_energy(lA, lB.translate(sh)) * KJ, color="C4", ls=":", label="DM (L-ISA), L = 4")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax.set(xlabel="single-centre rank L", ylabel=r"$E$ / kJ mol$^{-1}$", title=f"{s['label']}, f = 1")
 axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
@@ -463,21 +475,24 @@ code(r"""
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
 for ax, name in zip(axes, ["water", "formamide"]):
     s = data[name]
-    for fval, c in zip([0.9, 1.0, 1.2, 1.5], ["C3", "C1", "C2", "C0"]):
+    for fval, c in zip([0.9, 1.0, 1.5], ["C3", "C1", "C0"]):
         i = at(s, fval)
         sh = s["sapt"]["shift_bohr"][i]
-        sc = [interaction_energy(s["models"]["total"][0], s["models"]["total"][1].translate(sh), lmax=L) for L in range(LMAX + 1)]
-        dm = [interaction_energy(s["models"]["mbis"][0], s["models"]["mbis"][1].translate(sh), lmax=L) for L in range(LMAX + 1)]
-        ax.plot(range(LMAX + 1), (np.array(sc) - s["E1"][i]) / abs(s["E1"][i]), c + "s--", mfc="none", label=f"SC, f={fval}")
-        ax.plot(range(LMAX + 1), (np.array(dm) - s["E1"][i]) / abs(s["E1"][i]), c + "o-", label=f"DM, f={fval}")
+        def rel_err(kind):
+            A, B = s["models"][kind]
+            U = [interaction_energy(A, B.translate(sh), lmax=L) for L in range(LMAX + 1)]
+            return (np.array(U) - s["E1"][i]) / abs(s["E1"][i])
+        ax.plot(range(LMAX + 1), rel_err("total"), c + "s--", mfc="none", label=f"SC, f={fval}")
+        ax.plot(range(LMAX + 1), rel_err("mbis"), c + "o-", label=f"DM MBIS, f={fval}")
+        ax.plot(range(LMAX + 1), rel_err("lisa"), c + "^:", label=f"DM L-ISA, f={fval}")
     ax.axhline(0, color="k", lw=0.6)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))       # ranks are integers
     ax.set(xlabel="rank L", ylabel=r"$(U_L - E^{(1)}_{\rm elst})/|E^{(1)}_{\rm elst}|$", title=s["label"], ylim=(-1.0, 1.0))
 axes[1].legend(fontsize=7, ncol=2); plt.tight_layout(); plt.show()
 """),
 md(r"""
-The distributed model converges quickly with rank, but **not to zero error** at short range: it converges to the wrong
-answer. That remaining difference cannot be fixed by more ranks. It is the penetration energy (Section 7).
+Both distributed models converge quickly with rank, and to nearly the same value, but **not to zero error** at short
+range: they converge to the wrong answer. That remaining difference cannot be fixed by more ranks. It is the penetration energy (Section 7).
 
 **Which atom pairs matter?** **What:** the distributed energy of the water dimer at equilibrium split into site pairs.
 **Why:** it shows that the total is a small difference of large site–site terms, which is why the *atomic* moments must be accurate.
@@ -686,23 +701,30 @@ fig, ax = plt.subplots(figsize=(7.5, 4.5))
 fits = {}
 for name in ("water", "formamide", "neon"):
     s = data[name]
-    Epen = s["E1"] - scan_energy(s, "mbis")
     R = s["R"]
-    ok = (s["f"] >= 1.0) & (s["f"] <= 1.75) & (np.abs(Epen) > 1e-7)      # fitting window
-    slope, icpt = np.polyfit(R[ok], np.log(np.abs(Epen[ok])), 1)          # ln|E_pen| = icpt + slope * R
-    fits[name] = -slope
-    line = ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(Epen) * KJ, "o", label=s["label"])[0]
-    ax.semilogy(R[ok] * BOHR_TO_ANGSTROM, np.exp(icpt + slope * R[ok]) * KJ, "-", color=line.get_color(), lw=1)
-ax.set(xlabel="R / Å", ylabel=r"$|E_{\rm pen}|$ / kJ mol$^{-1}$", title=r"penetration energy $E^{(1)}_{\rm elst} - U^{\rm DM}_{L=4}$")
+    for method, marker in (("mbis", "o"), ("lisa", "^")):
+        if method not in s["models"]:                # neon: one atom, MBIS only (every partitioning is the atom)
+            continue
+        Epen = s["E1"] - scan_energy(s, method)
+        ok = (s["f"] >= 1.0) & (s["f"] <= 1.75) & (np.abs(Epen) > 1e-7)      # fitting window
+        slope, icpt = np.polyfit(R[ok], np.log(np.abs(Epen[ok])), 1)          # ln|E_pen| = icpt + slope * R
+        fits[name, method] = -slope
+        if method == "mbis":
+            line = ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(Epen) * KJ, marker, label=s["label"])[0]
+            ax.semilogy(R[ok] * BOHR_TO_ANGSTROM, np.exp(icpt + slope * R[ok]) * KJ, "-", color=line.get_color(), lw=1)
+        else:
+            ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(Epen) * KJ, marker, mfc="none", color=line.get_color(), ms=7)
+ax.set(xlabel="R / Å", ylabel=r"$|E_{\rm pen}|$ / kJ mol$^{-1}$",
+       title=r"penetration energy $E^{(1)}_{\rm elst} - U^{\rm DM}_{L=4}$ (filled: MBIS; open: L-ISA)")
 ax.legend(); plt.show()
 
-for name in fits:
+for (name, method), beta in fits.items():
     s = data[name]
     I = ionisation_potential(s["A"])
     i = at(s, 1.0)
-    Epen = (s["E1"] - scan_energy(s, "mbis"))[i]
-    print(f"{name:9s}: E_pen(R_eq) = {Epen * KJ:8.3f} kJ/mol ({100 * Epen / s['E1'][i]:5.1f}% of E1elst);"
-          f"  fitted beta = {fits[name]:.2f} bohr^-1;  density decay 2*sqrt(2I) = {2 * np.sqrt(2 * I):.2f} bohr^-1")
+    Epen = (s["E1"] - scan_energy(s, method))[i]
+    print(f"{name:9s} {method:4s}: E_pen(R_eq) = {Epen * KJ:8.3f} kJ/mol ({100 * Epen / s['E1'][i]:5.1f}% of E1elst);"
+          f"  fitted beta = {beta:.2f} bohr^-1;  2*sqrt(2I) = {2 * np.sqrt(2 * I):.2f} bohr^-1")
 """),
 md(r"""
 What the numbers say:
@@ -768,25 +790,31 @@ code(r"""
 s = data["water"]
 fig, axes = plt.subplots(2, 2, figsize=(11, 7.5))
 x = s["f"]
-U4 = scan_energy(s, "mbis"); Usc = scan_energy(s, "total")
+U4 = {m: scan_energy(s, m) for m in DM_METHODS}; Usc = scan_energy(s, "total")
 ax = axes[0, 0]
 ax.plot(x, s["E1"] * KJ, "k-", lw=2.5, label="SAPT(DFT)"); ax.plot(x, Usc * KJ, "C0--", label="SC, L=4")
-ax.plot(x, U4 * KJ, "C3-", label="DM (MBIS), L=4"); ax.set(title="(a) energies", ylabel="kJ/mol"); ax.legend()
+for m in DM_METHODS:
+    ax.plot(x, U4[m] * KJ, DM_STYLE[m][0] + "-", label=f"DM ({DM_STYLE[m][1]}), L=4")
+ax.set(title="(a) energies", ylabel="kJ/mol"); ax.legend()
 ax = axes[0, 1]
-ax.plot(x, (Usc - s["E1"]) * KJ, "C0--", label="SC, L=4"); ax.plot(x, (U4 - s["E1"]) * KJ, "C3-", label="DM, L=4")
+ax.plot(x, (Usc - s["E1"]) * KJ, "C0--", label="SC, L=4")
+for m in DM_METHODS:
+    ax.plot(x, (U4[m] - s["E1"]) * KJ, DM_STYLE[m][0] + "-", label=f"DM ({DM_STYLE[m][1]}), L=4")
 ax.axhline(0, color="k", lw=0.6); ax.set(title=r"(b) $U - E^{(1)}_{\rm elst}$", ylabel="kJ/mol"); ax.legend()
 ax = axes[1, 0]
 i = at(s, 1.0); sh = s["sapt"]["shift_bohr"][i]
-for kind, c in (("total", "C0"), ("mbis", "C3")):
+for kind, c, lab in [("total", "C0", "SC")] + [(m, DM_STYLE[m][0], f"DM ({DM_STYLE[m][1]})") for m in DM_METHODS]:
     A, B = s["models"][kind]
     ax.plot(range(LMAX + 1), [interaction_energy(A, B.translate(sh), lmax=L) * KJ for L in range(LMAX + 1)], c + "o-",
-            label="SC" if kind == "total" else "DM (MBIS)")
+            label=lab)
 ax.axhline(s["E1"][i] * KJ, color="k", lw=2, label="SAPT(DFT)")
 ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 ax.set(title="(c) rank convergence at f = 1", xlabel="rank L", ylabel="kJ/mol"); ax.legend()
 ax = axes[1, 1]
-ax.semilogy(s["R"] * BOHR_TO_ANGSTROM, np.abs(s["E1"] - U4) * KJ, "C3o")
-ax.set(title=r"(d) $|E_{\rm pen}|$ (MBIS)", xlabel="R / Å", ylabel="kJ/mol")
+for m in DM_METHODS:
+    ax.semilogy(s["R"] * BOHR_TO_ANGSTROM, np.abs(s["E1"] - U4[m]) * KJ, DM_STYLE[m][0] + "o", mfc="none" if m == "lisa" else None,
+                label=DM_STYLE[m][1])
+ax.set(title=r"(d) $|E_{\rm pen}|$", xlabel="R / Å", ylabel="kJ/mol"); ax.legend()
 for a in axes[0]: a.set_xlabel(r"$f = R/R_{\rm eq}$")
 plt.suptitle("Water dimer: what multipole models get right and wrong"); plt.tight_layout(); plt.show()
 """),
@@ -818,6 +846,155 @@ hint(r"""
 """, label="Hints for the further exercises")]
 
 # =============================================================================
+cells += [md(r"""
+## 9. Advanced: MBIS or L-ISA? How quickly does each converge?
+
+So far MBIS and L-ISA have given nearly the same answers at rank 4. But the reason for using distributed multipoles at
+all is that a *few* ranks per atom should be enough, so the useful question is **how quickly** each model converges.
+That is a property of the partitioning, and it is where the methods differ.
+
+**Background.** Both are stockholder methods (Notebook 1, Section 6). **MBIS** [15] builds each pro-atom from a few
+Slater functions, one per shell, with populations and exponents optimised: few parameters, robust, but a constrained
+shape. **L-ISA** [14] expands each pro-atom in a larger basis of radial functions with linear coefficients; it is a
+close approximation to the iterative stockholder analysis (**ISA** [16]), which places no constraint on the shape of the
+spherical pro-atoms. The more flexible the pro-atom, the better the stockholder atom can follow the molecular
+density, and the more nearly spherical (and compact in its multipole expansion) each atom is expected to be.
+
+We compare three measures. None of them uses the SAPT(DFT) reference, because at short range the comparison with
+$E^{(1)}_{\rm elst}$ mixes truncation error with penetration (Section 7); convergence is a property of the model alone.
+
+**Measure 1: energy increments by total rank.** Group the terms of the interaction energy by $n = l_1 + l_2$; they
+decay like $R^{-(n+1)}$. A well-converged model has small increments for large $n$.
+
+**What:** $|\Delta U_n|$ for $n = 0 \dots 8$ at $f = 1.0$ and $f = 0.9$, for MBIS, L-ISA and ISA, from
+`interaction_by_rank` (the $(l_1, l_2)$ blocks summed along each anti-diagonal). **Why:** this shows the convergence
+term by term, rather than only through the partial sums.
+"""),
+code(r"""
+CMP = ["mbis", "lisa", "isa"]                              # ISA is the unconstrained reference for L-ISA
+CMP_STYLE = {"mbis": ("C3", "o", "MBIS"), "lisa": ("C4", "^", "L-ISA"), "isa": ("C2", "s", "ISA")}
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.9), sharey=True)
+for ax, name in zip(axes, ["water", "formamide"]):
+    s = data[name]
+    for fval, ls in ((1.0, "-"), (0.9, ":")):
+        i = at(s, fval); sh = s["sapt"]["shift_bohr"][i]
+        for m in CMP:
+            A, B = s["models"][m]
+            E = interaction_by_rank(A, B.translate(sh)) * KJ                    # E[l1, l2], kJ/mol
+            dU = [sum(E[l1, n - l1] for l1 in range(LMAX + 1) if 0 <= n - l1 <= LMAX) for n in range(2 * LMAX + 1)]
+            c, mk, lab = CMP_STYLE[m]
+            ax.semilogy(range(2 * LMAX + 1), np.abs(dU), c + mk + ls, mfc="none" if ls == ":" else None,
+                        label=f"{lab}, f = {fval}")
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set(xlabel="$n = l_1 + l_2$", title=s["label"])
+axes[0].set_ylabel(r"$|\Delta U_n|$ / kJ mol$^{-1}$"); axes[1].legend(fontsize=7, ncol=2)
+plt.tight_layout(); plt.show()
+
+print("Change in U from L = 3 to L = 4 (per site), kJ/mol: a direct measure of what rank 4 still adds")
+for name in ("water", "formamide"):
+    s = data[name]
+    for fval in (0.9, 1.0, 1.2):
+        i = at(s, fval); sh = s["sapt"]["shift_bohr"][i]
+        row = []
+        for m in CMP:
+            A, B = s["models"][m]
+            row.append(interaction_energy(A, B.translate(sh), lmax=4) - interaction_energy(A, B.translate(sh), lmax=3))
+        print(f"  {name:9s} f = {fval}: " + "   ".join(f"{CMP_STYLE[m][2]:5s} {d * KJ:+6.2f}" for m, d in zip(CMP, row)))
+"""),
+md(r"""
+**Measure 2: the potential, rank by rank, on molecular surfaces.** **What:** the root-mean-square contribution of the
+rank-$l$ atomic moments to the potential on surfaces at 1.4 and 2.0 times the van der Waals radii of monomer A
+(`multipole_potential(..., by_rank=True)`). **Why:** this measures each monomer on its own, without a partner, in the
+region where intermolecular contacts happen.
+"""),
+code(r"""
+VDW = {"H": 1.20, "C": 1.70, "N": 1.55, "O": 1.52}          # Bondi radii, angstrom
+def surface_points(model, scale, n=400):
+    # points on spheres of radius scale * vdW radius around each site, outside all the other spheres
+    k = np.arange(n) + 0.5
+    polar, azim = np.arccos(1 - 2 * k / n), np.pi * (1 + 5**0.5) * k
+    unit = np.column_stack([np.cos(azim) * np.sin(polar), np.sin(azim) * np.sin(polar), np.cos(polar)])
+    rad = np.array([VDW[l.rstrip("0123456789")] for l in model.labels]) / BOHR_TO_ANGSTROM
+    pts = []
+    for a in range(model.nsite):
+        p = model.positions[a] + scale * rad[a] * unit
+        d = np.linalg.norm(p[:, None, :] - model.positions[None, :, :], axis=2)
+        pts.append(p[(d >= scale * rad[None, :] - 1e-9).all(axis=1)])
+    return np.vstack(pts)
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.9), sharey=True)
+for ax, name in zip(axes, ["water", "formamide"]):
+    s = data[name]
+    for scale, ls in ((1.4, "-"), (2.0, ":")):
+        for m in CMP:
+            A = s["models"][m][0]
+            Vl = multipole_potential(A, surface_points(A, scale), by_rank=True)   # (npts, lmax+1)
+            rms = np.sqrt(np.mean(Vl**2, axis=0)) * 1000                          # milli-hartree per e
+            c, mk, lab = CMP_STYLE[m]
+            ax.semilogy(range(LMAX + 1), rms, c + mk + ls, mfc="none" if ls == ":" else None, label=f"{lab}, {scale} x vdW")
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set(xlabel="rank $l$", title=f"{s['label']}: monomer A")
+axes[0].set_ylabel(r"rms of the rank-$l$ potential / m$E_h\,e^{-1}$"); axes[1].legend(fontsize=7, ncol=2)
+plt.tight_layout(); plt.show()
+"""),
+md(r"""
+**Measure 3: the atoms themselves.** **What:** $|Q_l|$ of each atom of formamide for the three methods.
+**Why:** the energy and the potential are sums over atoms; this shows which atoms are responsible for slow convergence.
+"""),
+code(r"""
+A_by = {m: data["formamide"]["models"][m][0] for m in CMP}
+print("formamide A, |Q_l| for l = 1 ... 4 (e a0^l)")
+for a, lab in enumerate(A_by["mbis"].labels):
+    print(f"  {lab:3s} " + "  ".join(f"{CMP_STYLE[m][2]:5s} " + " ".join(f"{x:5.2f}" for x in rank_magnitudes(A_by[m].Q[a], LMAX)[1:])
+                               for m in CMP))
+"""),
+md(r"""
+**What the three measures say** (aug-cc-pVDZ, stored data):
+
+* **Water.** The per-site change from $L = 3$ to $L = 4$ is tiny for both (0.02 kJ/mol). On the surfaces L-ISA follows
+  ISA almost exactly, and its rank-1 and rank-4 contributions are smaller than those of MBIS (rank 4 by about a factor of 2).
+* **Formamide, energy.** From $L = 3$ to $L = 4$ the energy still changes by $-1.7$ kJ/mol with MBIS, $-1.0$ with L-ISA
+  and $-0.6$ with ISA at $f = 1$ ($-3.0$, $-1.7$ and $-1.0$ at $f = 0.9$). Term by term (Measure 1), MBIS and L-ISA are
+  similar up to $n = 6$; ISA has the smallest tail; and at $f = 0.9$ L-ISA has the *largest* $n = 7, 8$ terms.
+* **Formamide, potential.** L-ISA's rank-1 and rank-3 contributions are smaller than MBIS's and close to ISA's; its
+  rank-4 contribution is slightly larger.
+* **Formamide, atoms.** MBIS gives C, N and O larger octupoles than L-ISA and ISA, and C a much larger hexadecapole
+  ($|Q_4| = 1.55$ against 0.73 and 0.68). All the pro-atoms are spherical; what differs is their radial shape, which decides
+  how the bonding density is shared out. A plausible reading is that MBIS's one-Slater-function-per-shell pro-atoms
+  share the density around the trigonal carbon less well than the more flexible L-ISA and ISA pro-atoms.
+* **The exception: L-ISA's hydrogens.** Their hexadecapoles (0.21–0.26) are much larger than those of MBIS (0.03–0.04)
+  and ISA (0.01). This explains both L-ISA anomalies above: the high-$n$ terms at short range (where an H of one molecule
+  meets the O of the other) and the rank-4 potential. It is very likely an artefact of the default pro-atom basis used
+  for these stored data (Gaussian functions, which cannot represent the cusp and exponential tail of an atomic density).
+  A Slater-type basis such as the BS-ISA basis is expected to remove it; `scripts/run_monomer.py --lisa-basis` selects
+  the basis.
+
+**Conclusion.** L-ISA tracks ISA more closely than MBIS does for the heavy atoms, and overall converges somewhat
+faster, but not by much; with the default Gaussian basis its hydrogen atoms spoil the highest-order terms. MBIS remains
+a robust, cheap and reasonable choice. The differences matter most for larger molecules with trigonal or conjugated
+atoms, and when only low ranks are kept, as in most force fields (Exercise 9.2).
+
+> **Exercise 9.1 (Your turn).** Add GISA to `CMP` (pick a colour and marker in `CMP_STYLE`) and rerun the three
+> measures. GISA also uses Gaussian pro-atoms: what do you expect for its hydrogen atoms, and is that what you see?
+"""),
+code(r"""
+# Your turn (Exercise 9.1)
+"""),
+hint(r"""
+`CMP = ["mbis", "lisa", "isa", "gisa"]` and `CMP_STYLE["gisa"] = ("C1", "D", "GISA")`, then rerun the three cells. Look at
+the H rows of Measure 3 and at rank 4 in Measure 2.
+"""),
+md(r"""
+> **Exercise 9.2.** Most force fields keep only charges, or charges and dipoles. Which of MBIS and L-ISA gives the better
+> energy for the formamide dimer at $f = 1$ and $f = 1.5$ when truncated at $L = 0$, 1 and 2? Is the "better converged"
+> method also the better one at low rank? Why need these two questions have the same answer?
+"""),
+hint(r"""
+Loop over `L in (0, 1, 2)` and compare `interaction_energy(A, B_shifted, lmax=L)` with the converged ($L = 4$) value of the
+*same* method, and with each other. Fast convergence means that the higher ranks matter little; it does not guarantee
+that the low ranks alone are closest to the converged answer of a different method.
+""")]
+
 cells += [md(r"""
 ## Solutions
 
@@ -943,6 +1120,31 @@ One expects $\beta$ to move towards $2\sqrt{2I}$ as the basis set improves, sinc
 the most sensitive case: its penetration energy is tiny and comes entirely from the overlap of the outermost tails, which are
 described by the most diffuse basis functions.
 """),
+solution("9.1", r"""
+With `CMP = ["mbis", "lisa", "isa", "gisa"]`: GISA's hydrogen hexadecapoles are the largest of all (0.45–0.71 for the
+formamide H atoms), and its rank-4 potential on the 1.4 × vdW surface is about twice that of L-ISA (0.47 against
+0.25 m$E_h/e$). GISA also uses Gaussian pro-atoms, with fewer functions than L-ISA, so this fits the explanation of the
+L-ISA hydrogen anomaly. Note that the per-site change from $L = 3$ to $L = 4$ is *smallest* for GISA at $f = 1$ ($-0.50$
+kJ/mol): increments of the energy at one geometry can hide large moments whose contributions cancel. That is why we
+use several measures.
+"""),
+solution("9.2", r"""
+```python
+s = data["formamide"]
+for fval in (1.0, 1.5):
+    i = at(s, fval); sh = s["sapt"]["shift_bohr"][i]
+    for m in ("mbis", "lisa"):
+        A, B = s["models"][m]
+        U = {L: interaction_energy(A, B.translate(sh), lmax=L) * KJ for L in (0, 1, 2, 4)}
+        print(fval, m, {L: round(u, 2) for L, u in U.items()}, " error of L = 0, 1, 2 vs own L = 4:",
+              [round(U[L] - U[4], 2) for L in (0, 1, 2)])
+```
+At $f = 1$: MBIS gives $-70.2, -66.7, -72.8$ ($L = 0, 1, 2$) against $-79.2$ at $L = 4$; L-ISA gives $-67.6, -65.6, -72.8$
+against $-80.4$. At $f = 1.5$ the MBIS charges alone are within 0.2 kJ/mol of its converged value, the L-ISA charges
+within 1.1 kJ/mol. So at low rank **MBIS does better**, even though L-ISA converges faster overall. The two questions
+are different: fast convergence says that high ranks add little, not that the charges alone are good. MBIS's
+compact Slater pro-atoms put more of the electrostatics into the charges, a useful property for charge-only force fields.
+"""),
 solution("for the further exercises", r"""
 1. Methane is non-polar, with the octupole as its first non-vanishing moment, so the leading multipole term is octupole–octupole,
    $\propto R^{-7}$, and $U_{\rm mult}$ is tiny. Like neon, its electrostatic energy is dominated by penetration.
@@ -973,6 +1175,7 @@ cells += [md(r"""
 13. D. G. A. Smith *et al.*, *J. Chem. Phys.* **152**, 184108 (2020) (Psi4 1.4). <!-- CHECK-REF -->
 14. Y. Cheng, E. Cancès, V. Ehrlacher, A. J. Misquitta and B. Stamm, *J. Chem. Phys.* **162**, 074116 (2025) (horton-part, L-ISA). <!-- CHECK-REF -->
 15. T. Verstraelen *et al.*, *J. Chem. Theory Comput.* **12**, 3894 (2016) (MBIS). <!-- CHECK-REF -->
+16. T. C. Lillestolen and R. J. Wheatley, *Chem. Commun.* 5909 (2008) (ISA). <!-- CHECK-REF -->
 """)]
 
 write(HERE.parent / "03_electrostatic_energies_penetration.ipynb", cells)
