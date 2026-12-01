@@ -443,7 +443,7 @@ plt.tight_layout(); plt.show()
 """),
 md(r"""
 Both charge models predict an angular dependence about two and a half times that of the rank-4 distributed models
-(a range of about 8 kJ/mol against 3.4 kJ/mol; MBIS and L-ISA agree with each other to within 0.05 kJ/mol). At this distance the single-centre series converges (Notebook 3,
+(a range of 8–9 kJ/mol against 3.3 kJ/mol; MBIS and L-ISA agree with each other to within 0.05 kJ/mol). At this distance the single-centre series converges (Notebook 3,
 Section 6), and it agrees with the distributed model to within about 0.6 kJ/mol at every angle: two independent
 multipole descriptions agree, and the charges are the odd ones out. The atomic quadrupole of O describes its lone-pair
 density, and it makes the acceptor much less sensitive to rotation about the H-bond axis than charges alone suggest.
@@ -469,7 +469,7 @@ cells += [md(r"""
 **What:** a function `dimer_curve` that takes an S22 stem, gets the monomer moments with `monomer_moments` (computing
 them if necessary) and returns the distributed and single-centre energies along the scan. With the stored data it
 runs for the water and formamide dimers; with Psi4 and horton-part installed it runs for any S22 dimer (a few
-minutes for small molecules with aug-cc-pVDZ). **Why:** this is the shape of a real research workflow: one function
+minutes for small molecules with aug-cc-pVTZ). **Why:** this is the shape of a real research workflow: one function
 from structures to a curve, reusable for every system.
 
 Note that the stored S22 monomer files for water and formamide are called `h2o_A_s22_2` etc.; the function maps the
@@ -501,7 +501,7 @@ for stem in ["s22_04_formamide_dimer"] + (["s22_08_methane_dimer"] if COMPUTE el
               f"SC {curves_b['mbis'][k, 2]:9.2f}  kJ/mol")
 """),
 md(r"""
-The formamide numbers at $f = 1$ are those of Notebook 3 ($-79.2$ (MBIS), $-80.4$ (L-ISA) and $-124.5$ kJ/mol): `scan_shift` reproduces the
+The formamide numbers at $f = 1$ are those of Notebook 3 ($-78.3$ (MBIS), $-78.5$ (L-ISA) and $-123.7$ kJ/mol): `scan_shift` reproduces the
 displacements used in the stored SAPT(DFT) scan, so these energies can be compared with it point by point.
 
 > **Exercise 7.2 (compute mode).** Run `dimer_curve("s22_08_methane_dimer")`. Methane has no charge, dipole or
@@ -575,7 +575,7 @@ axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
 md(r"""
 The charges-only potential is sharply peaked on the $C_2$ axis and, near the molecule, too negative by about
 $0.02\,E_h/e$ (50 kJ/mol for a unit charge). The rank-4 MBIS potential is almost flat over $\pm 50°$ across the
-lone-pair region (L-ISA is indistinguishable from MBIS on this scale), with very shallow minima at about $\pm 45°$ at 1.6 Å: the oxygen quadrupole spreads the negative
+lone-pair region (L-ISA is indistinguishable from MBIS on this scale), with very shallow minima at about $\pm 40°$ at 1.6 Å: the oxygen quadrupole spreads the negative
 potential over the lone-pair region. This is the same physics as in workflow (a), where the charge models exaggerated
 the dependence on orientation. (At 1.6 Å from O we are inside the outer density, where the true potential also contains
 penetration effects that no multipole model has: Notebook 2.)
@@ -612,7 +612,7 @@ for name, m in (("GDMA", gdma), ("BS-ISA", bsisa), ("MBIS", wA), ("L-ISA", wA_li
         mags = rank_magnitudes(m.Q[a], 4)
         print(f"{m.labels[a]:5s}  {name:7s} " + " ".join(f"{x:8.3f}" for x in mags))
 print("\nNote: the GDMA and BS-ISA files are for a different water geometry and basis set (see data/examples/README.md).")
-text = write_punch(wA, MINE / "h2o_A_mbis_orient.mom", style="orient", title="water A, MBIS, PBE0/aug-cc-pVDZ")
+text = write_punch(wA, MINE / "h2o_A_mbis_orient.mom", style="orient", title=f"water A, MBIS, PBE0/{BASIS}")
 print("\n".join(text.splitlines()[:12]))
 """),
 md(r"""
@@ -755,7 +755,7 @@ md(r"""
 cells += [md(r"""
 ## Solutions
 
-Try the exercises first. Each solution is collapsed; click to expand. Numbers are for the stored aug-cc-pVDZ data.
+Try the exercises first. Each solution is collapsed; click to expand. Numbers are for the stored aug-cc-pVTZ data.
 """),
 solution("2.1", r"""
 ```python
@@ -826,7 +826,7 @@ for name, m in (("MBIS charges", charges_only(wA)), ("fitted", fit)):
     rms = np.sqrt(np.mean((multipole_potential(m, fit_pts) - V_ref)**2))
     print(f"{name:13s} q = {np.round(m.Q[:, 0], 3)}   rms error {rms:.4f} E_h/e")
 ```
-MBIS charges: $q_{\rm O} = -0.857$, rms error 0.0061; fitted: $q_{\rm O} = -0.689$, rms error 0.0037 $E_h/e$ (the rms
+MBIS charges: $q_{\rm O} = -0.874$, rms error 0.0065; fitted: $q_{\rm O} = -0.691$, rms error 0.0038 $E_h/e$ (the rms
 reference potential is 0.020). The fitted charges reproduce the potential better *at these points*, because that is
 what they were fitted to; the MBIS charges describe the atoms, and need their higher moments to reproduce the potential.
 Neither set is "right": charges are not observables, and a charges-only model is a compromise whichever way it is made.
@@ -837,7 +837,7 @@ for sc in [(1.2, 1.4), (1.4, 1.6, 1.8, 2.0), (2.5, 3.0, 3.5)]:
     p = esp_points(wA, scales=sc)
     print(sc, np.round(fit_charges(wA, p, multipole_potential(wA, p)).Q[:, 0], 3))
 ```
-The fitted O charge moves from $-0.697$ (close points) to $-0.674\,e$ (far points): small for water, but water has
+The fitted O charge moves from $-0.698$ (close points) to $-0.675\,e$ (far points): small for water, but water has
 no buried atoms. Close points emphasise the
 atomic higher moments (which charges try to mimic); far points see mostly the molecular dipole, which many charge sets
 reproduce equally well. For buried atoms the fit is nearly singular: this is why RESP adds restraints that pull such

@@ -34,7 +34,7 @@ In this notebook you will
    several *stockholder* methods (MBIS, L-ISA, ISA, GISA), giving *distributed* multipoles;
 4. check that the distributed moments add up to the total moments, and compare the methods.
 
-**Time:** about 3 hours. **Compute:** about a minute for water with aug-cc-pVDZ.
+**Time:** about 3 hours. **Compute:** a few minutes for water with aug-cc-pVTZ (about a minute with aug-cc-pVDZ).
 
 **How to use this notebook.** Run the cells in order. Cells marked **Your turn** ask you to write or change code;
 each exercise has a collapsed hint below it, and worked solutions are at the end.
@@ -579,7 +579,7 @@ horton-part [9] works on the density on a grid (Section 5). Each method is a Pyt
 | `threshold` | convergence of the iterations (change in the pro-atom parameters) | `1e-8` here (default `1e-6`) |
 | `maxiter` | maximum number of iterations | 500–1000 |
 | `inner_threshold` | convergence of the inner optimisation (ISA, GISA, L-ISA) | `1e-8` |
-| `basis_func` (L-ISA) | the basis for the pro-atoms | `"gauss"` (default, small), `"slater"`, or a JSON basis file such as `data/lisa_bases/set2.json` (the BS-ISA basis; Notebook 5) |
+| `basis_func` (L-ISA) | the basis for the pro-atoms | `data/lisa_bases/set2.json` (the BS-ISA basis; this tutorial's default, see Notebook 5), `"gauss"` (horton-part's own default, small), `"slater"` |
 | `solver` (GISA, L-ISA) | how the pro-atom parameters are optimised | L-ISA: `"cvxopt"` (default), `"sc"` (self-consistent); GISA: `"quadprog"` |
 | `grid_type` | integrate on atomic sub-grids (1, default) or the whole molecular grid | 1 |
 
@@ -719,7 +719,7 @@ if becke is not None:
 """),
 md(r"""
 **The puzzle.** Becke passes the sum rule as well as MBIS and L-ISA do. Yet it says that oxygen carries about
-$-0.15\,e$, against $-0.86\,e$ (MBIS) and $-0.82\,e$ (L-ISA): the two kinds of atoms are completely different. Both reproduce *every* molecular
+$-0.16\,e$, against $-0.88\,e$ (MBIS) and $-0.84\,e$ (L-ISA): the two kinds of atoms are completely different. Both reproduce *every* molecular
 moment. So which atoms are right, and what was the sum rule testing?
 
 **Way out, part 1: why the sum rule cannot fail.** Write the atomic moment as
@@ -756,7 +756,7 @@ ax.legend(loc="center left"); plt.tight_layout(); plt.show()
 """),
 md(r"""
 The Becke boundary sits where the radii put it, whatever the electrons are doing, and it is a steeper step. It is
-also closer to O (about 0.6 Å, against about 0.75 Å for the two stockholder methods), so Becke hands much of the O–H
+also closer to O (about 0.61 Å, against 0.73 Å for the stockholder methods), so Becke hands much of the O–H
 bond density to the hydrogens: that is why its H atoms are nearly neutral. Beyond the H nucleus, Becke gives H1 the
 whole tail along this line, while the stockholder weights fall again as the slowly decaying O pro-atom takes over
 (Exercise 9.0). MBIS and L-ISA differ in detail, but they are far closer to each other than either is to Becke.
@@ -804,9 +804,9 @@ plt.tight_layout(); plt.show()
 md(r"""
 At twice the equilibrium distance all three models agree once $L \ge 2$: far away, only the molecular moments matter,
 and the sum rule guarantees those. At the equilibrium distance they do not. The Becke charges give almost no
-energy (about $-1$ kJ/mol, against $-28$ and $-26$ from the MBIS and L-ISA charges), and the Becke series swings from
-$-12$ to $-29$ to $-27$ kJ/mol without settling by $L = 4$; the MBIS and L-ISA series are converged to 0.1 kJ/mol by
-$L = 3$, and agree with each other to 0.1 kJ/mol ($-25.7$). (None reaches SAPT: that gap is the penetration energy of
+energy (about $-1$ kJ/mol, against $-30$ and $-27$ from the MBIS and L-ISA charges), and the Becke series swings from
+$-12.5$ to $-29.5$ to $-26.5$ kJ/mol without settling by $L = 4$; the MBIS and L-ISA series are converged to 0.05 kJ/mol
+by $L = 3$, and agree with each other to 0.05 kJ/mol ($-25.7$). (None reaches SAPT: that gap is the penetration energy of
 Notebook 3, whose Section 9 compares the convergence of MBIS and L-ISA in more detail.)
 
 **The truth.** A partitioning is judged by how quickly its atomic expansions converge, not by the sum rule, which
@@ -1095,7 +1095,7 @@ cells += [md(r"""
 ## Solutions
 
 Try the exercises first. Each solution is collapsed; click to expand. Numbers quoted are for water B with
-PBE0-GRAC/aug-cc-pVDZ (the default settings); yours will differ slightly with other settings.
+PBE0-GRAC/aug-cc-pVTZ with L-ISA in the set2 basis (the default settings); yours will differ slightly with other settings.
 """),
 solution("1.1", r"""
 $R_{21c} = \sqrt3\,xz$, so $Q_{21c} = \sqrt3\int\rho\,xz$. From the definition,
@@ -1140,9 +1140,9 @@ The second mirror plane ($x \to -x$) gives nothing new.
 """),
 solution("4.2", r"""
 Off-diagonal: $\Theta_{xz} = \tfrac{\sqrt3}{2}Q_{21c} = 0$, $\Theta_{yz} = \tfrac{\sqrt3}{2}Q_{21s} = 0$,
-$\Theta_{xy} = \tfrac{\sqrt3}{2}Q_{22s} = 0$, so the tensor is diagonal. Diagonal: $\Theta_{zz} = Q_{20} = -0.1003$;
-$\Theta_{xx} - \Theta_{yy} = \sqrt3\,Q_{22c} = \sqrt3 \times 2.0937 = 3.6264$; tracelessness gives
-$\Theta_{xx} + \Theta_{yy} = -\Theta_{zz} = 0.1003$. Hence $\Theta_{xx} = 1.8634$ and $\Theta_{yy} = -1.7630\ e\,a_0^2$, as printed.
+$\Theta_{xy} = \tfrac{\sqrt3}{2}Q_{22s} = 0$, so the tensor is diagonal. Diagonal: $\Theta_{zz} = Q_{20} = -0.1115$;
+$\Theta_{xx} - \Theta_{yy} = \sqrt3\,Q_{22c} = \sqrt3 \times 2.1184 = 3.6691$; tracelessness gives
+$\Theta_{xx} + \Theta_{yy} = -\Theta_{zz} = 0.1115$. Hence $\Theta_{xx} = 1.8903$ and $\Theta_{yy} = -1.7788\ e\,a_0^2$, as printed.
 The large $\Theta_{xx} - \Theta_{yy}$ reflects the in-plane H atoms (positive charge along $\pm x$) and the
 out-of-plane lone pairs of O (negative charge along $\pm y$).
 """),
@@ -1156,7 +1156,7 @@ print(np.degrees(np.arccos(cosang)), np.linalg.norm(mu) * EA0_TO_DEBYE)
 ```
 By symmetry the dipole must lie on the $C_2$ axis, so the angle is $0°$ or $180°$. We find $180°$: $\boldsymbol\mu$
 points from O towards the H atoms. The physicist's dipole points from the negative to the positive end of the molecule,
-and here that is from O towards the H atoms ($|\boldsymbol\mu| = 1.858$ D).
+and here that is from O towards the H atoms ($|\boldsymbol\mu| = 1.859$ D).
 """),
 solution("8.2", r"""
 ```python
@@ -1169,16 +1169,17 @@ for m in ("becke", "mbis", "lisa"):
     print(m, np.round(E, 1))
     print("   |Q_4| by site:", {lab: round(float(rank_magnitudes(A.Q[a], 4)[4]), 2) for a, lab in enumerate(A.labels)})
 ```
-With the aug-cc-pVDZ data: Becke gives $-21.6, -41.3, -67.7, -86.3, -83.2$ kJ/mol for $L = 0 \dots 4$; MBIS gives
-$-70.2, -66.7, -72.8, -77.5, -79.2$ and L-ISA $-67.6, -65.6, -72.8, -79.4, -80.4$ (SAPT(DFT): $-106.7$). The conclusion is the same, and more striking: the Becke
+Becke gives $-21.7, -41.7, -67.6, -85.1, -81.7$ kJ/mol for $L = 0 \dots 4$; MBIS gives
+$-71.0, -67.0, -72.8, -76.9, -78.3$ and L-ISA $-69.7, -66.7, -73.0, -77.8, -78.5$ (SAPT(DFT): $-106.5$). The conclusion is the same, and more striking: the Becke
 series is still changing by several kJ/mol per rank at $L = 4$, and its charges give a third of the energy. The
-largest Becke hexadecapoles are on N and C ($|Q_4| \approx 1.9$ and $1.8\,e\,a_0^4$). For N this is more than three
-times the MBIS value (0.57); C has a large hexadecapole in MBIS too (1.55), a genuine feature of its trigonal bonding.
+largest Becke hexadecapoles are on C and N ($|Q_4| = 1.83$ and $1.73\,e\,a_0^4$). For N this is 2.5 times the MBIS
+value (0.68) and twice the L-ISA value (0.80); C has a large hexadecapole in MBIS too (1.48), and a smaller one in L-ISA
+(0.86).
 The Becke cells of N and C are each cut by three boundaries placed by the radii alone, and much of the bonding
 density lands in lopsided pieces.
 """),
 solution("9.0", r"""
-* The crossover $w_{\rm H} = \tfrac12$ lies about 0.8 Å from O, well beyond the bond midpoint (0.48 Å). Close to the
+* The crossover $w_{\rm H} = \tfrac12$ lies about 0.73 Å from O, well beyond the bond midpoint (0.48 Å). Close to the
   bond, the O pro-atom (about 8.8 electrons) is much larger than the H pro-atom (about 0.6 electrons), so O claims most of the
   density along the bond.
 * The H "atom" is small because H has given away about 0.4 e to O; its pro-atom holds only about 0.6 electrons and is compact.
@@ -1199,9 +1200,10 @@ matter are atom–atom distances. Distributed expansions therefore converge fast
 Notebooks 2 and 3 show this quantitatively.
 """),
 solution("9.2", r"""
-BS-ISA gives $q_{\rm O} = -0.838$. Of the horton-part methods, **ISA** ($-0.826$) and **L-ISA** ($-0.821$) are closest, followed by
-MBIS ($-0.860$) and GISA ($-0.813$). This is expected: BS-ISA is an ISA in which the pro-atoms are expanded in a large basis, so it
-approaches the unconstrained ISA limit. MBIS (a few Slater shells) and GISA (a small Gaussian basis) restrict the pro-atom shapes more.
+BS-ISA gives $q_{\rm O} = -0.838$. Of the horton-part methods, **ISA** ($-0.842$) and **L-ISA** ($-0.842$, with the set2 basis of
+BS-ISA) are closest, followed by GISA ($-0.860$) and MBIS ($-0.877$). This is expected: BS-ISA is an ISA in which the pro-atoms are
+expanded in a large basis, so it approaches the unconstrained ISA limit, and L-ISA with the same basis does too. MBIS (a few Slater
+shells) and GISA (a small Gaussian basis) restrict the pro-atom shapes more.
 The example file is for a slightly different geometry and level of theory, so differences of about 0.01 e are not significant.
 """),
 solution("9.3", r"""
@@ -1217,7 +1219,7 @@ fig, ax = plt.subplots(figsize=(6.5, 4))
 for m, p in prof.items():
     r = np.array(p["r_bohr"]); rho = np.array(p["rho"][0])          # atom 0 = O
     D = 4 * np.pi * r**2 * rho                                       # radial distribution
-    ax.plot(r * BOHR_TO_ANGSTROM, D, label=f"{m}: area = {np.trapezoid(D, r):.3f}")
+    ax.plot(r * BOHR_TO_ANGSTROM, D, label=f"{m}: area = {np.trapezoid(D * r, np.log(r)):.3f}")   # integrate in ln r
 ax.set(xlabel="r / Å", ylabel=r"$4\pi r^2\rho^0_{\rm O}(r)$ / bohr$^{-1}$", xlim=(0, 2.5)); ax.legend(); plt.show()
 ```
 A realistic O pro-atom shows **two maxima**: a sharp one close to the nucleus, near 0.07 Å (the 1s "K" shell, about
@@ -1242,10 +1244,10 @@ for method, model in models.items():
           f"cos(angle) = {mu_q @ mu_at / np.linalg.norm(mu_q) / np.linalg.norm(mu_at):+.3f}")
 print("Psi4:", np.linalg.norm(mu_tot) * EA0_TO_DEBYE)
 ```
-For water B (aug-cc-pVDZ), the charges alone give 2.42 D (MBIS), 2.31 (L-ISA), 2.33 (ISA) and 2.29 D (GISA). The atomic
-dipoles give 0.57, 0.45, 0.47 and 0.43 D, pointing the **opposite** way (cos = $-1$). In every case the sum is 1.858 D,
+For water B, the charges alone give 2.47 D (MBIS), 2.37 (L-ISA), 2.37 (ISA) and 2.42 D (GISA). The atomic
+dipoles give 0.61, 0.51, 0.52 and 0.56 D, pointing the **opposite** way (cos = $-1$). In every case the sum is 1.859 D,
 the Psi4 dipole. The point charges overestimate the dipole. Almost all of the opposing atomic dipole is on O
-(0.43–0.55 D; the H atomic dipoles are only about 0.06 D, along the bonds): the O atom's electron density is displaced
+(0.50–0.60 D; the H atomic dipoles are only about 0.08 D, along the bonds): the O atom's electron density is displaced
 *towards* the H atoms, into the O–H bonds, which partly undoes the charge transfer from H to O that the charges describe.
 Different methods share the dipole differently between the two parts, but the total is fixed. This is why charge-only models need "fitted" charges that
 differ from any atoms-in-molecules charges.
@@ -1308,8 +1310,9 @@ cells += [md(r"""
 15. A. J. Stone, *Chem. Phys. Lett.* **83**, 233 (1981); A. J. Stone, *J. Chem. Theory Comput.* **1**, 1128 (2005) (DMA/GDMA). <!-- CHECK-REF -->
 16. A. Tehrani *et al.*, *J. Chem. Phys.* **160**, 172503 (2024) (qc-grid); T. D. Kim *et al.*, *J. Chem. Phys.* **161**, 042503 (2024) (gbasis);
     T. Verstraelen *et al.*, *J. Comput. Chem.* **42**, 458 (2021) (iodata). <!-- CHECK-REF -->
-17. Helium figures: A. J. Misquitta, PhD thesis, University of Delaware (2004); the near-exact potential was computed by
-    D. J. Tozer. <!-- CHECK-REF: thesis title -->
+17. A. J. Misquitta, *A symmetry-adapted perturbation theory based on density functional description of monomers*,
+    PhD thesis, University of Delaware (2004): the development of SAPT(DFT); source of the helium figures (near-exact
+    potential computed by D. J. Tozer).
 18. Multiplicative Kohn–Sham (MKS) potentials: M. J. Allen and D. J. Tozer, *Mol. Phys.* **100**, 433 (2002). <!-- CHECK-REF -->
 19. A. D. Boese and N. C. Handy, *J. Chem. Phys.* **114**, 5497 (2001) (HCTH407). <!-- CHECK-REF -->
 20. D. J. Tozer and N. C. Handy, *J. Chem. Phys.* **109**, 10180 (1998) (asymptotic correction with the Fermi–Amaldi

@@ -21,3 +21,12 @@ Commands used:
     python scripts/robustness_data.py <same files> --grids medium:100 fine:150 veryfine:200 ultrafine:250 \
         --variants lisa:data/lisa_bases/set2.json --no-esp
 For the aug-cc-pVTZ comparison, run the first command on the `*_avtz.fchk` files; they get their own folders.
+
+**aug-cc-pVTZ (added 1 Dec 2026).** `*_avtz/` folders: `fine-150` only, variants mbis, lisa-gauss, lisa-slater,
+lisa-set2, isa, gisa, becke, and `esp_lines.json`; made from the stored aVTZ fchk files with
+
+    python scripts/robustness_data.py data/precomputed/{h2o_A_s22_2,h2o_B_s22_2,formamide_A_s22_4,formamide_B_s22_4}_avtz.fchk \
+        --grids fine:150 --variants mbis lisa:gauss lisa:slater lisa:data/lisa_bases/set2.json isa gisa becke
+
+Notebook 5 uses the aVTZ folders as its main data and the aVDZ folders for the grid study (Section 2) and the
+basis-set comparison (Section 4).

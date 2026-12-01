@@ -375,8 +375,8 @@ for label, kind, L in rows:
 md(r"""
 ### A false alley: is the single-centre model better for formamide?
 
-Look at the formamide column. The single-centre model with $L = 4$ gives $-124.5$ kJ/mol, 18 kJ/mol from SAPT(DFT)
-($-106.7$). The distributed MBIS model with $L = 4$ gives $-79.2$, 27 kJ/mol away. On this evidence the simple
+Look at the formamide column. The single-centre model with $L = 4$ gives $-123.7$ kJ/mol, 17 kJ/mol from SAPT(DFT)
+($-106.5$). The distributed models with $L = 4$ give $-78.3$ (MBIS) and $-78.5$ (L-ISA), 28 kJ/mol away. On this evidence the simple
 single-centre model wins, and perhaps a few more ranks would make it excellent.
 
 > **Predict (before you run the next cells).** If we add ranks 5, 6, …, 12 to the single-centre model of formamide,
@@ -416,8 +416,8 @@ axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
 """),
 md(r"""
 **The puzzle.** For formamide it gets more tempting before it gets worse: at $L = 5$ the single-centre energy is
-$-106.1$ kJ/mol, within 1 kJ/mol of SAPT(DFT). Then it jumps to $-54.5$ ($L = 6$), $-165.7$ ($L = 7$), and on to
-$+189$ ($L = 11$) and $-340$ kJ/mol ($L = 12$). For water, by contrast, the series settles on the distributed value,
+$-105.6$ kJ/mol, within 1 kJ/mol of SAPT(DFT). Then it jumps to $-49.1$ ($L = 6$), $-165.2$ ($L = 7$), and on to
+$+191$ ($L = 11$) and $-388$ kJ/mol ($L = 12$). For water, by contrast, the series settles on the distributed value,
 $-25.7$ kJ/mol, and stays there. Not one of the formamide values can be trusted, including the ones that happened to
 agree with SAPT(DFT). How can adding *more* information make a model worse?
 
@@ -567,7 +567,7 @@ distributed expansion is not affected, because its "spheres" are atomic in size.
 
 Close to the boundary, convergence is slow: the error falls roughly like $\left((r_A + r_B)/R\right)^L$, with
 odd–even oscillations. For water at $f = 0.8$ the ratio is $1.84/2.52 = 0.73$, so even $L = 12$ leaves an error of
-order 1 kJ/mol. The same ratio governed the point charges of Section 2 and of the point-charge notebook.
+a few tenths of a kJ/mol. The same ratio governed the point charges of Section 2 and of the point-charge notebook.
 
 **The way out of the false alley.** The single-centre $L = 4$ and $L = 5$ energies for formamide in Section 5
 landed near SAPT(DFT) by accident: they are partial sums of a divergent series, which wander over a wide range of
@@ -626,7 +626,7 @@ for fval in (0.8, 0.9, 1.0, 1.2, 1.5):
 """),
 md(r"""
 **The puzzle.** The moments are zero (to the precision of the integration grid), but the electrostatic energy is not:
-$-0.10$ kJ/mol at equilibrium, attractive, and growing about fivefold for every 0.3 Å closer. Where does an
+$-0.12$ kJ/mol at equilibrium, attractive, and growing about fourfold for every 0.3 Å closer. Where does an
 electrostatic energy come from when there are no multipoles?
 
 **The way out (Gauss's law).** Outside a spherical charge distribution, the potential is that of a point charge at its
@@ -735,9 +735,9 @@ What the numbers say:
   model predicts.
 * **Range.** It decays exponentially, roughly like the overlap of the two electron densities, which decay as
   $e^{-2\sqrt{2I}\,r}$. No power series in $1/R$ can represent an exponential, so no multipole expansion captures it. The
-  fitted $\beta$ are somewhat *smaller* than $2\sqrt{2I}$: an overlap of two exponential tails carries a polynomial
-  prefactor ($\sim(1 + aR + \dots)e^{-aR}$), which flattens the apparent slope, and a Gaussian basis set does not
-  reproduce the true asymptotic tail.
+  fitted $\beta$ are *smaller* than $2\sqrt{2I}$, by about 10% for the molecules and 3% for neon: an overlap of two
+  exponential tails carries a polynomial prefactor ($\sim(1 + aR + \dots)e^{-aR}$), which flattens the apparent slope,
+  and a Gaussian basis set does not reproduce the true asymptotic tail exactly (Exercise 7.3).
 * **Size.** At equilibrium it is about a quarter of $E^{(1)}_{\rm elst}$ for the hydrogen-bonded dimers.
 * **Neon.** $U_{\rm mult} = 0$ at every rank, so *all* of $E^{(1)}_{\rm elst}$ is penetration (the first false alley above).
 * **Noise floor.** Beyond about 5 Å the points level off: numerical noise for water and neon (about $10^{-4}$ kJ/mol); for
@@ -775,8 +775,8 @@ integrate twice with `np.trapezoid` (older numpy: `np.trapz`). $V_B$ has a $1/d$
 $d^2$ of the volume element cancels it only if the coordinates are centred on B.
 """),
 md(r"""
-> **Exercise 7.3.** When the stored aug-cc-pVTZ data are available, repeat the fit with `BASIS = "aug-cc-pvtz"`. Does $\beta$
-> move towards $2\sqrt{2I}$? Why might the basis set matter most for neon?
+> **Exercise 7.3.** Repeat the fit with the smaller basis set: set `BASIS = "aug-cc-pvdz"` in the set-up cell and rerun.
+> How does $\beta$ change for each dimer? Why does the basis set matter most for neon?
 """),
 hint(r"""
 Diffuse basis functions control the density tail, and the penetration energy at long range samples the tails only.
@@ -951,32 +951,30 @@ for a, lab in enumerate(A_by["mbis"].labels):
                                for m in CMP))
 """),
 md(r"""
-**What the three measures say** (aug-cc-pVDZ, stored data):
+**What the three measures say** (aug-cc-pVTZ, L-ISA with the set2 basis):
 
-* **Water.** The per-site change from $L = 3$ to $L = 4$ is tiny for both (0.02 kJ/mol). On the surfaces L-ISA follows
-  ISA almost exactly, and its rank-1 and rank-4 contributions are smaller than those of MBIS (rank 4 by about a factor of 2).
-* **Formamide, energy.** From $L = 3$ to $L = 4$ the energy still changes by $-1.7$ kJ/mol with MBIS, $-1.0$ with L-ISA
-  and $-0.6$ with ISA at $f = 1$ ($-3.0$, $-1.7$ and $-1.0$ at $f = 0.9$). Term by term (Measure 1), MBIS and L-ISA are
-  similar up to $n = 6$; ISA has the smallest tail; and at $f = 0.9$ L-ISA has the *largest* $n = 7, 8$ terms.
-* **Formamide, potential.** L-ISA's rank-1 and rank-3 contributions are smaller than MBIS's and close to ISA's; its
-  rank-4 contribution is slightly larger.
+* **L-ISA is nearly ISA.** With the set2 basis, L-ISA and ISA agree closely on every measure: charges to 0.001 $e$,
+  rank magnitudes to 0.02 except the carbon hexadecapole (0.86 against 0.75), and energies to 0.02 kJ/mol. The comparison below is therefore
+  between MBIS and the (near) ISA limit.
+* **Water.** The per-site change from $L = 3$ to $L = 4$ is at most 0.1 kJ/mol for every method. On the surfaces the
+  rank-1 and rank-4 contributions of L-ISA are smaller than those of MBIS (rank 4 by about 30%).
+* **Formamide, energy.** From $L = 3$ to $L = 4$ the energy still changes by $-1.4$ kJ/mol with MBIS, but by $-0.8$ with
+  L-ISA and $-0.7$ with ISA at $f = 1$ ($-2.4$, $-1.2$ and $-1.1$ at $f = 0.9$). Term by term (Measure 1), MBIS has the
+  larger high-order terms: at $f = 0.9$, $|\Delta U_5| = 0.67$ and $|\Delta U_6| = 0.50$ kJ/mol against 0.20 and 0.19 for L-ISA.
+* **Formamide, potential.** L-ISA's contributions of ranks 1 to 4 on the 1.4 × vdW surface are all smaller than MBIS's,
+  by 13–21%.
 * **Formamide, atoms.** MBIS gives C, N and O larger octupoles than L-ISA and ISA, and C a much larger hexadecapole
-  ($|Q_4| = 1.55$ against 0.73 and 0.68). All the pro-atoms are spherical; what differs is their radial shape, which decides
+  ($|Q_4| = 1.48$ against 0.86 and 0.75). All the pro-atoms are spherical; what differs is their radial shape, which decides
   how the bonding density is shared out. A plausible reading is that MBIS's one-Slater-function-per-shell pro-atoms
   share the density around the trigonal carbon less well than the more flexible L-ISA and ISA pro-atoms.
-* **The exception: L-ISA's hydrogens.** Their hexadecapoles (0.21–0.26) are much larger than those of MBIS (0.03–0.04)
-  and ISA (0.01). This explains both L-ISA anomalies above: the high-$n$ terms at short range (where an H of one molecule
-  meets the O of the other) and the rank-4 potential. It is an artefact of the small default pro-atom basis used for
-  these stored data (four Gaussians for H, too few to represent the cusp and the exponential tail of an atomic density).
-  Notebook 5 shows this: with the set2 basis of BS-ISA (`data/lisa_bases/set2.json`: nine even-tempered Gaussians for H,
-  twelve for C, N and O) the hydrogen hexadecapoles drop to 0.02, the charges agree with ISA to 0.003 $e$, and the
-  $L = 3 \to 4$ change above becomes $-0.85$ kJ/mol, close to ISA. `scripts/run_monomer.py --lisa-basis` selects the basis.
+* **The pro-atom basis matters.** With horton-part's small default Gaussian basis instead of set2, L-ISA's hydrogens get
+  hexadecapoles of 0.2–0.26 $e\,a_0^4$ (a few Gaussians cannot represent a hydrogen atom's cusp and tail), and the
+  high-order terms suffer. Notebook 5 explores this; `scripts/run_monomer.py --lisa-basis` selects the basis.
 
-**Conclusion.** L-ISA tracks ISA more closely than MBIS does for the heavy atoms, and overall converges somewhat
-faster, but not by much; with the default Gaussian basis its hydrogen atoms spoil the highest-order terms, and with the
-set2 basis (Notebook 5) it behaves almost exactly like ISA. MBIS remains
-a robust, cheap and reasonable choice. The differences matter most for larger molecules with trigonal or conjugated
-atoms, and when only low ranks are kept, as in most force fields (Exercise 9.2).
+**Conclusion.** With a good pro-atom basis, L-ISA is the ISA, and it converges faster than MBIS, but not by much:
+the differences are about 1 kJ/mol in the rank-4 terms for formamide at equilibrium. MBIS remains a robust, cheap and
+reasonable choice. The differences matter most for larger molecules with trigonal or conjugated atoms, and when only
+low ranks are kept, as in most force fields (Exercise 9.2).
 
 > **Exercise 9.1 (Your turn).** Add GISA to `CMP` (pick a colour and marker in `CMP_STYLE`) and rerun the three
 > measures. GISA also uses Gaussian pro-atoms: what do you expect for its hydrogen atoms, and is that what you see?
@@ -1002,7 +1000,8 @@ that the low ranks alone are closest to the converged answer of a different meth
 cells += [md(r"""
 ## Solutions
 
-Try the exercises first. Each solution is collapsed; click to expand. Numbers are for the stored aug-cc-pVDZ data.
+Try the exercises first. Each solution is collapsed; click to expand. Numbers are for the stored aug-cc-pVTZ data (L-ISA with
+the set2 basis).
 """),
 solution("2.1", r"""
 With `Z_B = 3.0` the errors no longer decrease steadily: they stall around $10^{-3}$ E$_h$ and change sign from rank to rank.
@@ -1030,16 +1029,16 @@ $l_1+l_2 = 2$ (dipole–dipole), followed by dipole–quadrupole ($l_1 + l_2 = 3
 value: at $f = 2$ both expansions converge.
 """),
 solution("5.1", r"""
-* **Water:** the distributed charges alone ($L = 0$, MBIS: $-28.4$ kJ/mol) are closer to SAPT(DFT) ($-33.8$) than the
-  single-centre model at $L = 4$ ($-23.0$).
-* **Formamide:** the single-centre $L = 4$ value ($-124.5$) *seems* closer to SAPT(DFT) ($-106.7$) than the distributed
-  charges ($-70.2$). But the SC series jumps from $-42.1$ ($L = 2$) to $-124.5$ ($L = 4$): it is not converging. Section 6 shows
-  that it diverges at this distance ($-106.1$ at $L = 5$, $-54.5$ at $L = 6$, $-340$ at $L = 12$), so its apparent success at
-  $L = 4$ (and $L = 5$) is an accident.
+* **Water:** the distributed charges alone ($L = 0$: $-29.6$ kJ/mol with MBIS, $-27.3$ with L-ISA) are closer to SAPT(DFT)
+  ($-33.8$) than the single-centre model at $L = 4$ ($-23.2$).
+* **Formamide:** the single-centre $L = 4$ value ($-123.7$) *seems* closer to SAPT(DFT) ($-106.5$) than the distributed
+  charges ($-71.0$, MBIS; $-69.7$, L-ISA). But the SC series jumps from $-41.6$ ($L = 2$) to $-123.7$ ($L = 4$): it is not
+  converging. Section 6 shows that it diverges at this distance ($-105.6$ at $L = 5$, $-49.1$ at $L = 6$, $-388$ at $L = 12$), so
+  its apparent success at $L = 4$ (and $L = 5$) is an accident.
 """),
 solution("5.2", r"""
-At $L = 4$ the four methods agree to within about 0.2 kJ/mol for water and 1.2 kJ/mol for formamide. At $L = 0$ they differ
-by about 3 kJ/mol (water) and 9 kJ/mol (formamide). The methods distribute the molecular charge density differently among
+At $L = 4$ the four methods agree to within about 0.1 kJ/mol for water and 0.6 kJ/mol for formamide. At $L = 0$ they differ
+by about 2.3 kJ/mol (water) and 3.3 kJ/mol (formamide); L-ISA and ISA agree with each other to 0.02 kJ/mol at both ranks. The methods distribute the molecular charge density differently among
 the ranks: what one method puts in the charges another puts in the atomic dipoles and quadrupoles. Once the higher atomic
 moments are included, the description of the molecule's field outside the overlap region is nearly method independent.
 """),
@@ -1053,7 +1052,7 @@ def charge_energy(A, B):
 s = data["water"]; i = at(s, 1.0)
 A, B = s["models"]["mbis"]
 Bs = B.translate(s["sapt"]["shift_bohr"][i])
-print(charge_energy(A, Bs) * KJ, interaction_energy(A, Bs, lmax=0) * KJ)    # both -28.444 kJ/mol
+print(charge_energy(A, Bs) * KJ, interaction_energy(A, Bs, lmax=0) * KJ)    # both -29.575 kJ/mol
 ```
 """),
 solution("5.4", r"""
@@ -1062,7 +1061,7 @@ for name in ("water", "formamide"):
     s = data[name]; i = at(s, 1.0); A, B = s["models"]["mbis"]; Bs = B.translate(s["sapt"]["shift_bohr"][i])
     print(name, interaction_energy(A, Bs) * KJ, interaction_energy(A, Bs, truncation="total", L=5) * KJ)
 ```
-Water: $-25.655$ (per site, $L = 4$) vs $-25.640$ kJ/mol (total, $L = 5$); formamide: $-79.203$ vs $-79.264$. The distributed
+Water: $-25.662$ (per site, $L = 4$) vs $-25.660$ kJ/mol (total, $L = 5$); formamide: $-78.324$ vs $-78.546$. The distributed
 expansion has converged, so the truncation scheme hardly matters. For the single-centre model it would matter much more.
 """),
 solution("6.1", r"""
@@ -1088,7 +1087,7 @@ for name in ("water", "formamide"):
             row.append((s["E1"][i] - interaction_energy(A, B.translate(sh))) * KJ)
         print(name, f, np.round(row, 2))
 ```
-At $f = 1$: water $-8.18$ (MBIS), $-8.10$ (L-ISA), $-8.18$ (ISA), $-7.99$ (GISA) kJ/mol; formamide $-27.5$, $-26.3$, $-27.4$, $-26.8$.
+At $f = 1$: water $-8.17$ (MBIS), $-8.12$ (L-ISA), $-8.10$ (ISA), $-8.05$ (GISA) kJ/mol; formamide $-28.2$, $-27.9$, $-27.9$, $-27.5$.
 The penetration energy is defined *relative to a model*: its value at short range depends (a little) on how the density was
 partitioned, because there the multipole expansion of the different partitionings is no longer exact. Physically, though,
 the attractive, exponentially decaying overlap effect is a property of the molecules, and all methods agree that it is about
@@ -1120,16 +1119,18 @@ to $-\langle (1 + 1/r)e^{-2r}\rangle$ of the 1s density as the nuclei merge). Th
 model gives zero at every $R$: a hydrogen atom has no moments, so all of $E^{(1)}_{\rm elst}$ is penetration, as for neon.
 """),
 solution("7.3", r"""
-One expects $\beta$ to move towards $2\sqrt{2I}$ as the basis set improves, since the density tail becomes more accurate. Neon is
-the most sensitive case: its penetration energy is tiny and comes entirely from the overlap of the outermost tails, which are
-described by the most diffuse basis functions.
+With aug-cc-pVDZ the fitted $\beta$ (MBIS) are 1.74 (water), 1.59 (formamide) and 1.84 bohr$^{-1}$ (neon), against 1.70, 1.59 and
+2.44 with aug-cc-pVTZ; $2\sqrt{2I}$ hardly changes (1.93, 1.72, 2.52). For the molecules the basis makes little difference; for
+neon it is decisive, and only aug-cc-pVTZ comes close to $2\sqrt{2I}$. Neon's penetration energy is tiny and comes entirely from
+the overlap of the outermost tails, which are described by the most diffuse basis functions; the molecules' penetration energy
+at these distances comes from denser regions as well.
 """),
 solution("9.1", r"""
-With `CMP = ["mbis", "lisa", "isa", "gisa"]`: GISA's hydrogen hexadecapoles are the largest of all (0.45–0.71 for the
-formamide H atoms), and its rank-4 potential on the 1.4 × vdW surface is about twice that of L-ISA (0.47 against
-0.25 m$E_h/e$). GISA also uses Gaussian pro-atoms, with fewer functions than L-ISA, so this fits the explanation of the
-L-ISA hydrogen anomaly. Note that the per-site change from $L = 3$ to $L = 4$ is *smallest* for GISA at $f = 1$ ($-0.50$
-kJ/mol): increments of the energy at one geometry can hide large moments whose contributions cancel. That is why we
+With `CMP = ["mbis", "lisa", "isa", "gisa"]`: GISA's N–H hydrogens have hexadecapoles of 0.48 and 0.23 $e\,a_0^4$, against 0.02
+for L-ISA and ISA, and its rank-4 potential on the 1.4 × vdW surface of formamide is about twice that of L-ISA (0.31 against
+0.16 m$E_h/e$). GISA expands its pro-atoms in a few Gaussians, too few to represent a hydrogen atom's cusp and tail; L-ISA with
+the set2 basis has nine for H. (Notebook 5 shows that L-ISA with horton-part's small default Gaussian basis has the same
+problem.) Note that the per-site change from $L = 3$ to $L = 4$ is *smallest* for GISA at $f = 1$ ($-0.51$ kJ/mol): increments of the energy at one geometry can hide large moments whose contributions cancel. That is why we
 use several measures.
 """),
 solution("9.2", r"""
@@ -1143,11 +1144,12 @@ for fval in (1.0, 1.5):
         print(fval, m, {L: round(u, 2) for L, u in U.items()}, " error of L = 0, 1, 2 vs own L = 4:",
               [round(U[L] - U[4], 2) for L in (0, 1, 2)])
 ```
-At $f = 1$: MBIS gives $-70.2, -66.7, -72.8$ ($L = 0, 1, 2$) against $-79.2$ at $L = 4$; L-ISA gives $-67.6, -65.6, -72.8$
-against $-80.4$. At $f = 1.5$ the MBIS charges alone are within 0.2 kJ/mol of its converged value, the L-ISA charges
-within 1.1 kJ/mol. So at low rank **MBIS does better**, even though L-ISA converges faster overall. The two questions
-are different: fast convergence says that high ranks add little, not that the charges alone are good. MBIS's
-compact Slater pro-atoms put more of the electrostatics into the charges, a useful property for charge-only force fields.
+At $f = 1$: MBIS gives $-71.0, -67.0, -72.8$ ($L = 0, 1, 2$) against $-78.3$ at $L = 4$; L-ISA gives $-69.7, -66.7, -73.0$
+against $-78.5$. So at $f = 1$ the MBIS charges are closer to their converged value (7.3 against 8.9 kJ/mol), while at $L = 2$
+the two are equal (5.6 and 5.5). At $f = 1.5$ the L-ISA charges are slightly closer (0.25 against 0.32 kJ/mol). Neither
+method is uniformly better at low rank, even though L-ISA converges faster overall. The two questions are different: fast
+convergence says that high ranks add little, not that the charges alone are good; that depends on how each method shares
+the density between the charges and the higher moments.
 """),
 solution("for the further exercises", r"""
 1. Methane is non-polar, with the octupole as its first non-vanishing moment, so the leading multipole term is octupole–octupole,

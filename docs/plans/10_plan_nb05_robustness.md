@@ -49,3 +49,9 @@ Paper: Mulvey, Jordan, Misquitta, J. Phys. Chem. Lett. (2026), doi:10.1021/acs.j
 
 ## Waiting for
 * aVTZ fchk files (main basis).
+
+## aVTZ refresh (1 Dec 2026)
+NB5 now uses aVTZ (L-ISA/set2 default) for Sections 3, 5–7; aVDZ for the grid study (Section 2) and as the other end
+of the main-basis comparison (Section 4, new text and Exercise 4.1 solution). aVTZ numbers: criterion C (L 3→4,
+formamide, f = 1): GISA 0.51, ISA 0.67, L-ISA/set2 0.77, gauss 0.80, MBIS 1.44, slater 1.58, Becke 3.44. Main basis
+aVDZ→aVTZ changes |Q_4| by 0.2–0.3 (GISA 0.68); grid ≪ main basis ≲ AIM basis.

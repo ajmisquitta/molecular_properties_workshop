@@ -112,6 +112,11 @@ def style(v):
     return STYLE.get(v, ("k", v))
 
 MONOMERS = sorted(p.name for p in RB.iterdir() if p.is_dir())
+# the main data: aug-cc-pVTZ densities (aug-cc-pVDZ if those are not there); the grid study of Section 2 used aug-cc-pVDZ
+CODE = "avtz" if "h2o_A_s22_2_avtz" in MONOMERS else "avdz"
+GRID_CODE = "avdz"
+WATER, FORMAMIDE = f"h2o_A_s22_2_{CODE}", f"formamide_A_s22_4_{CODE}"
+print("main data:", CODE, "  grid study:", GRID_CODE)
 for stem in MONOMERS:
     print(f"{stem:28s}", {g: len(v) for g, v in catalogue(stem).items()}, "  variants on", GRID, ":", variants_on(stem))
 """)]
@@ -120,7 +125,8 @@ for stem in MONOMERS:
 cells += [md(r"""
 ## 2. The integration grid
 
-horton-part integrates the density on an atom-centred grid (Notebook 1, Section 5): an angular preset (Lebedev points)
+This section uses the aug-cc-pVDZ densities (`GRID_CODE`), on which the grid study was done; all later sections use the
+main data, aug-cc-pVTZ. horton-part integrates the density on an atom-centred grid (Notebook 1, Section 5): an angular preset (Lebedev points)
 and a number of radial points. We have four grids, from `medium-100` (about 11 500 points for water) to
 `ultrafine-250` (about 68 000).
 
@@ -132,7 +138,7 @@ code(r"""
 REF_GRID = "veryfine-200"
 GRIDS = ["medium-100", "fine-150", "ultrafine-250"]
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.9), sharey=True)
-for ax, stem in zip(axes, ["h2o_A_s22_2_avdz", "formamide_A_s22_4_avdz"]):
+for ax, stem in zip(axes, [f"h2o_A_s22_2_{GRID_CODE}", f"formamide_A_s22_4_{GRID_CODE}"]):
     for v in ["mbis", "lisa-gauss", "lisa-slater", "lisa-set2"]:
         ref = model(stem, v, REF_GRID, neutral=False)
         for g, ls in zip(GRIDS, [":", "-", "--"]):
@@ -165,7 +171,7 @@ Any excess $\delta q$ comes from the integration, and its potential $\delta q / 
 error.
 """),
 code(r"""
-for stem in ["h2o_A_s22_2_avdz", "formamide_A_s22_4_avdz"]:
+for stem in [f"h2o_A_s22_2_{GRID_CODE}", f"formamide_A_s22_4_{GRID_CODE}"]:
     print(stem)
     cat = catalogue(stem)
     for v in ["mbis", "lisa-gauss", "lisa-slater", "lisa-set2"]:
@@ -221,7 +227,7 @@ pro-atoms. Any basis file works: `scripts/run_monomer.py --lisa-basis data/lisa_
 the AIM basis changes the atoms, compared with changing the method.
 """),
 code(r"""
-for stem in ["h2o_A_s22_2_avdz", "formamide_A_s22_4_avdz"]:
+for stem in [WATER, FORMAMIDE]:
     vs = variants_on(stem)
     labels = model(stem, vs[0]).labels
     print(f"\n{stem}:  charge and |Q_1| |Q_2| |Q_3| |Q_4| of each atom (e a0^l)")
@@ -236,7 +242,7 @@ md(r"""
 **Why:** the pattern is easier to see than in the table.
 """),
 code(r"""
-stem = "formamide_A_s22_4_avdz"
+stem = FORMAMIDE
 vs = [v for v in variants_on(stem) if v != "becke"]
 sites = [("C1", 0), ("N1", 2), ("H1", 3)]
 fig, axes = plt.subplots(1, len(sites), figsize=(12, 3.6), sharey=True)
@@ -251,20 +257,22 @@ axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[-1].legend(fontsize=7)
 plt.tight_layout(); plt.show()
 """),
 md(r"""
-What the AIM basis does (aug-cc-pVDZ densities):
+What the AIM basis does (aug-cc-pVTZ densities):
 
-* **The hydrogens.** With the `gauss` basis the N–H hydrogens of formamide carry hexadecapoles of 0.21–0.26 $e\,a_0^4$;
-  with the `slater` basis 0.04, close to MBIS (0.03–0.04) and ISA (0.01). A few Gaussians cannot represent the cusp and
-  the exponential tail of a hydrogen atom's density, and the atom's shape takes the blame. GISA, also Gaussian, is worse.
-* **The carbon.** With `slater`, the carbon hexadecapole becomes 1.72, close to MBIS (1.55) and far from ISA (0.68) and
-  L-ISA/gauss (0.73). The charges move too: $q_{\rm C}$ = 0.52 (slater) against 0.67 (gauss), 0.64 (MBIS), 0.70 (ISA).
+* **The hydrogens.** With the `gauss` basis the N–H hydrogens of formamide carry hexadecapoles of 0.16–0.21 $e\,a_0^4$;
+  with the `slater` basis 0.03, like MBIS (0.02–0.03) and ISA (0.02). A few Gaussians cannot represent the cusp and
+  the exponential tail of a hydrogen atom's density, and the atom's shape takes the blame. GISA, also Gaussian, is worse
+  (0.23–0.48).
+* **The carbon.** With `slater`, the carbon hexadecapole becomes 1.70, close to MBIS (1.48) and far from ISA (0.75) and
+  L-ISA/gauss (0.80). The charges move too: $q_{\rm C}$ = 0.53 (slater) against 0.66 (gauss), 0.64 (MBIS), 0.69 (ISA).
 * So **neither built-in basis is uniformly closer to ISA**, and changing the L-ISA basis moves the atoms by about as
-  much as changing the method. For water the differences are small (charges within 0.03 $e$).
-* **set2 fixes both.** Its charges agree with ISA to 0.003 $e$ for both molecules, its hydrogen hexadecapoles are 0.02
-  (ISA 0.01), and its carbon hexadecapole is 0.84 (ISA 0.68; gauss 0.73, slater 1.72). Over all atoms and ranks it is
-  the closest L-ISA to ISA: largest difference 0.02 for $l \le 3$ and 0.12 for $l = 4$, against 0.08 and 0.68 (gauss) or
-  0.32 and 0.78 (slater). Many Gaussians with a wide spread of exponents can do what a few Gaussians cannot. The price is
-  time: L-ISA with set2 needs about 560 iterations for formamide (gauss 167), and about 30 s instead of 6 s.
+  much as changing the method. For water the differences are smaller (oxygen charges within 0.04 $e$).
+* **set2 fixes both.** Its charges agree with ISA to 0.001 $e$ for both molecules, its hydrogen hexadecapoles are 0.02
+  (ISA 0.02), and its carbon hexadecapole is 0.86 (ISA 0.75; gauss 0.80, slater 1.70). Over all atoms and ranks it is
+  the closest L-ISA to ISA: largest difference 0.008 for $l \le 3$ and 0.09 for $l = 4$, against 0.08 and 0.51 (gauss)
+  or 0.31 and 0.71 (slater). Many Gaussians with a wide spread of exponents can do what a few Gaussians cannot. The price
+  is time: L-ISA with set2 needs about 540 iterations for formamide (gauss 165), and about 28 s instead of 6 s. This is
+  why set2 is the default L-ISA basis of this tutorial.
 
 Changes of this size are 100 times larger than the grid effects of Section 2. Which of these atoms should we prefer? The
 magnitudes alone cannot say: the next sections apply the criteria.
@@ -308,8 +316,16 @@ for dz, tz in pairs:
         print(f"   {style(v)[1]:15s} " + " ".join(f"{x:8.1e}" for x in d))
 """),
 md(r"""
-> **Exercise 4.1.** When the aug-cc-pVTZ data are available, rank the three effects (grid, AIM basis, main basis) by
-> size for each rank $l$. Which numerical choice would you spend computer time on first?
+From aug-cc-pVDZ to aug-cc-pVTZ the atomic charges, dipoles and quadrupoles change by at most 0.02–0.05 for the
+stockholder methods (GISA's charges by 0.16), the octupoles by 0.04–0.10 and the hexadecapoles by 0.13–0.30 (GISA 0.68):
+the larger basis improves the tail of the density, and the high moments weight the tail most.
+
+> **Exercise 4.1.** Rank the three effects (grid, AIM basis, main basis) by size for each rank $l$. Which numerical
+> choice would you spend computer time on first?
+"""),
+hint(r"""
+Collect the largest change at each rank from the three places: Section 2 (fine-150 to veryfine-200), Section 3 (between
+the L-ISA bases, or between a basis and ISA) and this section (aVDZ to aVTZ).
 """)]
 
 # =============================================================================
@@ -341,7 +357,7 @@ def probe_errors(stem, variant, line, q=-1.0):
     VL = np.cumsum(multipole_potential(model(stem, variant), P, by_rank=True), axis=1)
     return s, q * (V[:, None] - VL) * KJ
 
-stem = "formamide_A_s22_4_avdz"
+stem = FORMAMIDE
 vs = variants_on(stem)
 for line in ("normal", "through-O1"):
     fig, axes = plt.subplots(1, len(vs), figsize=(2.6 * len(vs), 3.4), sharey=True)
@@ -371,7 +387,7 @@ def far_rms(stem, variant, smin=4.0):
         errs.append(dE[s >= smin])
     return np.sqrt(np.mean(np.vstack(errs)**2, axis=0))
 
-for stem in ["h2o_A_s22_2_avdz", "formamide_A_s22_4_avdz"]:
+for stem in [WATER, FORMAMIDE]:
     print(f"\n{stem}: rms of Delta E_L beyond 4 Å, kJ/mol (probe charge -1)")
     print(f"{'variant':16s}" + "".join(f"{'L = ' + str(L):>10s}" for L in range(LMAX + 1)))
     for v in variants_on(stem):
@@ -382,17 +398,18 @@ md(r"""
   0.01 kJ/mol. That is the sum rule at work: all of them have the right molecular moments. Long-range accuracy at high
   rank does not discriminate.
 * **Criterion B.** The stockholder models are converged to about 0.03 kJ/mol (water) at $L = 2$ and need $L = 3$ for
-  formamide (0.10–0.15 kJ/mol at $L = 2$, 0.01 at $L = 3$). Becke needs one more rank: 0.08 (water) and 0.21 (formamide)
-  at $L = 2$, and its charges alone are 3–6 times worse than the stockholder charges. Within the stockholder family the
-  differences are small (hundredths of a kJ/mol); L-ISA/gauss and ISA are marginally ahead of MBIS and L-ISA/slater.
+  formamide (0.08–0.14 kJ/mol at $L = 2$, about 0.01 at $L = 3$). Becke needs one more rank: 0.08 (water) and 0.20
+  (formamide) at $L = 2$, and its charges alone are 3–6 times worse than the stockholder charges. Within the stockholder
+  family the differences are small (hundredths of a kJ/mol); ISA, L-ISA/set2, L-ISA/gauss and GISA are marginally ahead
+  of MBIS and L-ISA/slater.
 
 **The same test with a real partner.** **What:** the dimer energies $U_L$ against SAPT(DFT) $E^{(1)}_{\rm elst}$ at
 $f = 1.5$ and 2.0 (penetration small) for every variant available for both monomers. **Why:** the probe charge tests
 one monomer; the dimer tests the product of two models.
 """),
 code(r"""
-DIMERS = {"water": ("h2o_A_s22_2_avdz", "h2o_B_s22_2_avdz", "sapt_water_dimer_avdz"),
-          "formamide": ("formamide_A_s22_4_avdz", "formamide_B_s22_4_avdz", "sapt_formamide_dimer_avdz")}
+DIMERS = {"water": (WATER, f"h2o_B_s22_2_{CODE}", f"sapt_water_dimer_{CODE}"),
+          "formamide": (FORMAMIDE, f"formamide_B_s22_4_{CODE}", f"sapt_formamide_dimer_{CODE}")}
 
 def dimer_scan(name, variant):
     # U_L (kJ/mol) for L = 0..LMAX at every scan point, and the SAPT(DFT) data
@@ -437,7 +454,7 @@ line and through N). **Why:** this is the test of Figure 3 of ref. [1], where it
 each other, straight) from GDMA (curves spread, even of different sign).
 """),
 code(r"""
-stem = "formamide_A_s22_4_avdz"
+stem = FORMAMIDE
 vs = variants_on(stem)
 for line in ("normal", "through-N1"):
     fig, axes = plt.subplots(1, len(vs), figsize=(2.6 * len(vs), 3.4), sharey=True)
@@ -455,7 +472,7 @@ md(r"""
 for each variant. **Why:** here the reference is SAPT(DFT), and both molecules penetrate each other.
 """),
 code(r"""
-fig, axes = plt.subplots(2, 1 + len(variants_on("formamide_A_s22_4_avdz")), figsize=(16, 6.4), sharex="row", sharey="row",
+fig, axes = plt.subplots(2, 1 + len(variants_on(FORMAMIDE)), figsize=(16, 6.4), sharex="row", sharey="row",
                          squeeze=False)
 for row, name in enumerate(DIMERS):
     a, b, _ = DIMERS[name]
@@ -495,21 +512,22 @@ for v in [v for v in variants_on(a) if v in variants_on(b)]:
           f"   |  {Ep[i, 4] - Ep[i, 2]:+6.2f} {Ep[i, 4] - Ep[i, 3]:+6.2f}   beta = {beta:.2f} bohr^-1")
 """),
 md(r"""
-What criterion C says (aug-cc-pVDZ, default grid):
+What criterion C says (aug-cc-pVTZ, default grid):
 
 * **Becke fails it**, as GDMA did in ref. [1]: for the formamide dimer its penetration energy at equilibrium goes
-  $-39, -20, -23$ kJ/mol for $L = 2, 3, 4$, and for both dimers the curves for different $L$ are spread over a factor of
+  $-38.8, -21.4, -24.8$ kJ/mol for $L = 2, 3, 4$, and for both dimers the curves for different $L$ are spread over a factor of
   e or more. Its "penetration energy" depends on where the expansion is cut.
-* **All the stockholder models pass it** qualitatively for the dimers: straight lines, the same $\beta$ (1.62–1.64
+* **All the stockholder models pass it** qualitatively for the dimers: straight lines, the same $\beta$ (1.65–1.67
   bohr$^{-1}$), and for water the curves for $L \ge 2$ on top of each other.
-* **The probe charge along the normal to formamide** (the direction of ref. [1]) separates them further. For ISA,
-  L-ISA/set2, L-ISA/gauss and GISA the curves for $L = 1 \dots 4$ nearly coincide and are straight out to about 2.5 Å. For MBIS and
-  L-ISA/slater they fan out, each rank lowering the "penetration" error by roughly a factor of e: part of what these
+* **The probe charge along the normal to formamide** (the direction of ref. [1]) separates them further. For ISA and
+  L-ISA/set2 the curves for $L = 1$ and 2 coincide and those for $L = 3$ and 4 lie just below them, all straight; for
+  L-ISA/gauss they coincide out to about 2.3 Å. For MBIS and L-ISA/slater they fan out from the start, each rank lowering
+  the "penetration" error by roughly a factor of e (GISA's $L = 1$ curve breaks away beyond 2 Å): part of what these
   models call penetration in this direction is truncation error, i.e. their atoms are less compact out of the molecular
   plane. In the plane, close to the atoms (`through-N1`), every model shows some spread.
 * **Quantitatively they differ, and the AIM basis matters.** For formamide at equilibrium, going from $L = 3$ to 4 still
-  changes $E_{\rm pen}$ by 1.7 (MBIS) and 1.9 kJ/mol (L-ISA/slater), but by 1.0 (L-ISA/gauss), 0.85 (L-ISA/set2),
-  0.6 (ISA) and 0.5 (GISA). The two models with the large carbon hexadecapole of Section 3 are the two that converge slowest.
+  changes $E_{\rm pen}$ by 1.4 (MBIS) and 1.6 kJ/mol (L-ISA/slater), but by 0.80 (L-ISA/gauss), 0.77 (L-ISA/set2),
+  0.67 (ISA) and 0.51 (GISA). The two models with the large carbon hexadecapole of Section 3 are the two that converge slowest.
   The Gaussian bases, whose hydrogens looked worse in Section 3, converge faster here: the large H hexadecapoles
   contribute little to the energy, while the carbon's contributes a lot.
 """),
@@ -526,7 +544,7 @@ print("kJ/mol" + " " * 10 + f"{'A: far, L=4':>12s}{'B: far, L=1':>12s}{'B: far, 
       f"{'C: |dE_pen| 2->4':>18s}{'C: |dE_pen| 3->4':>18s}")
 a, b, _ = DIMERS["formamide"]
 for v in [v for v in variants_on(a) if v in variants_on(b)]:
-    errs = np.maximum(far_rms("h2o_A_s22_2_avdz", v), far_rms("formamide_A_s22_4_avdz", v))   # worst of the two molecules
+    errs = np.maximum(far_rms(WATER, v), far_rms(FORMAMIDE, v))   # worst of the two molecules
     U, sapt = dimer_scan("formamide", v)
     i = int(np.argmin(np.abs(np.asarray(sapt["R_factor"]) - 1.0)))
     # E_pen(L) = E1elst - U_L, so E_pen(4) - E_pen(L) = U_L - U_4
@@ -538,9 +556,9 @@ md(r"""
 * The criteria separate a geometric partitioning (Becke) from the stockholder methods clearly, as they separated GDMA
   from BS-ISA for graphene [1]. They are a principled, external way to rank models whose atoms cannot be measured.
 * Within the stockholder family the differences are real but modest. On the last step of criterion C ($L = 3 \to 4$)
-  the order for formamide is GISA ≈ ISA < L-ISA/set2 < L-ISA/gauss < MBIS ≈ L-ISA/slater (smaller is better), at
+  the order for formamide is GISA < ISA < L-ISA/set2 ≈ L-ISA/gauss < MBIS ≈ L-ISA/slater (smaller is better), at
   $f$ = 0.9, 1.0 and 1.2, and the probe charge along the normal agrees. From $L = 2$ to 4 all the stockholder models
-  change by 5.7–7.6 kJ/mol (ISA 5.7, L-ISA/set2 6.0), against 15.6 for Becke: for formamide, the quadrupoles are not yet
+  change by 5.5–6.6 kJ/mol (ISA and L-ISA/set2 5.5), against 14.1 for Becke: for formamide, the quadrupoles are not yet
   enough for any of them. The two models built from Slater-type pro-atoms, MBIS and L-ISA/slater, behave alike
   throughout.
 * **The AIM basis.** Of the three L-ISA bases, only set2 is good on every count: it is closest to ISA in the moments
@@ -556,7 +574,7 @@ md(r"""
 > **Exercise 7.1 (compute mode: design your own AIM basis).** Which functions of set2 matter? Copy
 > `data/lisa_bases/set2.json` to `data/lisa_bases/set2_trimmed.json` and remove the most diffuse function (0.125) of
 > every element, or the two tightest. Run
-> `python scripts/robustness_data.py data/precomputed/{h2o,formamide}_{A,B}_s22_*_avdz.fchk --grids fine:150 --variants lisa:data/lisa_bases/set2_trimmed.json --no-esp`
+> `python scripts/robustness_data.py data/precomputed/{h2o,formamide}_{A,B}_s22_*_avtz.fchk --grids fine:150 --variants lisa:data/lisa_bases/set2_trimmed.json --no-esp`
 > and rerun this notebook (the new variant appears as `lisa-set2_trimmed`). Which moments and which criteria change?
 
 > **Exercise 7.2 (your own molecule).** Make an fchk file for a molecule of your choice (Notebook 1 or
@@ -586,7 +604,7 @@ Numbers are for the stored aug-cc-pVDZ data on the `fine-150` grid.
 """),
 solution("2.1", r"""
 ```python
-stem = "formamide_A_s22_4_avdz"
+stem = f"formamide_A_s22_4_{GRID_CODE}"           # the aug-cc-pVDZ density of Section 2
 lines = json.loads((RB / stem / "esp_lines.json").read_text())["lines"]
 d = lines["normal"]
 P, V, s = np.array(d["points_bohr"]), np.array(d["V_exact"]), np.array(d["s_angstrom"])
@@ -599,7 +617,7 @@ Without neutralisation the rms error beyond 4 Å is 0.13 kJ/mol, falling off lik
 """),
 solution("3.1", r"""
 ```python
-stem = "formamide_A_s22_4_avdz"
+stem = FORMAMIDE
 isa = model(stem, "isa")
 for v in ("lisa-gauss", "lisa-slater", "lisa-set2"):
     m = model(stem, v)
@@ -607,19 +625,32 @@ for v in ("lisa-gauss", "lisa-slater", "lisa-set2"):
         d = np.abs(m.Q[a] - isa.Q[a])
         print(v, lab, [round(float(d[l*l:(l+1)**2].max()), 3) for l in range(5)])
 ```
-For C and O the `gauss` basis is closer to ISA at every rank (for C the charge is 0.03 $e$ away, against 0.18 for
-`slater`; the hexadecapole 0.11 against 0.78). For N it is mixed: `gauss` is closer for $l = 1 \dots 3$, `slater` for the
-charge and the hexadecapole. For the N–H hydrogens `slater` is closer at every rank (hexadecapole 0.02–0.03 away, against
-0.17–0.23). Neither is uniformly closer: each basis has its own weak spot, the heavy atoms for `slater` and the hydrogens
-for `gauss`. set2 is close to ISA everywhere: at most 0.02 for $l \le 3$, and 0.12 for the hexadecapole of N.
+For C and O the `gauss` basis is closer to ISA at every rank (for C the charge is 0.03 $e$ away, against 0.17 for
+`slater`; the hexadecapole 0.10 against 0.71). For N it is mixed: `gauss` is closer for $l = 1 \dots 3$, `slater` for the
+charge and the hexadecapole. For the N–H hydrogens `slater` is closer at every rank (hexadecapole 0.02 away, against
+0.13–0.18). Neither is uniformly closer: each basis has its own weak spot, the heavy atoms for `slater` and the hydrogens
+for `gauss`. set2 is close to ISA everywhere: at most 0.008 for $l \le 3$, and 0.09 for the hexadecapole of C.
+"""),
+solution("4.1", r"""
+For the stockholder methods, largest changes of an atomic moment (formamide, $e\,a_0^l$):
+
+| rank | grid (fine → veryfine) | main basis (aVDZ → aVTZ) | AIM basis (L-ISA bases vs ISA) |
+|---|---|---|---|
+| 0–2 | $\le 4\times10^{-3}$ | 0.01–0.04 | up to 0.22 (slater) |
+| 3 | $\approx 10^{-2}$ | 0.04–0.08 | up to 0.31 |
+| 4 | $\approx 2\times10^{-2}$ | 0.2–0.3 | up to 0.7 |
+
+The grid is the smallest effect by an order of magnitude; the main basis matters for the higher moments; the AIM basis
+(or the choice of method) matters at every rank. Spend effort first on the partitioning (method and pro-atom basis), then
+on the wavefunction basis; the default grid is adequate.
 """),
 solution("7.3", r"""
 Becke's $L = 1$ and $L = 2$ long-range errors stay several times those of the stockholder models for any `smin` from 3 to
 6 Å, and its penetration energy changes by many kJ/mol between ranks at every $f$. The ordering inside the stockholder
 family on criterion B can change with `smin` (the differences are of order 0.01 kJ/mol); on criterion C the order
-ISA/GISA < L-ISA/gauss < MBIS/L-ISA-slater for the $L = 3 \to 4$ change holds at $f$ = 0.9, 1.0 and 1.2 (at $f = 0.9$:
-0.6–1.0, 1.7 and 3.0–3.2 kJ/mol). The $L = 2 \to 4$ change orders them differently (ISA still smallest), so state which
-measure you use.
+GISA < ISA < L-ISA/set2 ≈ L-ISA/gauss < MBIS ≈ L-ISA/slater for the $L = 3 \to 4$ change holds at $f$ = 0.9, 1.0 and 1.2
+(at $f = 0.9$: 0.8 and 1.1, 1.2 and 1.3, 2.4 and 2.6 kJ/mol). The $L = 2 \to 4$ change orders them differently (ISA and
+L-ISA/set2 smallest), so state which measure you use.
 """)]
 
 cells += [md(r"""
