@@ -24,7 +24,7 @@ of the *interaction* between molecules is what we actually need, for example in 
 a hydrogen bond. In this notebook you will
 
 1. use the multipoles to compute the **electrostatic interaction energy** of two molecules, at any rank;
-2. compare it with the exact first-order electrostatic energy $E^{(1)}_{\rm elst}$ from **SAPT(DFT)** [2–4] along
+2. compare it with the exact first-order electrostatic energy $E^{(1)}_{\rm elst}$ from **SAPT(DFT)** [2–4, 17] along
    radial scans of three dimers (water, formamide, neon);
 3. see the single-centre expansion **break down** for a molecule as small as formamide, which is the sphere of
    divergence you met with point charges, now for a real molecule;
@@ -159,7 +159,7 @@ $\rho_A$ and $\rho_B$ (nuclei and electrons) interact through
 $$E^{(1)}_{\rm elst} = \iint \frac{\rho_A(\mathbf r_1)\,\rho_B(\mathbf r_2)}{|\mathbf r_1-\mathbf r_2|}\, d^3r_1\,d^3r_2
 = \int \rho_A(\mathbf r)\, V_B(\mathbf r)\, d^3r .$$
 
-This is the first-order term of symmetry-adapted perturbation theory (SAPT). SAPT(DFT) [2–4] computes it exactly
+This is the first-order term of symmetry-adapted perturbation theory (SAPT). SAPT(DFT) [2–4, 17] computes it exactly
 from Kohn–Sham monomer densities: here PBE0 [5] with the GRAC asymptotic correction [6], as in Notebook 1.
 
 **The multipole expansion** (Stone [1], ch. 3). If the two charge distributions do not overlap, the same energy
@@ -1180,6 +1180,8 @@ cells += [md(r"""
 14. Y. Cheng, E. Cancès, V. Ehrlacher, A. J. Misquitta and B. Stamm, *J. Chem. Phys.* **162**, 074116 (2025) (horton-part, L-ISA). <!-- CHECK-REF -->
 15. T. Verstraelen *et al.*, *J. Chem. Theory Comput.* **12**, 3894 (2016) (MBIS). <!-- CHECK-REF -->
 16. T. C. Lillestolen and R. J. Wheatley, *Chem. Commun.* 5909 (2008) (ISA). <!-- CHECK-REF -->
+17. A. J. Misquitta, *A symmetry-adapted perturbation theory based on density functional description of monomers*,
+    PhD thesis, University of Delaware (2004) (the development of SAPT(DFT)).
 """)]
 
 write(HERE.parent / "03_electrostatic_energies_penetration.ipynb", cells)
