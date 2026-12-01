@@ -174,6 +174,8 @@ an analytic atom from a fitted tail.
 * **Model T (fitted tail only).** The numerical pro-atom is kept where it is reliable, and only the tail beyond the
   start of the fit window is replaced by the fitted $A e^{-\zeta r}$, joined continuously. The exponent controls only
   the tail.
+  This is a variant of the approach of the Slater-ISA force field [7], in which each atom's short-range density is a
+  Slater function whose exponent is fitted to the tail of its ISA (BS-ISA) density over a chosen range.
 
 **What:** the penetration energy of both dimers along the scans with each model and each window (unweighted fits),
 compared with the parameter-free numerical model of Notebook 3 and with the reference $E^{(1)}_{\rm elst} - U_4$.
@@ -314,8 +316,9 @@ md(r"""
   tested. Parameters taken from AIM densities are transferable by construction. They are only as good as the model
   form that uses them, and as the AIM tails themselves (basis set, functional: Notebook 5, Section 9).
 * **The simplest useful model** (Notebook 5, Section 8) needs a form that is analytic, accurate at contact, and
-  insensitive to the parameters we are least sure of. Model T suggests one: keep what the partitioning describes well,
-  and parametrise only what it does not.
+  insensitive to the parameters we are least sure of. Model T, a variant of the Slater-ISA approach [7], is one such
+  form: it keeps what the partitioning describes well and parametrises only the tail. Here it works well, and the
+  window spread gives it an honest error bar.
 """),
 ]
 
@@ -374,8 +377,10 @@ md(r"""
 5. J. A. Rackers *et al.*, *J. Chem. Theory Comput.* **13**, 2609 (2017) (charge penetration in AMOEBA). <!-- CHECK-REF -->
 6. S. Vandenbrande, M. Waroquier, V. Van Speybroeck and T. Verstraelen, *J. Chem. Theory Comput.* **13**, 161 (2017)
    (MEDFF, built on MBIS densities). <!-- CHECK-REF -->
-7. M. J. Van Vleet, A. J. Misquitta, A. J. Stone and J. R. Schmidt, *J. Chem. Theory Comput.* **12**, 3851 (2016)
-   (ISA-based force fields with density-overlap short-range terms). <!-- CHECK-REF -->
+7. M. J. Van Vleet, A. J. Misquitta, A. J. Stone and J. R. Schmidt,
+   "Beyond Born–Mayer: improved models for short-range repulsion in *ab initio* force fields",
+   *J. Chem. Theory Comput.* **12**, 3851 (2016) (the Slater-ISA force field: Slater-type atoms with exponents from
+   the tails of the ISA densities). <!-- CHECK-REF -->
 8. A. J. Stone, *J. Phys. Chem. A* **115**, 7017 (2011) (electrostatic damping functions and the penetration energy). <!-- CHECK-REF -->
 """)]
 

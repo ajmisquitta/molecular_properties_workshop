@@ -1096,8 +1096,10 @@ cells += [md(r"""
 13. F. Heidar-Zadeh *et al.*, *J. Phys. Chem. A* **122**, 4219 (2018) (information-theoretic AIM: the Hirshfeld family). <!-- CHECK-REF -->
 14. T. A. Manz and N. Gabaldon Limas, *RSC Adv.* **6**, 47771 (2016) (DDEC6, with an explicit list of desired properties
     of a charge partitioning). <!-- CHECK-REF -->
-15. M. J. Van Vleet, A. J. Misquitta, A. J. Stone and J. R. Schmidt, *J. Chem. Theory Comput.* **12**, 3851 (2016)
-    (ISA-based transferable force fields). <!-- CHECK-REF -->
+15. M. J. Van Vleet, A. J. Misquitta, A. J. Stone and J. R. Schmidt,
+    "Beyond Born–Mayer: improved models for short-range repulsion in *ab initio* force fields",
+    *J. Chem. Theory Comput.* **12**, 3851 (2016) (the Slater-ISA force field: Slater-type atoms with exponents from
+    the tails of the ISA densities). <!-- CHECK-REF -->
 16. A. J. Misquitta and A. J. Stone, *J. Chem. Theory Comput.* **4**, 7 (2008) (distributed polarizabilities). <!-- CHECK-REF -->
 17. S. L. Price *et al.*, *Phys. Chem. Chem. Phys.* **12**, 8478 (2010) (DMA-based potentials for organic crystals,
     including conformational change). <!-- CHECK-REF -->

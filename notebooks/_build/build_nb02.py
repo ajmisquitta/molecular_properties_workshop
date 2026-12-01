@@ -584,7 +584,7 @@ further:
 * the "charge = core + Slater shell" models of Piquemal, Gresh and co-workers (SIBFA) [7] and of Ponder, Ren and
   co-workers (AMOEBA) [8, 9];
 * models whose density parameters come directly from AIM densities: the MEDFF force field built on MBIS [10], and the
-  ISA-based force fields of Van Vleet, Misquitta, Stone and Schmidt [11];
+  Slater-ISA force field of Van Vleet, Misquitta, Stone and Schmidt [11];
 * density-based models that avoid multipoles altogether, such as GEM [12].
 
 > **Exercise 9.1.** Add ISA and GISA to the first table (their stored models are `*_isa.json` and `*_gisa.json`; add
@@ -726,8 +726,10 @@ md(r"""
 9. J. A. Rackers *et al.*, *J. Chem. Theory Comput.* **13**, 2609 (2017) (charge penetration in AMOEBA). <!-- CHECK-REF -->
 10. S. Vandenbrande, M. Waroquier, V. Van Speybroeck and T. Verstraelen, *J. Chem. Theory Comput.* **13**, 161 (2017)
     (MEDFF: a force field built on MBIS densities). <!-- CHECK-REF -->
-11. M. J. Van Vleet, A. J. Misquitta, A. J. Stone and J. R. Schmidt, *J. Chem. Theory Comput.* **12**, 3851 (2016)
-    (ISA-based force fields with density-overlap short-range terms). <!-- CHECK-REF -->
+11. M. J. Van Vleet, A. J. Misquitta, A. J. Stone and J. R. Schmidt,
+    "Beyond Born–Mayer: improved models for short-range repulsion in *ab initio* force fields",
+    *J. Chem. Theory Comput.* **12**, 3851 (2016) (the Slater-ISA force field: Slater-type atoms with exponents from
+    the tails of the ISA densities). <!-- CHECK-REF -->
 12. G. A. Cisneros, J.-P. Piquemal and T. A. Darden, *J. Chem. Phys.* **125**, 184101 (2006) (GEM: density-fitted
     electrostatics). <!-- CHECK-REF -->
 """)]
