@@ -525,11 +525,12 @@ What criterion C says (aug-cc-pVTZ, default grid):
   the "penetration" error by roughly a factor of e (GISA's $L = 1$ curve breaks away beyond 2 Å): part of what these
   models call penetration in this direction is truncation error, i.e. their atoms are less compact out of the molecular
   plane. In the plane, close to the atoms (`through-N1`), every model shows some spread.
-* **Quantitatively they differ, and the AIM basis matters.** For formamide at equilibrium, going from $L = 3$ to 4 still
-  changes $E_{\rm pen}$ by 1.4 (MBIS) and 1.6 kJ/mol (L-ISA/slater), but by 0.80 (L-ISA/gauss), 0.77 (L-ISA/set2),
-  0.67 (ISA) and 0.51 (GISA). The two models with the large carbon hexadecapole of Section 3 are the two that converge slowest.
-  The Gaussian bases, whose hydrogens looked worse in Section 3, converge faster here: the large H hexadecapoles
-  contribute little to the energy, while the carbon's contributes a lot.
+* **Quantitatively they fall into two groups, and the AIM basis decides the group.** For formamide at equilibrium,
+  going from $L = 3$ to 4 still changes $E_{\rm pen}$ by 1.4 (MBIS) and 1.6 kJ/mol (L-ISA/slater), but by 0.5–0.8 kJ/mol
+  for L-ISA/gauss, L-ISA/set2, ISA and GISA. The two models with the large carbon hexadecapole of Section 3 are the two
+  that converge slowest. The Gaussian bases, whose hydrogens looked worse in Section 3, converge faster here: the large H
+  hexadecapoles contribute little to the energy, while the carbon's contributes a lot. Within each group, do not read
+  too much into the order: Section 8 shows why.
 """),
 md(r"""
 ## 7. A scorecard, and what it does and does not tell us
@@ -555,15 +556,17 @@ md(r"""
 
 * The criteria separate a geometric partitioning (Becke) from the stockholder methods clearly, as they separated GDMA
   from BS-ISA for graphene [1]. They are a principled, external way to rank models whose atoms cannot be measured.
-* Within the stockholder family the differences are real but modest. On the last step of criterion C ($L = 3 \to 4$)
-  the order for formamide is GISA < ISA < L-ISA/set2 ≈ L-ISA/gauss < MBIS ≈ L-ISA/slater (smaller is better), at
-  $f$ = 0.9, 1.0 and 1.2, and the probe charge along the normal agrees. From $L = 2$ to 4 all the stockholder models
-  change by 5.5–6.6 kJ/mol (ISA and L-ISA/set2 5.5), against 14.1 for Becke: for formamide, the quadrupoles are not yet
-  enough for any of them. The two models built from Slater-type pro-atoms, MBIS and L-ISA/slater, behave alike
-  throughout.
+* Within the stockholder family the differences are real but modest, and they come in **groups, not a strict order**.
+  On the last step of criterion C ($L = 3 \to 4$), for formamide at $f$ = 0.9–1.2 and with either basis set, the change
+  is about twice as large for MBIS and L-ISA/slater (1.4–2.6 kJ/mol at $f \le 1$) as for ISA, L-ISA/set2, L-ISA/gauss
+  and GISA (0.5–1.3 kJ/mol), and the probe charge along the normal agrees. The order *within* each group depends on the
+  geometry, the grid and the step chosen: from $L = 2$ to 4 all the stockholder models change by 5.5–6.6 kJ/mol, and
+  then ISA and L-ISA/set2 come first and GISA and L-ISA/gauss last, against 14.1 for Becke. For water, no stockholder
+  model is distinguishable from another. The two models built from Slater-type pro-atoms, MBIS and L-ISA/slater, behave
+  alike throughout.
 * **The AIM basis.** Of the three L-ISA bases, only set2 is good on every count: it is closest to ISA in the moments
-  (Section 3), it fixes the hydrogens of `gauss` and the carbon of `slater`, and it is second only to ISA and GISA on
-  criterion C. The basis is not a detail: with `slater`, L-ISA scores like MBIS; with set2, like ISA.
+  (Section 3), it fixes the hydrogens of `gauss` and the carbon of `slater`, and on criterion C it is in the better group,
+  with ISA, on every step. The basis is not a detail: with `slater`, L-ISA scores like MBIS; with set2, like ISA.
 * **What the criteria do not do:** they do not make the atomic moments observable, and they do not tell us that one
   model is "true". They tell us which model describes the electrostatics most economically and most consistently, and
   that is what a model is for.
@@ -595,6 +598,122 @@ For 7.3, `far_rms(stem, v, smin=...)` takes the distance. Try `smin` = 3, 5 and 
 1.2 instead of 1.0 (change the `1.0` in `np.abs(... - 1.0)`). The separation of Becke from the stockholder methods
 survives every choice; the order within the stockholder family is more fragile.
 """)]
+
+# =============================================================================
+cells += [md(r"""
+## 8. Discussion: how should a partitioning scheme be judged?
+
+### 8.1 What criterion C measures, and what it does not
+
+Criterion C has two parts, and it is worth separating them.
+
+* **The number at one geometry.** Since $E_{\rm pen}(L) = E^{(1)}_{\rm elst} - U_L$, the change from one rank to the
+  next is
+  $$E_{\rm pen}(4) - E_{\rm pen}(3) = U_3 - U_4 ,$$
+  minus the rank-4 contribution to the multipole energy. The SAPT(DFT) reference **cancels**: at a fixed geometry the
+  scalar of the scorecard is simply rank convergence (criterion B), measured at short range rather than at long range.
+  It is a useful number, but it is not new information about penetration.
+* **The shape with distance.** What only criterion C tests is how $\ln|E_{\rm pen}(L)|$ depends on the separation:
+  a straight line (exponential decay, as the overlap of two densities should give), with the same slope and nearly
+  the same intercept for every $L$. That needs the reference and several geometries, and it is this part that
+  separated Becke from the stockholder models so clearly in Section 6, and GDMA from BS-ISA in ref. [1].
+
+Because the scalar is a difference of two small numbers, its ranking of similar models is fragile:
+
+* it depends on the **step** ($3 \to 4$ and $2 \to 4$ order the stockholder models differently, Section 7);
+* on the **grid** (Section 2: on the aug-cc-pVDZ grids the $3 \to 4$ value for MBIS moves by 0.04 kJ/mol and that for
+  L-ISA/gauss by 0.09, three times the gap between L-ISA/gauss and L-ISA/set2 at aug-cc-pVTZ);
+* less on the **geometry** than one might fear: for formamide (table below) the $3 \to 4$ order is the same from
+  $f = 0.8$ to 1.3 and changes only at long range, where every value is below 0.25 kJ/mol;
+* on the **molecule**: for the water dimer the stockholder models have rank-4 terms of about 0.1 kJ/mol or less (up to
+  0.24 at $f = 0.8$), of mixed sign, and their order changes from one geometry to the next: the criterion cannot tell
+  them apart;
+* and a small rank-4 term need not mean compact atoms. It is a sum over pairs of sites, and contributions of different
+  sign can cancel. GISA's very small value for formamide is partly of this kind (look at its site moments in Section 3).
+
+So the defensible statement is about **groups**: Becke fails; MBIS and L-ISA/slater converge visibly more slowly for
+formamide; ISA, L-ISA/set2, L-ISA/gauss and GISA are comparable. That this observation about the scalar was not
+anticipated is itself a lesson: a criterion that seems to measure one thing (penetration) may, on inspection, measure
+something else (rank convergence) in one of its parts.
+
+**What:** the rank-4 contribution $U_3 - U_4$ for both dimers at every stored geometry, and the rank of each variant at
+each geometry. **Why:** to see directly which conclusions survive a change of geometry and of molecule.
+"""),
+code(r"""
+for name in DIMERS:
+    a, b, _ = DIMERS[name]
+    vs = [v for v in variants_on(a) if v in variants_on(b)]
+    data = {v: dimer_scan(name, v) for v in vs}
+    f = np.asarray(data[vs[0]][1]["R_factor"])
+    pick = [k for k, x in enumerate(f) if x <= 1.5]
+    print(f"{name} dimer: U_3 - U_4 = E_pen(4) - E_pen(3) in kJ/mol (rank among the stockholder models in brackets)")
+    print(" " * 16 + "".join(f"{'f = %.2f' % f[k]:>14s}" for k in pick))
+    vals = {v: np.array([data[v][0][k, 3] - data[v][0][k, 4] for k in pick]) for v in vs}
+    stock = [v for v in vs if not v.startswith("becke")]
+    ranks = {v: np.zeros(len(pick), int) for v in stock}
+    for j in range(len(pick)):
+        for r, v in enumerate(sorted(stock, key=lambda v: abs(vals[v][j])), start=1):
+            ranks[v][j] = r
+    for v in vs:
+        row = "".join(f"{x:9.3f}" + (f" ({ranks[v][j]})  " if v in ranks else "      ")
+                      for j, x in enumerate(vals[v]))
+        print(f"   {style(v)[1]:13s}{row}")
+    print()
+"""),
+md(r"""
+### 8.2 Other ways in which partitioning schemes have been compared
+
+Distributed multipoles, like atomic charges, are not observables, so every comparison of schemes needs an external
+criterion. Many have been used; most can be phrased as a kind of **robustness** or **economy**. The list below is not
+complete, and the references are entry points rather than a review.
+
+| Criterion | The question it asks | Some references | Where in this tutorial |
+|---|---|---|---|
+| Reproduction of the electrostatic potential | Do the moments give the molecule's own potential outside it, and how well at each rank? | [6, 9] | Notebook 2; Section 5 |
+| Rank convergence (long and short range) | How quickly does the expansion converge, and is the short-range error penetration rather than truncation? | [1, 3] | Sections 5–6 |
+| Main basis set | Do the moments settle down as the basis grows, and is there a basis-set limit at all? (The original DMA had none for diffuse bases; GDMA2 was introduced to fix this.) | [7, 8] | Section 4 |
+| Numerical choices | Grid, AIM basis, convergence threshold: are the results stable to the parts of the method that are not physics? | [2, 3] | Sections 2–3 |
+| Conformational sensitivity | Do the moments of a fragment stay nearly the same when a distant torsion changes? ESP-fitted charges are known to vary strongly here, which motivated RESP. | [9, 17] | Exercise 8.1 |
+| Transferability across chemical space | Is a methyl group in ethane like one in propane? A model that transfers can be tabulated and reused, which is the basis of force fields. | [10, 11, 14, 15] | Exercise 8.2 |
+| Chemical sense and minimal information loss | Are the atoms close to free atoms (in the information-theoretic sense), nearly spherical, and are their charges consistent with electronegativity? The Hirshfeld family can be derived as minimising the information lost on forming the molecule. | [10–14] | Section 3 (the moments themselves) |
+| Uniqueness and convergence | Does the partitioning have a unique solution, and does the algorithm find it reliably? (ISA converges slowly; L-ISA is a convex problem.) | [2, 4, 13] | Notebook 3 |
+| Use beyond electrostatics | Does the same partitioning give good distributed polarizabilities, dispersion coefficients and overlap (repulsion) models? A partitioning used for all terms of a force field must work for all of them. | [15, 16] | Notebook 3 (polarizabilities) |
+| Cost | Can it be done for the molecules one cares about? | | Notebook 4 |
+
+Two things stand out from such lists. First, the criteria are a **vector, not a score**: a model may be best on
+convergence and worst on conformational stability, and the weights depend on the application (a crystal-structure
+prediction of a flexible molecule needs conformational transferability; a single rigid-body potential does not).
+Second, the criteria interact: the most rapidly convergent model is useless if its moments are unstable to the grid, and
+a perfectly transferable model is useless if it needs rank 6 everywhere.
+
+### 8.3 The goal: the simplest useful model
+
+Behind all of these is one aim. We are looking for **the simplest model that describes the phenomena we care about
+across a range of situations**: different molecules, conformations, distances and properties. "Simplest" means lowest
+rank, fewest sites and fewest parameters that must be refitted; "useful" means accurate enough for the energies and
+properties at hand; and "a range of situations" is what distinguishes a model from a fit. Rank convergence and
+penetration are good criteria because they measure simplicity directly, and the others measure the range. No single
+test in this notebook ranks the models; together, for these two molecules, they say that Becke is not a good basis
+for a model, that ISA-like partitionings (ISA, L-ISA with a flexible basis such as set2) are as good as anything
+tested here, and that MBIS is close behind and cheaper to obtain. Whether that holds for your molecules is for
+you to test.
+
+> **Exercise 8.1 (compute mode: conformational sensitivity).** Make fchk files for two or three conformers of a flexible
+> molecule (ethanol at H–O–C–C torsions of 60° and 180°, say) with `scripts/run_monomer.py` (Notebook 4), partition them
+> with `scripts/robustness_data.py ... --no-esp`, and compare the moments of the methyl carbon and its hydrogens between
+> conformers for each scheme. Which scheme changes least? Is that the same scheme that converges best?
+
+> **Exercise 8.2 (compute mode: transferability).** Do the same for the methyl group of methanol, ethanol and
+> 1-propanol (or for the amide group of formamide and N-methylformamide). Which moments transfer to within, say,
+> 10 %? Does the answer depend on the scheme or on the AIM basis?
+
+> **Exercise 8.3 (discussion).** Choose an application you know (a crystal structure, a liquid simulation, a binding
+> energy). Which of the criteria of Section 8.2 matter most for it, and which could you ignore?
+"""),
+code(r"""
+# Your turn (Exercises 8.1-8.3)
+"""),
+]
 
 # =============================================================================
 cells += [md(r"""
@@ -667,6 +786,22 @@ cells += [md(r"""
 4. T. C. Lillestolen and R. J. Wheatley, *Chem. Commun.* 5909 (2008) (ISA). <!-- CHECK-REF -->
 5. T. Verstraelen *et al.*, *J. Chem. Theory Comput.* **12**, 3894 (2016) (MBIS). <!-- CHECK-REF -->
 6. A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (Oxford University Press, 2013). <!-- CHECK-REF -->
+7. A. J. Stone, *J. Chem. Theory Comput.* **1**, 1128 (2005) (GDMA2: the basis-set dependence of the original DMA). <!-- CHECK-REF -->
+8. K. B. Wiberg and P. R. Rablen, *J. Comput. Chem.* **14**, 1504 (1993) (comparison of atomic-charge schemes). <!-- CHECK-REF -->
+9. C. I. Bayly, P. Cieplak, W. D. Cornell and P. A. Kollman, *J. Phys. Chem.* **97**, 10269 (1993) (RESP; conformational
+   dependence of ESP-fitted charges). <!-- CHECK-REF -->
+10. P. Bultinck, C. Van Alsenoy, P. W. Ayers and R. Carbó-Dorca, *J. Chem. Phys.* **126**, 144111 (2007) (Hirshfeld-I). <!-- CHECK-REF -->
+11. P. W. Ayers, *J. Chem. Phys.* **113**, 10886 (2000) (atoms in molecules from maximal transferability). <!-- CHECK-REF -->
+12. R. F. Nalewajski and R. G. Parr, *Proc. Natl. Acad. Sci. USA* **97**, 8879 (2000) (information theory and the
+    Hirshfeld atom). <!-- CHECK-REF -->
+13. F. Heidar-Zadeh *et al.*, *J. Phys. Chem. A* **122**, 4219 (2018) (information-theoretic AIM: the Hirshfeld family). <!-- CHECK-REF -->
+14. T. A. Manz and N. Gabaldon Limas, *RSC Adv.* **6**, 47771 (2016) (DDEC6, with an explicit list of desired properties
+    of a charge partitioning). <!-- CHECK-REF -->
+15. M. J. Van Vleet, A. J. Misquitta, A. J. Stone and J. R. Schmidt, *J. Chem. Theory Comput.* **12**, 3851 (2016)
+    (ISA-based transferable force fields). <!-- CHECK-REF -->
+16. A. J. Misquitta and A. J. Stone, *J. Chem. Theory Comput.* **4**, 7 (2008) (distributed polarizabilities). <!-- CHECK-REF -->
+17. S. L. Price *et al.*, *Phys. Chem. Chem. Phys.* **12**, 8478 (2010) (DMA-based potentials for organic crystals,
+    including conformational change). <!-- CHECK-REF -->
 """)]
 
 write(HERE.parent / "05_advanced_robustness_and_model_choice.ipynb", cells)
