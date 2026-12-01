@@ -134,6 +134,11 @@ Notebook 3:  interaction.interaction_energy(A, B.translate(shift))  vs  SAPT E(1
 * **Stockholder weights in precomputed mode** (`stockholder_weights_from_profiles`): w_a = rho0_a / sum_b rho0_b
   from the pro-atom profiles stored in `meta["proatoms"]`, interpolated in log(rho); agrees with the live
   horton-part object to plotting accuracy (tested).
+* **Exact potential** (`DensityOnGrid.esp_at(points)`): analytic one-electron integrals (gbasis
+  `electrostatic_potential`) with the fchk density matrix; nuclei included. Agrees with the Psi4 total moments to
+  2e-6 at 25 bohr (tested). Used as the reference in Notebook 5.
+* **Net charge** (`SiteMultipoles.neutralised()`): integration leaves atomic charges summing to 1e-5–1e-3 e; this
+  routine removes the excess equally from all sites. Do it before comparing potentials at long range.
 * **Totals beyond the stored rank.** `model.total(origin, lmax)` with lmax > model.lmax pads the sites with zero
   higher moments first (point charges still have a dipole about another origin).
 

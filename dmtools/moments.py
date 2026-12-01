@@ -265,6 +265,18 @@ class SiteMultipoles:
         """Deep copy (positions, moments and meta are not shared)."""
         return SiteMultipoles(list(self.labels), self.positions.copy(), self.Q.copy(), self.lmax, dict(self.meta))
 
+    def neutralised(self, total: float = 0.0) -> "SiteMultipoles":
+        """Copy whose site charges add up exactly to `total`, the excess shared equally between the sites.
+
+        Numerical integration leaves the atomic charges of a neutral molecule summing to a small
+        non-zero number (1e-5 to 1e-3 e). Its potential, excess/r, decays more slowly than any other
+        error and dominates comparisons at long range, so remove it before testing convergence.
+        """
+        out = self.copy()
+        out.Q[:, 0] -= (self.Q[:, 0].sum() - total) / self.nsite
+        out.meta = dict(self.meta, neutralised=float(self.Q[:, 0].sum() - total))
+        return out
+
     def truncate(self, lmax: int) -> "SiteMultipoles":
         """Same sites, moments kept only up to rank lmax (<= self.lmax)."""
         if lmax > self.lmax:

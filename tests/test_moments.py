@@ -230,3 +230,12 @@ def test_total_beyond_site_rank_uses_zero_higher_moments():
     assert t.lmax == 2
     assert np.isclose(t.Q[0, 1], 2.0)                    # Q10 = sum q z = 2
     assert np.allclose(t.Q[0], m.extend(2).total([0, 0, 0], 2).Q[0])
+
+
+def test_neutralised_removes_net_charge_only():
+    pos = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
+    m = SiteMultipoles.from_point_charges([-0.8, 0.4, 0.4003], pos, lmax=2)
+    n = m.neutralised()
+    assert abs(n.Q[:, 0].sum()) < 1e-15
+    assert np.allclose(n.Q[:, 1:], m.Q[:, 1:])
+    assert np.isclose(n.meta["neutralised"], 3e-4)

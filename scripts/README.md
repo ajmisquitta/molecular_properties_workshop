@@ -9,4 +9,24 @@ Each script documents itself: `python scripts/<name>.py --help`. See `docs/code_
 | `run_sapt_scan.py` | restartable SAPT(DFT) radial scans of a dimer (S22x5 convention by default); `--dry-run` prints geometries | Psi4 |
 | `make_precomputed.sh` | produces all stored data (core monomers and scans) for one basis; restartable, logs to `logs/` | Psi4, horton-part |
 | `convergence_study.py` | atomic moments vs integration grid and L-ISA basis | horton-part |
+| `partition_fchk.py` | partition a stored fchk with more methods (e.g. Becke) without rerunning Psi4 | horton-part |
+| `robustness_data.py` | data for Notebook 5: moments for grids x variants (method, L-ISA basis) and the exact ESP on probe lines | horton-part |
 | `extract_s22.py` | all 22 S22 dimers from Psi4's database into `data/xyz/s22/`, verified | Psi4 (for the database file) |
+
+## L-ISA pro-atom basis files (`--lisa-basis`, `lisa:<file>.json`)
+
+horton-part reads an L-ISA basis from JSON. Each pro-atom is a sum of normalised functions
+$N(\alpha, n)\, e^{-\alpha r^n}$ (n = 1 Slater-like, n = 2 Gaussian) with fixed exponents; L-ISA optimises the
+populations. The format (one entry per atomic number; `initials` are starting populations that add up to roughly Z):
+
+```json
+{"format": "aim-lisa-basis-v1",
+ "elements": {
+   "1": {"orders": [1, 1, 1], "exponents": [4.0, 2.0, 1.0], "initials": [0.2, 0.5, 0.3]},
+   "8": {"orders": [1, 1, 1, 1], "exponents": [15.0, 6.0, 3.0, 1.5], "initials": [2.0, 2.0, 2.0, 2.0]}
+ }}
+```
+
+The older form `{"1": [[orders], [exponents], [initials]], ...}` (as in horton-part's own `gauss.json`/`slater.json`)
+is also accepted. Exponents are in bohr^-n. Give every element of your molecules. Name the file `set2.json` so that
+`robustness_data.py` labels the variant `lisa-set2`, which Notebook 5 recognises.

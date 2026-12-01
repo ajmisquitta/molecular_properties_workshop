@@ -88,6 +88,23 @@ class DensityOnGrid:
             out[start:start + chunk] = np.einsum("ab,bp,ap->p", self.rdm, b, b, optimize=True)
         return out
 
+    def esp_at(self, points, chunk: int = 2000) -> np.ndarray:
+        """Exact electrostatic potential of the molecule (nuclei + electrons) at points (bohr), hartree/e.
+
+        Analytic one-electron integrals from gbasis, with the density matrix of the fchk file: the
+        reference against which multipole potentials are tested (no grid, no multipole expansion).
+        Valid everywhere except exactly on a nucleus.
+        """
+        from gbasis.evals.electrostatic_potential import electrostatic_potential
+
+        pts = np.atleast_2d(np.asarray(points, dtype=float))
+        out = np.empty(len(pts))
+        for start in range(0, len(pts), chunk):
+            out[start:start + chunk] = electrostatic_potential(
+                self.basis, self.rdm, pts[start:start + chunk], self.coordinates,
+                np.asarray(self.mol.atcorenums, dtype=float))
+        return out
+
     def site_labels(self) -> list[str]:
         """GDMA-style site labels numbered per element (O1, H1, H2, ...)."""
         count: dict[str, int] = {}

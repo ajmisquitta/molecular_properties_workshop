@@ -80,3 +80,24 @@ def test_weights_from_stored_profiles_match_horton_part(dens):
     model, part = hd.partition(dens, "mbis", lmax=1)
     pts = dens.coordinates.mean(axis=0) + np.random.default_rng(1).normal(size=(300, 3)) * 1.5
     assert np.allclose(hd.stockholder_weights_from_profiles(model, pts), hd.aim_weights_at(part, pts), atol=2e-3)
+
+
+def test_exact_esp_matches_total_moments_far_away(dens):
+    """The analytic ESP (gbasis) equals the potential of the Psi4 total moments far from the molecule."""
+    from dmtools.potential import multipole_potential
+    total = from_json(f"{STEM}_total.json")
+    rng = np.random.default_rng(3)
+    u = rng.normal(size=(20, 3)); u /= np.linalg.norm(u, axis=1)[:, None]
+    pts = total.positions[0] + 25.0 * u                     # 25 bohr from the centre of mass
+    V = dens.esp_at(pts)
+    assert np.allclose(V, multipole_potential(total, pts), rtol=0, atol=2e-6)
+
+
+def test_robustness_variant_spec():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rd", Path(__file__).resolve().parents[1] / "scripts" / "robustness_data.py")
+    rd = importlib.util.module_from_spec(spec); spec.loader.exec_module(rd)
+    assert rd.variant_spec("lisa:slater") == ("lisa-slater", "lisa", {"basis_func": "slater"})
+    assert rd.variant_spec("lisa:/x/set2.json")[0] == "lisa-set2"
+    assert rd.variant_spec("mbis") == ("mbis", "mbis", {})
+    assert rd.grid_tag("fine:150") == ("fine-150", "fine", 150)

@@ -12,12 +12,16 @@ charge distributions**:
    formats, transformations, potentials and energies, scans, and worked workflows (an angular scan, a new S22
    dimer, a cation-binding map, exchange with GDMA/ORIENT); writing and testing your own functions.
 
+5. **Notebook 5 (advanced):** how distributed multipoles depend on the integration grid, the AIM (pro-atom) basis
+   and the wavefunction basis, and how to choose between models that cannot be measured: rank convergence at long
+   range, and rank convergence of the penetration energy.
+
 Each notebook contains "false alleys": short episodes in which students predict a result, meet an apparent
 contradiction, and are led out of it (see `docs/plans/08_false_alleys.md`).
 
 Notation and conventions follow A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (OUP, 2013).
 
-> **Status (December 2026):** under development. The support package and Notebooks 1, 3 and 4 work; Notebook 2,
+> **Status (December 2026):** under development. The support package and Notebooks 1, 3, 4 and 5 work; Notebook 2,
 > the optional SAPT(DFT) notebook and the stored reference data are being prepared.
 
 ---
