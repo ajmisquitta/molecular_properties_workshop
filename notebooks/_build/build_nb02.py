@@ -189,7 +189,7 @@ for l, x in enumerate(by_rank):
     print(f"   rank {l} term: {x:8.4f}    sum up to rank {l}: {by_rank[:l + 1].sum():8.4f}")
 """),
 md(r"""
-The charge term is zero (a neutral molecule), the dipole term carries almost everything, and the sum up to rank 4
+**Analysis.** The charge term is zero (a neutral molecule), the dipole term carries almost everything, and the sum up to rank 4
 agrees with the exact potential to about $10^{-3}$ kJ/mol/$e$. Along this line (the symmetry axis of water) the
 octupole term is larger than the quadrupole term: the component of water's quadrupole along its axis is small. We
 will meet this again in Section 4.
@@ -212,6 +212,13 @@ ax.semilogy(r * BOHR_TO_ANGSTROM, V_H * KJ, "k", label=r"$V_{\rm H} = (1 + 1/r)\
 ax.semilogy(r * BOHR_TO_ANGSTROM, np.exp(-2 * r) / np.pi * 1e3, "C0--", label=r"$\rho$ × 1000 (a.u.)")
 ax.set(xlabel="distance from the nucleus / Å", ylabel="kJ/mol per e", title="H atom: every multipole is zero")
 ax.legend(); plt.tight_layout(); plt.show()
+"""),
+md(r"""
+**Analysis.** The formula and the numerical integral agree to $3\times10^{-9}$ hartree. On the logarithmic scale $V_{\rm H}$ is close to a
+straight line, parallel to the density: both decay as $e^{-2r}$, and the factor $1 + 1/r$ only bends the line near the
+nucleus. The size is not small: about 90 kJ/mol per unit charge at 1 Å from the nucleus and about 2 kJ/mol at 2 Å,
+which is comparable to a hydrogen-bond energy at the distances where molecules touch. Every multipole model sets all of it
+to zero.
 """),
 md(r"""
 ## 3. Maps in the plane of the water molecule
@@ -254,7 +261,7 @@ plane_maps(water, models, [("exact", None), ("SC", 1), ("SC", 2), ("SC", 4),
                            ("MBIS", 0), ("MBIS", 2), ("MBIS", 4), ("L-ISA", 4)])
 """),
 md(r"""
-What to look for:
+**Analysis.** What to look for:
 
 * **The exact potential** is negative near the oxygen lone pairs and positive near the hydrogens: the picture behind
   the hydrogen bond.
@@ -278,6 +285,12 @@ hint(r"""
 `e = errors(models["SC"], water["plane_points"], water["plane_V"])`, then a boolean mask such as
 `(water["plane_rho"] > 1e-4) & (water["plane_rho"] < 1e-3)` and `np.mean(np.abs(e[mask, 4]) > np.abs(e[mask, 1]))`.
 """),
+hint(r"""
+A higher rank helps only where the series converges. Just outside a compact molecule such as water it almost always
+helps. For formamide it makes one point in seven just outside the surface worse, and inside the surface nearly half. The
+improvement far away and the deterioration close in come from the same terms. The rank of a single-centre model is
+therefore no measure of its quality where neighbouring molecules sit.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ## 4. Along a line: power laws and penetration
 
@@ -303,6 +316,8 @@ axes[0].set_ylabel(r"$|\Delta V_L|$ / kJ mol$^{-1}$ e$^{-1}$"); axes[1].legend()
 plt.tight_layout(); plt.show()
 """),
 md(r"""
+**Analysis.**
+
 * Beyond about 3 Å the single-centre errors follow the dotted lines of slope $-(L+2)$, with one exception: for $L = 1$
   the error falls like $s^{-4}$, not $s^{-3}$, because the quadrupole term along this axis is very small (Section 2),
   so the first neglected term that matters is the octupole. Near 7 Å the two terms cancel, hence the dip.
@@ -327,7 +342,7 @@ ax.set(xlabel="distance from the nucleus / Å", ylabel="kJ/mol per e", title="Ne
 ax.legend(); plt.tight_layout(); plt.show()
 """),
 md(r"""
-The potential is positive (the nucleus is incompletely screened, seen from inside the electron cloud) and decays
+**Analysis.** The potential is positive (the nucleus is incompletely screened, seen from inside the electron cloud) and decays
 exponentially, roughly parallel to the density. No multipole model can describe it. (Beyond about 4.5 Å it falls
 below $10^{-6}$ kJ/mol/$e$, where the analytic integrals lose their precision, so the plot stops at 4 Å.)
 
@@ -346,6 +361,12 @@ hint(r"""
 `np.polyfit(np.log(s[sel]), np.log(np.abs(e[sel, L])), 1)[0]` is the slope. For neon,
 `-np.polyfit(neon["line_s"][sel], np.log(neon["line_V"][sel]), 1)[0]` is the decay constant in bohr$^{-1}$.
 """),
+hint(r"""
+Power laws identify truncation. The slope tells you which term was left out, and an unexpected slope tells you that
+a moment is small (here water's quadrupole along its axis). Exponential decay identifies penetration. For neon the
+potential follows the density, as Gauss's law says it must. Over 2–4 Å both decay more slowly than $2\kappa$: that
+region is not yet asymptotic.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ## 5. On the molecular surface: a number for each model
 
@@ -377,6 +398,8 @@ surface_table(water, models)
 shell_plot(water, models, "water: error on the vdW shells")
 """),
 md(r"""
+**Analysis.**
+
 * On the molecular surface the distributed models are converged by $L = 2$–3, at about 8 kJ/mol/$e$ rms (8 % of the
   potential). That floor is penetration: it does not move with $L$.
 * The single-centre model is still improving at $L = 4$ (9 kJ/mol/$e$). For a molecule as compact as water it is not
@@ -391,6 +414,12 @@ md(r"""
 code(r"""
 # Your turn (Exercise 5.1)
 """),
+hint(r"""
+Counting parameters is a fair way to compare models. For water, a distributed rank-2 model costs about as much as a
+single-centre rank-4 model and is slightly better on the surface. The real advantage of the distributed model is that its
+remaining error close in is penetration, which does not grow with rank. For formamide the distributed charges alone
+already do better than the single-centre model at any rank.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ## 6. Formamide: where the single-centre expansion fails
 
@@ -408,6 +437,8 @@ surface_table(form, fmodels)
 shell_plot(form, fmodels, "formamide: error on the vdW shells")
 """),
 md(r"""
+**Analysis.**
+
 * For formamide the single-centre model is poor on the molecular surface at every rank: its rms error stalls at
   about 36 kJ/mol/$e$, and the *maximum* error gets **worse** from $L = 1$ to $L = 3$. This is the asymptotic series
   at work: near the molecule, adding ranks can make things worse (Exercise 3.1).
@@ -431,6 +462,12 @@ hint(r"""
 carbon (site 0). Compare `surface_table(form, {"SC (COM)": fmodels["SC"], "SC (C)": sc_C})`; `surface_table` only needs
 a dictionary of models.
 """),
+hint(r"""
+Moving the origin can only move the problem. Any single sphere that encloses all the charge cuts through the region where
+the molecular surface lies, so part of the surface is always inside the sphere of divergence. A good origin (the
+centroid) helps; a poor one (O) makes the series diverge. Distributing the expansion over the atoms removes the
+problem instead of moving it.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ## 7. Discussion
 
@@ -528,7 +565,7 @@ ax.set(xlabel="distance from the nucleus / Å", ylabel="kJ/mol per e", title="Ne
 ax.legend(); plt.tight_layout(); plt.show()
 """),
 md(r"""
-What the numbers show:
+**Analysis.**
 
 * **The rank matters first.** At $L = 0$ the penetration term changes little (32 → 30 kJ/mol/$e$ for MBIS on water):
   the error is dominated by truncation. At $L = 1$ it helps somewhat. From $L = 2$ it removes most of the floor. At $L = 4$ the surface error falls from 7.9 to 2.9 (MBIS) and
@@ -563,6 +600,8 @@ for stem, d in ((WATER, water), (FORMAMIDE, form)):
         print(f"   {name:6s}" + "".join(f"   L={L}: {x}" for L, x in enumerate(row)))
 """),
 md(r"""
+**Analysis.**
+
 * The fitted scale depends on the rank. For water with MBIS it rises from 0.90 at $L = 0$ to 0.975 at $L \ge 2$, and
   for L-ISA from 0.95 to 1.02. At low rank a too-diffuse penetration term partly makes up for the missing multipoles.
   A parameter fitted at one rank is therefore not transferable to another. This is one reason why published
@@ -602,6 +641,12 @@ hint(r"""
 For 9.1: `MODELS["ISA"] = ("isa", "C2"); MODELS["GISA"] = ("gisa", "C0")`, and loop over the four names in
 `penetration_table` (it reads the method from `MODELS`).
 """),
+hint(r"""
+The pro-atoms carry information that the multipole moments do not. Without the penetration term the four methods agree
+to 0.1 kJ/mol/$e$ on the surface; with it, GISA is clearly worse, because its Gaussian pro-atoms are too diffuse where
+molecules overlap. A fitted parameter (the scale) depends on where it is fitted as well as on the atoms. Report it
+together with its fitting points.
+""", label="Analysis (open after you have tried the exercise)"),
 ]
 
 # =============================================================================

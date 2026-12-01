@@ -109,7 +109,7 @@ axes[0, 0].set_ylabel(r"$\rho_a$ / a.u."); axes[1, 0].set_ylabel(r"$-d\ln\rho_a/
 axes[0, 0].legend(fontsize=8); axes[0, 1].legend(fontsize=8, ncol=2); plt.tight_layout(); plt.show()
 """),
 md(r"""
-The shaded bands are the three windows, $10^{-2}$–$10^{-4}$, $10^{-3}$–$10^{-5}$ and $10^{-4}$–$10^{-6}$ a.u.; the region
+**Analysis.** The shaded bands are the three windows, $10^{-2}$–$10^{-4}$, $10^{-3}$–$10^{-5}$ and $10^{-4}$–$10^{-6}$ a.u.; the region
 where molecules in contact overlap lies roughly in the first two. Over these bands the local decay rate of most atoms
 is far from constant: that of the formamide carbon falls from about 2.6 to 1.6 bohr$^{-1}$, and those of the
 hydrogens drop sharply in the far tail.
@@ -144,6 +144,8 @@ for stem in ["h2o_A_s22_2", "formamide_A_s22_4"]:
               + f"   spread {z.max() - z.min():4.2f}")
 """),
 md(r"""
+**Analysis.**
+
 * **The statistical errors are tiny, 0.002–0.08 bohr$^{-1}$, and misleading.** They assume the residuals are random
   noise about a true exponential. Here the residuals are *systematic*: the density is simply not an exponential. A
   narrow error bar on a model of the wrong form says nothing about how well the form fits.
@@ -162,6 +164,11 @@ window moves. That is the confidence we carry forward.
 code(r"""
 # Your turn (Exercise 3.1)
 """),
+hint(r"""
+Adding parameters to a model of the wrong form does not increase confidence. Over a narrow window $\ln r$ and $r$ are
+nearly collinear, so the prefactor and the exponent trade off against each other. The asymptotic form belongs to the far
+tail, where the density is too small to matter for penetration.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ## 4. Two analytic models, and the penetration energy with each
 
@@ -249,7 +256,7 @@ for name in DIMERS:
         print(f"   {name:9s} {key:12s}" + "".join(f"{E[i]:9.2f}" for i in idx))
 """),
 md(r"""
-What the figure and table show:
+**Analysis.**
 
 * **Model S fails, and its uncertainty is huge.** With tail-fitted exponents, one Slater cloud per atom overestimates the
   penetration energy at equilibrium by a factor of 1.5–3.5: water $-14.7$ to $-32.7$ kJ/mol depending on the window,
@@ -278,7 +285,7 @@ for name in DIMERS:
     print("   " + "  ".join(f"{100 * (lo[i] / mid[i] - 1):+5.0f}% / {100 * (hi[i] / mid[i] - 1):+4.0f}%" for i in idx))
 """),
 md(r"""
-A change of 0.1 bohr$^{-1}$ in every tail exponent changes the penetration energy by about 6–7 % at equilibrium,
+**Analysis.** A change of 0.1 bohr$^{-1}$ in every tail exponent changes the penetration energy by about 6–7 % at equilibrium,
 12 % at $f = 1.2$, 20 % at $f = 1.5$ and 30 % at $f = 1.75$. The relative uncertainty grows with the separation,
 roughly as $R\,\Delta\zeta$, because the overlap of two tails decays as $e^{-\zeta R}$. The window spreads of Section 3
 (0.1 for O and N, up to 0.9 for C and H) are therefore significant. A confidence on the exponent becomes a confidence on
@@ -301,6 +308,11 @@ For 4.1, give `slater_atoms` an extra argument `scale` that multiplies `zeta`, a
 `(pen_scan("water", lambda m: slater_atoms(m, WINDOWS[1], s))[i] - reference("water")[i])**2` over `s` with
 `scipy.optimize.minimize_scalar`, with `i` the index of $f = 1$.
 """),
+hint(r"""
+Fitting to energies gives accuracy at the fit points, not transferability. Fitting to densities gives transferability by
+construction, but inherits the error of the model's form. MBIS shows a third trap: a perfectly precise fit of a biased
+form.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ## 5. Discussion
 

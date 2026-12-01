@@ -146,6 +146,10 @@ print(tip3p.table(lmax=1))
 print("total charge:", tip3p.charge)
 """),
 md(r"""
+**Analysis.** TIP3P is a pure point-charge model: every site has a charge and nothing else, so every component above $Q_{00}$ is
+zero. The charges add up to zero, as they must for a neutral molecule.
+"""),
+md(r"""
 **What:** the single-centre moments of TIP3P about its centre of mass, and its dipole moment in debye.
 **Why:** `total` is the shift-and-sum of Notebook 1; even a charges-only model has a dipole, quadrupole, …
 about any other point. Compare with the dipole of our PBE0 water, 1.86 D (the experimental gas-phase value is 1.85 D).
@@ -159,6 +163,12 @@ print(f"TIP3P dipole: {np.linalg.norm(t.Q[0, 1:4]) * EA0_TO_DEBYE:.3f} D")
 print(t.table())
 """),
 md(r"""
+**Analysis.** A set of point charges has non-zero molecular moments at every rank: charges at different positions make a dipole
+(2.35 D) and a quadrupole. TIP3P's dipole is 26 % larger than that of an isolated water molecule (1.86 D, Notebook 1),
+because it was fitted to liquid water, where every molecule is polarised by its neighbours. It is an *effective* model:
+right for the liquid on average, wrong for any one molecule in the gas phase.
+"""),
+md(r"""
 > **Exercise 2.1 (Your turn).** Build a model with a single site at the origin carrying only a dipole
 > $Q_{10} = \mu_z = 1\,e\,a_0$. Use `multipole_potential` to compute its potential at the points $(0, 0, z)$ and
 > $(x, 0, 0)$ for a few distances, and check them against the formula $V = \mu\cos\theta / r^2$.
@@ -169,7 +179,11 @@ code(r"""
 hint(r"""
 Start from `Q = np.zeros((1, h.ncomp(1)))`, set `Q[0, h.index(1, 0)] = 1.0`, and build
 `SiteMultipoles(["d"], np.zeros((1, 3)), Q, 1)`. On the $z$ axis $\cos\theta = 1$; on the $x$ axis it is 0.
-""")]
+"""),
+hint(r"""
+The potential of a point dipole is anisotropic: largest along its axis, zero in the plane perpendicular to it, and
+falling off as $1/r^2$. Every rank-$l$ term has the same structure, an angular pattern times $r^{-(l+1)}$.
+""", label="Analysis (open after you have tried the exercise)")]
 
 cells += [md(r"""
 ### Reading and writing
@@ -189,6 +203,11 @@ print("round trip exact:", np.array_equal(back.Q, tip3p.Q), "  meta:", back.meta
 gdma = read_punch(ROOT / "data/examples/h2o_gdma_Z4_L5.mom")
 print(f"\nGDMA file: sites {gdma.labels}, lmax = {gdma.lmax}; O charge {gdma.moment(0, '00'):+.4f}, "
       f"O Q20 {gdma.moment(0, '20'):+.4f} e a0^2")
+"""),
+md(r"""
+**Analysis.** The same model in two formats. The JSON file (dmtools) keeps everything, including the metadata. The punch format of
+GDMA and ORIENT lists each site with its rank and then its moments, rank by rank: the charge, then the dipole in the
+order $z, x, y$, and so on. Writing files that other programs can read is how a model leaves this tutorial.
 """)]
 
 # =============================================================================
@@ -231,7 +250,7 @@ print("|Q_l| before:", np.round(rank_magnitudes(wA.Q[0]), 4))
 print("|Q_l| after: ", np.round(rank_magnitudes(wA_rot.Q[0]), 4))
 """),
 md(r"""
-The components change, the rank magnitudes do not: the components describe the molecule *in a frame*, the
+**Analysis.** The components change, the rank magnitudes do not: the components describe the molecule *in a frame*, the
 magnitudes describe the molecule. A dipole that "changed" on rotation has only turned.
 
 > **Exercise 3.1.** The total charge of a model does not depend on the origin, and for a neutral molecule nor
@@ -244,7 +263,11 @@ code(r"""
 hint(r"""
 `wA.total(com_A + d, 2)` for a few random vectors `d = np.random.normal(size=3)`. The shift formula for rank 2 contains
 products of the displacement with the rank-1 moments: they vanish only if the dipole vanishes.
-""")]
+"""),
+hint(r"""
+Only the first non-vanishing moment is independent of the origin. For a neutral polar molecule that is the dipole, so
+quoting water's quadrupole without its origin is meaningless.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -273,6 +296,10 @@ U_formula = -q * mu @ Rvec / np.linalg.norm(Rvec)**3
 print(f"from T_matrix: {U_T:.10f}   from the formula: {U_formula:.10f}")
 """),
 md(r"""
+**Analysis.** The general interaction function and the closed-form expression agree to every printed digit. Comparing with one case
+known in closed form is how this kind of code is tested (Section 9).
+"""),
+md(r"""
 **What:** the potential of the MBIS water model along a line through O, away from the H atoms, split by rank, compared
 with TIP3P placed on the same nuclei. **Why:** the by-rank split shows which atomic moments carry the potential at each
 distance; it is what Notebook 2 builds on.
@@ -294,6 +321,13 @@ ax.set(xlabel="distance from O along the lone-pair side of the C$_2$ axis / Å",
 ax.legend(fontsize=8); plt.tight_layout(); plt.show()
 """),
 md(r"""
+**Analysis.** On the lone-pair side of water the charges (rank 0) give a strongly negative potential, and the atomic dipoles (rank 1)
+cancel a sizeable part of it, about a third at 1 Å. Ranks 2–4 matter only within about 1.5 Å. The TIP3P charges happen
+to give a potential close to the MBIS charges alone, more negative than the full MBIS model at every distance: a
+charge-only model cannot include the cancellation by the atomic dipoles, so it overestimates the potential where an H-bond
+donor would approach.
+"""),
+md(r"""
 **What:** the energy of the stored water dimer at its equilibrium geometry, split by rank and by site pair.
 **Why:** these decompositions turn one number into an explanation.
 """),
@@ -308,6 +342,12 @@ P = interaction_by_site_pair(wA, wB) * KJ
 print("by site pair, kJ/mol:  B sites", wB.labels)
 for a, row in zip(wA.labels, P):
     print(f"   A {a:3s}", np.round(row, 2))
+"""),
+md(r"""
+**Analysis.** By rank, the charge–charge term ($-29.6$ kJ/mol) dominates. It is corrected by the charge–dipole terms ($+6.1$ and $+3.4$)
+and smaller higher terms, and the sum is $-25.7$ kJ/mol. By site pair, large terms of both signs cancel: $+367$ kJ/mol
+between the oxygens against about $-150$ to $-270$ between O and H. The difference from SAPT(DFT) ($-33.8$), about
+8 kJ/mol, is not in any of these terms: it is penetration (Notebook 3).
 """)]
 
 # =============================================================================
@@ -341,6 +381,13 @@ for f in (0.9, 1.0, 1.5, 2.0):
           f"nuclear repulsion {nuclear_repulsion(mA, Bf):.4f} E_h")
 print("\nPsi4 input for the dimer at f = 1 (first lines):")
 print("\n".join(dimer_psi4_string(mA, mB).splitlines()[:8]))
+"""),
+md(r"""
+**Analysis.** The S22 set covers hydrogen-bonded (HB), dispersion-dominated (DD) and mixed (MX) complexes, from $-2.2$ kJ/mol (methane
+dimer) to $-86$ kJ/mol (uracil dimer). For the methane dimer the scale factor $f$ multiplies the closest intermolecular
+contact (3.16 Å at $f = 1$), not the distance between the centres of mass. That is why the COM–COM distance goes from
+3.72 to 6.79 Å, not to 7.44 Å, between $f = 1$ and 2. The dimer block for Psi4 lists both monomers, separated by `--`,
+in the fixed frame.
 """)]
 
 # =============================================================================
@@ -442,7 +489,7 @@ ax.set(xlabel="rotation of B about the O···O axis / degrees", ylabel="$U$ / k
 plt.tight_layout(); plt.show()
 """),
 md(r"""
-Both charge models predict an angular dependence about two and a half times that of the rank-4 distributed models
+**Analysis.** Both charge models predict an angular dependence about two and a half times that of the rank-4 distributed models
 (a range of 8–9 kJ/mol against 3.3 kJ/mol; MBIS and L-ISA agree with each other to within 0.05 kJ/mol). At this distance the single-centre series converges (Notebook 3,
 Section 6), and it agrees with the distributed model to within about 0.6 kJ/mol at every angle: two independent
 multipole descriptions agree, and the charges are the odd ones out. The atomic quadrupole of O describes its lone-pair
@@ -459,7 +506,12 @@ hint(r"""
 Copy the scan cell and replace `axis = B_dm.positions[0] - A_dm.positions[0]` by `axis = [0, 0, 1]` (molecule A lies in
 the $xy$ plane). Large rotations about this axis can bring the molecules into contact: watch for unphysical values
 and compare with the distance between the closest atoms.
-""")]
+"""),
+hint(r"""
+How directional the hydrogen bond looks depends on the axis of rotation and on the model. Charge-only models exaggerate
+the in-plane dependence and can get the shape of the curve wrong out of plane. Far away, all models with the right
+molecular dipole agree.
+""", label="Analysis (open after you have tried the exercise)")]
 
 cells += [md(r"""
 ### (b) A new dimer from the S22 set
@@ -501,7 +553,7 @@ for stem in ["s22_04_formamide_dimer"] + (["s22_08_methane_dimer"] if COMPUTE el
               f"SC {curves_b['mbis'][k, 2]:9.2f}  kJ/mol")
 """),
 md(r"""
-The formamide numbers at $f = 1$ are those of Notebook 3 ($-78.3$ (MBIS), $-78.5$ (L-ISA) and $-123.7$ kJ/mol): `scan_shift` reproduces the
+**Analysis.** The formamide numbers at $f = 1$ are those of Notebook 3 ($-78.3$ (MBIS), $-78.5$ (L-ISA) and $-123.7$ kJ/mol): `scan_shift` reproduces the
 displacements used in the stored SAPT(DFT) scan, so these energies can be compared with it point by point.
 
 > **Exercise 7.2 (compute mode).** Run `dimer_curve("s22_08_methane_dimer")`. Methane has no charge, dipole or
@@ -556,7 +608,7 @@ axes[0].set_ylabel("out of the molecular plane / Å")
 fig.colorbar(cs, ax=axes, shrink=0.8, label="V / hartree $e^{-1}$"); plt.show()
 """),
 md(r"""
-In the maps the three models look alike from a distance. The differences are close to the molecule, and are easier
+**Analysis.** In the maps the three models look alike from a distance. The differences are close to the molecule, and are easier
 to see on a cut. **What:** $V$ on circles of radius 1.6 Å and 2.2 Å about O in the same plane, against the angle from
 the $C_2$ axis (positive angles: above the molecular plane). **Why:** a cation (or the H of a hydrogen-bond donor)
 approaching the oxygen samples exactly this.
@@ -573,7 +625,7 @@ for ax, r in zip(axes, (1.6, 2.2)):
 axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
 """),
 md(r"""
-The charges-only potential is sharply peaked on the $C_2$ axis and, near the molecule, too negative by about
+**Analysis.** The charges-only potential is sharply peaked on the $C_2$ axis and, near the molecule, too negative by about
 $0.02\,E_h/e$ (50 kJ/mol for a unit charge). The rank-4 MBIS potential is almost flat over $\pm 50°$ across the
 lone-pair region (L-ISA is indistinguishable from MBIS on this scale), with very shallow minima at about $\pm 40°$ at 1.6 Å: the oxygen quadrupole spreads the negative
 potential over the lone-pair region. This is the same physics as in workflow (a), where the charge models exaggerated
@@ -591,7 +643,11 @@ code(r"""
 hint(r"""
 For each Cartesian direction $k$: `E_k = -(V(plane_pts + h e_k) - V(plane_pts - h e_k)) / (2 h)` with `h = 1e-3` bohr and `e_k` a unit
 vector. Then `np.linalg.norm` of the three components. Keep the van der Waals mask.
-""")]
+"""),
+hint(r"""
+A dipolar probe responds to the field, not to the potential. The regions of strong field, near the lone pairs and the H
+atoms, are where directional interactions such as hydrogen bonds are strongest.
+""", label="Analysis (open after you have tried the exercise)")]
 
 cells += [md(r"""
 ### (d) Talking to Stone's programs
@@ -616,7 +672,7 @@ text = write_punch(wA, MINE / "h2o_A_mbis_orient.mom", style="orient", title=f"w
 print("\n".join(text.splitlines()[:12]))
 """),
 md(r"""
-GDMA puts much less charge on the atoms and much more into the atomic dipoles and quadrupoles than the stockholder
+**Analysis.** GDMA puts much less charge on the atoms and much more into the atomic dipoles and quadrupoles than the stockholder
 methods: it assigns density by nearest site in a basis-function sense, not by a smooth weight function. Both are
 valid descriptions of the same molecule (Notebook 1, Exercise 9.4); they converge differently.
 """)]
@@ -662,6 +718,11 @@ V_ref = multipole_potential(wA, fit_pts)
 print(f"{len(fit_pts)} fitting points; rms reference potential {np.sqrt(np.mean(V_ref**2)):.4f} E_h/e")
 """),
 md(r"""
+**Analysis.** The fitting points lie on shells at 1.4–2.0 times the van der Waals radii, where a neighbouring molecule would be:
+1038 points, with an rms reference potential of 0.020 $E_h/e$. These are the data to which charges are fitted in
+Exercise 8.1. A different choice of points gives different charges (Exercise 8.2).
+"""),
+md(r"""
 > **Exercise 8.1 (Your turn).** Write two functions:
 > * `charges_only(model)`: a copy of `model` keeping only the charges (rank 0). (One line, using a method from Section 3.)
 > * `fit_charges(model, points, V, total=0.0)`: returns a new `SiteMultipoles` with charges at the sites of `model`,
@@ -685,6 +746,11 @@ axis=2)`, `M = 1 / d`; build `K = np.zeros((n + 1, n + 1))`, fill `K[:n, :n] = M
 `np.linalg.solve(K, np.r_[M.T @ V, total])`. The first `n` entries are the charges. Return
 `SiteMultipoles.from_point_charges(q, model.positions, labels=model.labels)`.
 """),
+hint(r"""
+Charges fitted to the potential reproduce it better at their fitting points than the AIM charges alone, by
+construction. But they are a compromise: they absorb the atomic higher moments, and they change with the choice of points
+(Exercise 8.2). AIM charges describe atoms; fitted charges describe a potential.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 > **Exercise 8.2.** ESP-fitted charges depend on the choice of points, and on the reference potential. Repeat the fit
 > with the L-ISA model (`wA_lisa`) as the reference: do the fitted charges change?
@@ -742,6 +808,10 @@ hint(r"""
 If the "true" potential is generated by charges at the fitting sites, the least-squares problem has an exact solution
 (zero residual), so a correct `fit_charges` must find it to rounding error. Use `np.allclose(..., atol=1e-8)`.
 """),
+hint(r"""
+A test with a known answer, here charges that can be recovered exactly, checks the whole fitting function at once. If it
+fails, the error is in the code, not in the physics.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ### Where next?
 

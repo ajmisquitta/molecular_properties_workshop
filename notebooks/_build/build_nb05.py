@@ -154,7 +154,7 @@ axes[0].set_ylabel(r"max over atoms $|\Delta Q^a_l|$ vs veryfine-200 / $e\,a_0^l
 plt.tight_layout(); plt.show()
 """),
 md(r"""
-Between `fine-150` (the default in this tutorial) and `veryfine-200` the atomic moments change by about $10^{-4}$ (water)
+**Analysis.** Between `fine-150` (the default in this tutorial) and `veryfine-200` the atomic moments change by about $10^{-4}$ (water)
 to $10^{-3}$ (formamide) for $l \le 2$, and by up to $2\times10^{-2}\,e\,a_0^4$ for the hexadecapoles. Keep these
 numbers in mind: in Section 3 the AIM basis changes the same moments by 0.1–1.
 
@@ -180,7 +180,7 @@ for stem in [f"h2o_A_s22_2_{GRID_CODE}", f"formamide_A_s22_4_{GRID_CODE}"]:
         print(f"   {style(v)[1]:15s} " + "  ".join(row) + "     (grids: medium, fine, veryfine, ultrafine)")
 """),
 md(r"""
-Up to $6\times10^{-4}\,e$ for formamide, and not even monotonic in the grid. At 5 Å this charge gives a potential of
+**Analysis.** Up to $6\times10^{-4}\,e$ for formamide, and not even monotonic in the grid. At 5 Å this charge gives a potential of
 $6\times10^{-4}/9.4\ a_0$, or 0.17 kJ/mol for a unit probe charge: larger than every other long-range error we are about
 to measure. So before any comparison at long range we **neutralise** each model, sharing the excess equally between the
 atoms: `model.neutralised()`. (This changes the charges by at most $10^{-4}\,e$ per atom; it removes an integration
@@ -198,7 +198,12 @@ hint(r"""
 `P = np.array(d["points_bohr"])`, `V = np.array(d["V_exact"])`, `s = np.array(d["s_angstrom"])`. Compare
 `multipole_potential(model(stem, "mbis", neutral=False), P)` and `multipole_potential(model(stem, "mbis"), P)` with `V`
 where `s >= 4`, in kJ/mol (multiply by `KJ`).
-""")]
+"""),
+hint(r"""
+A tiny integration error in the total charge ($-6\times10^{-4}\,e$) dominates the potential far away, because the
+potential of a charge falls as $1/s$ and everything else falls faster. Neutralising removes it. Check the total charge
+before any comparison at long range.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -238,6 +243,11 @@ for stem in [WATER, FORMAMIDE]:
             f"{m.Q[a, 0]:+7.3f} " + " ".join(f"{x:5.2f}" for x in rank_magnitudes(m.Q[a], LMAX)[1:]) for a in range(m.nsite)))
 """),
 md(r"""
+**Analysis.** This table is the raw material for Section 3. Becke stands apart at once, with small charges and large higher moments,
+as in Notebook 1. Among the stockholder variants the differences are concentrated in the high ranks: the hexadecapoles
+of the hydrogens and of the carbon of formamide. The next figure shows the pattern.
+"""),
+md(r"""
 **What:** the same information for formamide as a picture: $|Q_l|$ of C, N and one N–H hydrogen for each variant.
 **Why:** the pattern is easier to see than in the table.
 """),
@@ -257,7 +267,7 @@ axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[-1].legend(fontsize=7)
 plt.tight_layout(); plt.show()
 """),
 md(r"""
-What the AIM basis does (aug-cc-pVTZ densities):
+**Analysis.** What the AIM basis does (aug-cc-pVTZ densities):
 
 * **The hydrogens.** With the `gauss` basis the N–H hydrogens of formamide carry hexadecapoles of 0.16–0.21 $e\,a_0^4$;
   with the `slater` basis 0.03, like MBIS (0.02–0.03) and ISA (0.02). A few Gaussians cannot represent the cusp and
@@ -287,7 +297,11 @@ code(r"""
 hint(r"""
 Loop over the two bases and the atoms: `d = np.abs(model(stem, "lisa-gauss").Q[a] - model(stem, "isa").Q[a])`, then take the
 maximum over each rank block `d[l*l:(l+1)**2]`.
-""")]
+"""),
+hint(r"""
+Each small basis has its weak spot: `slater` the heavy atoms, `gauss` the hydrogens. set2 is close to ISA everywhere.
+"Closer to ISA" is a meaningful target because ISA is the unconstrained limit that L-ISA approaches as its basis grows.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -316,7 +330,7 @@ for dz, tz in pairs:
         print(f"   {style(v)[1]:15s} " + " ".join(f"{x:8.1e}" for x in d))
 """),
 md(r"""
-From aug-cc-pVDZ to aug-cc-pVTZ the atomic charges, dipoles and quadrupoles change by at most 0.02–0.05 for the
+**Analysis.** From aug-cc-pVDZ to aug-cc-pVTZ the atomic charges, dipoles and quadrupoles change by at most 0.02–0.05 for the
 stockholder methods (GISA's charges by 0.16), the octupoles by 0.04–0.10 and the hexadecapoles by 0.13–0.30 (GISA 0.68):
 the larger basis improves the tail of the density, and the high moments weight the tail most.
 
@@ -370,7 +384,7 @@ for line in ("normal", "through-O1"):
     fig.suptitle(f"formamide: probe charge along '{line}'"); plt.tight_layout(); plt.show()
 """),
 md(r"""
-Two regimes are visible in every panel: at short range the curves fall steeply (exponentially: penetration) and lie
+**Analysis.** Two regimes are visible in every panel: at short range the curves fall steeply (exponentially: penetration) and lie
 close together; further out they separate and decay as powers of $1/s$, and each extra rank lowers them. The sharp dips
 are places where $\Delta E_L$ changes sign (truncation error and penetration of opposite sign); they carry no meaning.
 Becke's $L = 1$ curve stands out: its atomic dipoles make the potential *worse* than its charges alone.
@@ -394,6 +408,8 @@ for stem in [WATER, FORMAMIDE]:
         print(f"{style(v)[1]:16s}" + "".join(f"{x:10.3f}" for x in far_rms(stem, v)))
 """),
 md(r"""
+**Analysis.**
+
 * **Criterion A.** At $L = 4$ every model, Becke included, reproduces the exact potential beyond 4 Å to about
   0.01 kJ/mol. That is the sum rule at work: all of them have the right molecular moments. Long-range accuracy at high
   rank does not discriminate.
@@ -430,7 +446,7 @@ for name, (a, b, _) in DIMERS.items():
 """)]
 
 cells += [md(r"""
-A warning about the dimer numbers. At $f = 1.5$ every model is still 0.3 kJ/mol (water) or 1.5 kJ/mol (formamide) from
+**Analysis.** A warning about the dimer numbers. At $f = 1.5$ every model is still 0.3 kJ/mol (water) or 1.5 kJ/mol (formamide) from
 SAPT(DFT) at $L = 4$: penetration has not gone away. And Becke at $L = 2$ or 3 is *closer* to SAPT(DFT) than any
 stockholder model, for both dimers. That is not a virtue: its truncation error happens to cancel the penetration
 energy at these distances, and the cancellation disappears when a rank is added. Agreement with a reference at a few
@@ -468,6 +484,11 @@ for line in ("normal", "through-N1"):
     fig.suptitle(f"formamide: penetration error of a probe charge along '{line}'"); plt.tight_layout(); plt.show()
 """),
 md(r"""
+**Analysis.** Along the normal to formamide, the ISA and L-ISA/set2 curves for different $L$ lie close together and are straight
+(exponential). The MBIS and L-ISA/slater curves fan out from the start, and Becke's are spread widely. Through N,
+close to the atoms, every model shows some spread. The summary after the next two cells puts numbers on this.
+"""),
+md(r"""
 **What:** the same test for the dimers: $E_{\rm pen}(L) = E^{(1)}_{\rm elst} - U_L$ against the centre-of-mass distance,
 for each variant. **Why:** here the reference is SAPT(DFT), and both molecules penetrate each other.
 """),
@@ -493,6 +514,11 @@ for ax in axes[1]:
 axes[0, 0].legend(fontsize=7); plt.tight_layout(); plt.show()
 """),
 md(r"""
+**Analysis.** For the dimers every stockholder model gives straight lines with nearly the same slope. For water the curves for
+$L \ge 2$ lie on top of each other; for formamide they come together by $L = 3$–4. Becke's curves for different $L$ are
+spread over a factor of e or more: its "penetration energy" depends on where the expansion is cut.
+"""),
+md(r"""
 **What:** two numbers per variant from the formamide dimer: the change of $E_{\rm pen}$ at equilibrium ($f = 1$) from
 $L = 2$ to 4 and from $L = 3$ to 4, and the decay constant $\beta$ of the $L = 4$ penetration energy fitted over
 $0.9 \le f \le 1.5$. **Why:** the first two measure criterion C (insensitivity to rank); $\beta$ checks that the
@@ -512,7 +538,7 @@ for v in [v for v in variants_on(a) if v in variants_on(b)]:
           f"   |  {Ep[i, 4] - Ep[i, 2]:+6.2f} {Ep[i, 4] - Ep[i, 3]:+6.2f}   beta = {beta:.2f} bohr^-1")
 """),
 md(r"""
-What criterion C says (aug-cc-pVTZ, default grid):
+**Analysis.** What criterion C says (aug-cc-pVTZ, default grid):
 
 * **Becke fails it**, as GDMA did in ref. [1]: for the formamide dimer its penetration energy at equilibrium goes
   $-38.8, -21.4, -24.8$ kJ/mol for $L = 2, 3, 4$, and for both dimers the curves for different $L$ are spread over a factor of
@@ -552,7 +578,7 @@ for v in [v for v in variants_on(a) if v in variants_on(b)]:
     print(f"{style(v)[1]:16s}{errs[4]:12.3f}{errs[1]:12.3f}{errs[2]:12.3f}{abs(U[i, 2] - U[i, 4]):18.2f}{abs(U[i, 3] - U[i, 4]):18.2f}")
 """),
 md(r"""
-**Reading the scorecard.**
+**Analysis: reading the scorecard.**
 
 * The criteria separate a geometric partitioning (Becke) from the stockholder methods clearly, as they separated GDMA
   from BS-ISA for graphene [1]. They are a principled, external way to rank models whose atoms cannot be measured.
@@ -597,7 +623,12 @@ weight most ($r^l$); the tight ones the core, which carries almost no multipole 
 For 7.3, `far_rms(stem, v, smin=...)` takes the distance. Try `smin` = 3, 5 and 6. For criterion C, use $f = 0.9$ or
 1.2 instead of 1.0 (change the `1.0` in `np.abs(... - 1.0)`). The separation of Becke from the stockholder methods
 survives every choice; the order within the stockholder family is more fragile.
-""")]
+"""),
+hint(r"""
+Some conclusions survive any reasonable change of settings: Becke fails at every distance range and geometry, and the
+stockholder methods fall into the same groups. The order within a group does not survive. Any ranking should come with
+the measure and the settings that produced it.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -659,6 +690,11 @@ for name in DIMERS:
                       for j, x in enumerate(vals[v]))
         print(f"   {style(v)[1]:13s}{row}")
     print()
+"""),
+md(r"""
+**Analysis.** For formamide the order of the stockholder models is the same at every geometry up to $f = 1.3$, and only the very small
+values at long range change places. For water every value is about 0.1 kJ/mol or less, of mixed sign, and the order
+changes from one geometry to the next: the criterion cannot single out a model.
 """),
 md(r"""
 ### 8.2 The big picture: where are distributed multipoles used, and what does each use demand?
@@ -761,7 +797,7 @@ for stem in [WATER, FORMAMIDE]:
               f"{far_rms_model(stem, displaced):11.3f}   " + " ".join(f"{l}:{x:.2f}" for l, x in zip(m.labels, dist)))
 """),
 md(r"""
-What the table shows (aug-cc-pVTZ):
+**Analysis** (aug-cc-pVTZ).
 
 * **Charges alone** are poor for water with every model: about 2.1–2.6 kJ/mol rms beyond 4 Å, against about 0.002 at
   rank 4 (0.8–1.0 against 0.005 for formamide). ISA, L-ISA/set2 and L-ISA/gauss are the best of the stockholder models here, and Becke is three times worse
@@ -1012,6 +1048,10 @@ For 9.1: `sel = (r >= 3) & (r <= 7)` and `np.polyfit(r[sel], np.log(rho[sel]), 1
 Adding a term $2\beta \ln r$ to the fit (`np.linalg.lstsq` on the columns $1, r, \ln r$) tests the prefactor, though
 the data are rarely good enough to fix it.
 """),
+hint(r"""
+An exponent fitted to the density depends on the window: inner windows see the valence shell, outer ones the tail.
+Without the asymptotic correction the tail is too diffuse, and the higher moments, which weight the tail, change most.
+""", label="Analysis (open after you have tried the exercise)"),
 ]
 
 # =============================================================================
@@ -1065,10 +1105,7 @@ on the wavefunction basis; the default grid is adequate.
 solution("7.3", r"""
 Becke's $L = 1$ and $L = 2$ long-range errors stay several times those of the stockholder models for any `smin` from 3 to
 6 Å, and its penetration energy changes by many kJ/mol between ranks at every $f$. The ordering inside the stockholder
-family on criterion B can change with `smin` (the differences are of order 0.01 kJ/mol); on criterion C the order
-GISA < ISA < L-ISA/set2 ≈ L-ISA/gauss < MBIS ≈ L-ISA/slater for the $L = 3 \to 4$ change holds at $f$ = 0.9, 1.0 and 1.2
-(at $f = 0.9$: 0.8 and 1.1, 1.2 and 1.3, 2.4 and 2.6 kJ/mol). The $L = 2 \to 4$ change orders them differently (ISA and
-L-ISA/set2 smallest), so state which measure you use.
+family on criterion B can change with `smin` (the differences are of order 0.01 kJ/mol); on criterion C the grouping holds at $f$ = 0.9, 1.0 and 1.2: the $L = 3 \to 4$ change is about twice as large for MBIS and L-ISA/slater (2.4 and 2.6 kJ/mol at $f = 0.9$) as for GISA, ISA and the Gaussian L-ISA bases (0.8–1.3). The order *within* each group depends on the measure: the $L = 2 \to 4$ change puts ISA and L-ISA/set2 first, so state which measure you use (Section 8.1).
 """)]
 
 cells += [md(r"""

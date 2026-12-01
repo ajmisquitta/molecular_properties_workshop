@@ -225,7 +225,7 @@ for L in range(0, 9):
     print(f"{L:2d}   {U:+.10f}         {U - exact:+.2e}")
 """),
 md(r"""
-The error falls by roughly the same factor with each rank: the expansion converges geometrically, with a ratio of
+**Analysis.** The error falls by roughly the same factor with each rank: the expansion converges geometrically, with a ratio of
 order $(r_A + r_B)/R$.
 
 > **Exercise 2.1 (Your turn).** Change `Z_B` to `3.0` and rerun the cell. What happens to the convergence? Compare
@@ -234,7 +234,12 @@ order $(r_A + r_B)/R$.
 hint(r"""
 Look at whether the error keeps decreasing as $L$ grows. The printout gives $r_A + r_B$: are the two enclosing
 spheres still separated when $R = 3$ bohr?
-""")]
+"""),
+hint(r"""
+Convergence is a matter of geometry. Once the spheres enclosing the two charge distributions overlap, adding ranks no
+longer helps, even though the first terms may still look reasonable. You will meet exactly this with real molecules in
+Section 6.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -261,7 +266,7 @@ for name, s in data.items():
           f" = {s['E1'][i] * HARTREE_TO_KCALMOL:8.3f} kcal/mol")
 """),
 md(r"""
-Note the neon dimer: its electrostatic energy is small but **not zero**, and it is attractive. Keep that in mind:
+**Analysis.** Note the neon dimer: its electrostatic energy is small but **not zero**, and it is attractive. Keep that in mind:
 every multipole moment of a neon atom is zero.
 """)]
 
@@ -297,6 +302,13 @@ for n in range(2 * LMAX + 1):
 print(f"  sum: {Er.sum():+.4f}    SAPT: {s['E1'][i] * KJ:+.4f}")
 """),
 md(r"""
+**Analysis.** Far apart (beyond about 4 Å) both models lie on the SAPT(DFT) points, along a line of slope $-3$: the $R^{-3}$ law of the
+dipole–dipole interaction. Closer in, both are too weakly attractive, and the gap widens as $R$ decreases; at
+equilibrium (2.9 Å) both miss about a quarter of $E^{(1)}_{\rm elst}$. The decomposition at $f = 2$ shows the distributed
+series converging. The charge–charge term ($-5.0$ kJ/mol) is corrected by the charge–dipole ($+2.0$) and
+dipole–dipole-like ($-0.5$) terms, the rest is negligible, and the sum ($-3.53$) matches SAPT(DFT) ($-3.55$).
+"""),
+md(r"""
 > **Exercise 4.1.** For the distributed model the largest contribution at long range is $l_1+l_2 = 0$, the interaction
 > of the *atomic charges*. For the single-centre model both molecules are neutral, so the first non-zero term is
 > $l_1 + l_2 = 2$ (dipole–dipole). Both add up to the same total. How can that be?
@@ -315,7 +327,12 @@ code(r"""
 hint(r"""
 Copy the last part of the previous cell and replace `s["models"]["mbis"]` by `s["models"]["total"]`. The single-centre
 models each have one site, so the sum over site pairs has a single term.
-""")]
+"""),
+hint(r"""
+The single-centre and distributed expansions share out the same long-range energy differently among the ranks. For
+neutral molecules the single-centre series starts at dipole–dipole; the distributed series starts with large
+charge–charge terms that the higher terms then correct. Far apart, both reach the same total.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -352,6 +369,14 @@ for col, name in enumerate(["water", "formamide"]):
 axes[0, 0].legend(fontsize=8); plt.tight_layout(); plt.show()
 """),
 md(r"""
+**Analysis.** **Water:** beyond $f \approx 1.5$ every model agrees with SAPT(DFT). Closer in, every model is too weakly attractive,
+and the error (lower panel) rises steeply. The distributed charges alone ($L = 0$) do surprisingly well, but they
+overshoot slightly at long range. **Formamide:** the two single-centre curves bracket the reference, one too weak
+($L = 2$) and one too strong ($L = 4$): a first sign that this series is not converging. The distributed models at
+$L = 2$ and 4 agree with each other and approach SAPT(DFT) from above, with an error that grows rapidly at short range.
+Section 7 identifies that error.
+"""),
+md(r"""
 **What:** the same comparison as numbers, at the equilibrium geometry ($f = 1$), for every method.
 **Why:** plots show trends; a table lets you compare methods and ranks quantitatively.
 """),
@@ -372,6 +397,13 @@ for label, kind, L in rows:
             e = interaction_energy(A, B.translate(s["sapt"]["shift_bohr"][i]), lmax=L)
         line += f"{e * KJ:13.3f}"
     print(line)
+"""),
+md(r"""
+**Analysis.** For water every distributed model gives $-25.7 \pm 0.1$ kJ/mol at $L = 4$, about 8 kJ/mol less attractive than
+SAPT(DFT). The methods agree to 0.1 kJ/mol at $L = 4$ even though their charges alone ($L = 0$) differ by 2.3 kJ/mol:
+what one method puts in the charges, another puts in the higher moments. For formamide the distributed models again
+agree with one another ($-78.3$ to $-78.9$) and miss about 28 kJ/mol. The single-centre column behaves differently, and
+the next part looks at it closely.
 """),
 md(r"""
 ### A false alley: is the single-centre model better for formamide?
@@ -456,6 +488,10 @@ hint(r"""
 as a matrix. Then use `np.sum(qA[:, None] * qB[None, :] / r_ab)`. Remember to translate B first:
 `B.translate(s["sapt"]["shift_bohr"][i])`.
 """),
+hint(r"""
+Writing the charge–charge sum yourself shows what $L = 0$ means: a double loop over the sites with $q_aq_b/R_{ab}$, nothing
+more. Every higher term has the same structure, with the interaction function $T$ in place of $1/R$.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 > **Exercise 5.4 (Your turn).** Recompute the water and formamide energies at $f = 1$ with the other truncation scheme,
 > `truncation="total", L=5` (all terms up to $R^{-6}$), and compare with the default (`per_site`, $L = 4$).
@@ -467,6 +503,10 @@ hint(r"""
 `interaction_energy(A, B_shifted, truncation="total", L=5)`. The models hold moments up to rank 4, so with
 `truncation="total"` the terms kept are those with $l_1, l_2 \le 4$ and $l_1 + l_2 \le 5$.
 """),
+hint(r"""
+When an expansion has converged, the way it is truncated hardly matters. When it has not, the truncation scheme
+changes the answer, which is itself a warning sign.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 ### Convergence with rank at fixed separation
 
@@ -494,7 +534,7 @@ for ax, name in zip(axes, ["water", "formamide"]):
 axes[1].legend(fontsize=7, ncol=2); plt.tight_layout(); plt.show()
 """),
 md(r"""
-Both distributed models converge quickly with rank, and to nearly the same value, but **not to zero error** at short
+**Analysis.** Both distributed models converge quickly with rank, and to nearly the same value, but **not to zero error** at short
 range: they converge to the wrong answer. That remaining difference cannot be fixed by more ranks. It is the penetration energy (Section 7).
 
 **Which atom pairs matter?** **What:** the distributed energy of the water dimer at equilibrium split into site pairs.
@@ -509,6 +549,12 @@ print("MBIS, L = 4, kJ/mol      " + "".join(f"{'B:' + b:>10s}" for b in B.labels
 for a, row in zip(A.labels, P):
     print(f"{'A:' + a:24s} " + "".join(f"{v:10.3f}" for v in row))
 print(f"sum = {P.sum():.3f} kJ/mol")
+"""),
+md(r"""
+**Analysis.** The site-pair terms are large and of both signs: $+367$ kJ/mol between the two oxygens, about $-150$ to $-270$ between O
+and H, and $+68$ to $+110$ between hydrogens. The total, $-25.7$ kJ/mol, is a small remainder of large cancelling
+contributions. This is why the total converges well while individual pair terms depend strongly on the partitioning:
+moving charge between atoms changes many pairs, in compensating ways.
 """)]
 
 # =============================================================================
@@ -561,7 +607,7 @@ axes[0].set_ylabel(r"$|U_{\rm SC}(L) - U_{\rm DM}|$ / kJ mol$^{-1}$")
 plt.tight_layout(); plt.show()
 """),
 md(r"""
-For formamide the atoms lie up to 2 Å from the COM, so $r_A + r_B \approx 4$ Å, larger than the equilibrium COM–COM
+**Analysis.** For formamide the atoms lie up to 2 Å from the COM, so $r_A + r_B \approx 4$ Å, larger than the equilibrium COM–COM
 distance of 3.2 Å. Near equilibrium the single-centre series **diverges**: adding ranks makes it worse, without limit
 (hundreds or thousands of kJ/mol at $L = 12$). Beyond $R \approx 4$ Å it converges, to the distributed result. The
 distributed expansion is not affected, because its "spheres" are atomic in size.
@@ -594,7 +640,11 @@ code(r"""
 hint(r"""
 Copy the cell above and change `"mbis"` to another method (and `LBIG` if you like). Ask whether the *convergence
 criterion* $R > r_A + r_B$ depends on the method.
-""")]
+"""),
+hint(r"""
+Whether the expansion converges is decided by the positions of the sites, not by the partitioning method. The method
+changes the size of the terms, not the radius of convergence.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -730,7 +780,7 @@ for (name, method), beta in fits.items():
           f"  fitted beta = {beta:.2f} bohr^-1;  2*sqrt(2I) = {2 * np.sqrt(2 * I):.2f} bohr^-1")
 """),
 md(r"""
-What the numbers say:
+**Analysis.**
 
 * **Sign.** $E_{\rm pen}$ is *negative*: the true electrostatic interaction is **more attractive** than the multipole
   model predicts.
@@ -759,6 +809,11 @@ hint(r"""
 Loop over `METHODS` and over the three values of $f$; for each, `E_pen = s["E1"][i] - interaction_energy(A, B.translate(sh))`.
 For the second question, remember that all methods agree at long range, but at short range they cannot all be "right".
 """),
+hint(r"""
+The penetration energy is defined relative to a model, so its value depends a little on the partitioning. Its size,
+about a quarter of $E^{(1)}_{\rm elst}$ at equilibrium, its sign and its exponential decay are properties of the
+molecules, and every method agrees on them.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 > **Exercise 7.2 (Your turn).** Check the H–H formula numerically, from the two terms of
 > $E^{(1)}_{\rm elst} = Z_A V_B(R) - \int \rho^e_A V_B$, with $\rho^e_A(r) = e^{-2r}/\pi$ and $V_B(r) = (1 + 1/r)e^{-2r}$.
@@ -775,6 +830,11 @@ Make grids `d = np.linspace(1e-6, 15, 3000)` and `c = np.linspace(-1, 1, 801)` (
 integrate twice with `np.trapezoid` (older numpy: `np.trapz`). $V_B$ has a $1/d$ singularity at nucleus B; the factor
 $d^2$ of the volume element cancels it only if the coordinates are centred on B.
 """),
+hint(r"""
+For two hydrogen atoms the multipole energy is zero at every distance, so $E^{(1)}_{\rm elst}$ is all penetration. The
+nuclear term wins at very short range and the electron term at intermediate range. Numerically, the choice of
+coordinates (centring on the singularity) decides the accuracy.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 > **Exercise 7.3.** Repeat the fit with the smaller basis set: set `BASIS = "aug-cc-pvdz"` in the set-up cell and rerun.
 > How does $\beta$ change for each dimer? Why does the basis set matter most for neon?
@@ -905,6 +965,10 @@ for name in ("water", "formamide"):
         print(f"  {name:9s} f = {fval}: " + "   ".join(f"{CMP_STYLE[m][2]:5s} {d * KJ:+6.2f}" for m, d in zip(CMP, row)))
 """),
 md(r"""
+**Analysis.** For water, rank 4 adds at most 0.1 kJ/mol for every method, at every distance. For formamide it still adds 0.7–2.4
+kJ/mol near equilibrium. That is about twice as much for MBIS as for L-ISA and ISA, which agree closely with each other.
+"""),
+md(r"""
 **Measure 2: the potential, rank by rank, on molecular surfaces.** **What:** the root-mean-square contribution of the
 rank-$l$ atomic moments to the potential on surfaces at 1.4 and 2.0 times the van der Waals radii of monomer A
 (`multipole_potential(..., by_rank=True)`). **Why:** this measures each monomer on its own, without a partner, in the
@@ -941,6 +1005,12 @@ axes[0].set_ylabel(r"rms of the rank-$l$ potential / m$E_h\,e^{-1}$"); axes[1].l
 plt.tight_layout(); plt.show()
 """),
 md(r"""
+**Analysis.** The rank-$l$ contribution to the potential falls with $l$ on both surfaces, by more than two orders of magnitude
+from $l = 0$ to 4 for water, and more slowly for formamide, where it flattens between $l = 2$ and 3. At $l = 4$ MBIS lies
+above L-ISA and ISA, which coincide. On the $2.0\times$ vdW surface every contribution is smaller and falls off faster:
+the higher ranks matter only close to the molecule.
+"""),
+md(r"""
 **Measure 3: the atoms themselves.** **What:** $|Q_l|$ of each atom of formamide for the three methods.
 **Why:** the energy and the potential are sums over atoms; this shows which atoms are responsible for slow convergence.
 """),
@@ -952,7 +1022,7 @@ for a, lab in enumerate(A_by["mbis"].labels):
                                for m in CMP))
 """),
 md(r"""
-**What the three measures say** (aug-cc-pVTZ, L-ISA with the set2 basis):
+**Analysis: what the three measures say** (aug-cc-pVTZ, L-ISA with the set2 basis):
 
 * **L-ISA is nearly ISA.** With the set2 basis, L-ISA and ISA agree closely on every measure: charges to 0.001 $e$,
   rank magnitudes to 0.02 except the carbon hexadecapole (0.86 against 0.75), and energies to 0.02 kJ/mol. The comparison below is therefore
@@ -987,6 +1057,11 @@ hint(r"""
 `CMP = ["mbis", "lisa", "isa", "gisa"]` and `CMP_STYLE["gisa"] = ("C1", "D", "GISA")`, then rerun the three cells. Look at
 the H rows of Measure 3 and at rank 4 in Measure 2.
 """),
+hint(r"""
+Increments of the energy at one geometry can hide large atomic moments whose contributions cancel. GISA's small
+Gaussian basis gives the hydrogens large hexadecapoles, yet its $L = 3 \to 4$ energy change is the smallest. Look at
+the moments and the potential as well as the energy.
+""", label="Analysis (open after you have tried the exercise)"),
 md(r"""
 > **Exercise 9.2.** Most force fields keep only charges, or charges and dipoles. Which of MBIS and L-ISA gives the better
 > energy for the formamide dimer at $f = 1$ and $f = 1.5$ when truncated at $L = 0$, 1 and 2? Is the "better converged"
@@ -1074,7 +1149,7 @@ for name in names:
             print(f"   {label:16s}" + "  ".join(f"{(E - res['SAPT(DFT)'])[i]:8.2f}" for i in idx))
 """),
 md(r"""
-What the comparison shows (aug-cc-pVTZ, $L = 4$):
+**Analysis** (aug-cc-pVTZ, $L = 4$).
 
 * **Most of the penetration energy is the overlap of spherical atoms.** At equilibrium the distributed multipoles miss
   8.2 kJ/mol for water and 28 kJ/mol for formamide. With the parameter-free penetration term the error is 0.3 (MBIS) and
@@ -1106,6 +1181,11 @@ literature, see refs. [10–12] and Notebook 2, Section 9.
 code(r"""
 # Your turn (Exercises 10.1-10.2)
 """),
+hint(r"""
+The penetration term corrects overlap, not truncation, so it pays off only once the multipoles have converged. The
+pro-atoms that describe the penetration best are not the same for every system. A pro-atom that is too diffuse
+(GISA) over-corrects everywhere.
+""", label="Analysis (open after you have tried the exercise)"),
 ]
 
 cells += [md(r"""
