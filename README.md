@@ -8,10 +8,16 @@ charge distributions**:
 2. **Notebook 2** (in preparation): how well each model reproduces the electrostatic potential.
 3. **Notebook 3:** electrostatic interaction energies of dimers compared with SAPT(DFT); where single-centre
    expansions diverge; the penetration energy.
+4. **Notebook 4:** building your own workflows with the support code (`dmtools`): models from scratch, file
+   formats, transformations, potentials and energies, scans, and worked workflows (an angular scan, a new S22
+   dimer, a cation-binding map, exchange with GDMA/ORIENT); writing and testing your own functions.
+
+Each notebook contains "false alleys": short episodes in which students predict a result, meet an apparent
+contradiction, and are led out of it (see `docs/plans/08_false_alleys.md`).
 
 Notation and conventions follow A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (OUP, 2013).
 
-> **Status (December 2026):** under development. The support package and Notebooks 1 and 3 work; Notebook 2,
+> **Status (December 2026):** under development. The support package and Notebooks 1, 3 and 4 work; Notebook 2,
 > the optional SAPT(DFT) notebook and the stored reference data are being prepared.
 
 ---

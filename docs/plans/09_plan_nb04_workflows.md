@@ -40,3 +40,11 @@ Runs from stored data; Psi4 and horton-part are needed only for the parts marked
 ## Data and code needed
 Stored aVDZ data (in the repository); `data/examples`; nothing new in `dmtools` except, perhaps, small convenience
 functions found to be missing while writing (added with tests).
+
+## Status (1 December 2026)
+
+Built: `notebooks/_build/build_nb04.py` → `notebooks/04_workflows_with_dmtools.ipynb` (71 cells), all nine sections.
+Changes from the outline: workflow (c) uses the potential (cation probe) with a dipolar probe as Exercise 7.3, plus a
+cut on circles about O; workflow (d) compares GDMA, BS-ISA and MBIS through rank magnitudes (frame-independent).
+Runs in precomputed mode in about 2 s; workflow 7(b) runs the methane dimer only in compute mode (not yet tested
+with Psi4). Solutions verified by execution. One library change: `SiteMultipoles.total` now accepts lmax > model.lmax.

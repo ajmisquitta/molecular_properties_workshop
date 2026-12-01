@@ -125,7 +125,17 @@ Notebook 3:  interaction.interaction_energy(A, B.translate(shift))  vs  SAPT E(1
 * **Moments from Psi4.** OEProp moments are taken about (0, 0, 0) and moved exactly to the COM with
   `moments.shift`. Psi4's PROPERTIES_ORIGIN option is not used.
 * **AIM weights at arbitrary points** (`horton_driver.aim_weights_at`). MBIS uses its Slater shells; GISA and L-ISA
-  use the analytic basis expansion; ISA uses horton-part's radial spline.
+  use the analytic basis expansion; ISA uses horton-part's radial spline; Becke uses `becke_weights_at`.
+* **Becke partitioning** (`method="becke"`, horton-part's `BeckeWPart`). Not a stockholder method: the weights are
+  Becke's fuzzy cells, built from nuclear positions and Bragg–Slater radii (0.35 Å for H) only. It is a teaching
+  counter-example (it passes the sum rule exactly but gives slowly convergent atomic expansions; NB1 §8.1).
+  `becke_weights_at` re-implements the weights in numpy (equal to qc-grid's to 1e-15; tested), so they can be
+  plotted without horton-part. `NON_STOCKHOLDER` lists methods without pro-atoms.
+* **Stockholder weights in precomputed mode** (`stockholder_weights_from_profiles`): w_a = rho0_a / sum_b rho0_b
+  from the pro-atom profiles stored in `meta["proatoms"]`, interpolated in log(rho); agrees with the live
+  horton-part object to plotting accuracy (tested).
+* **Totals beyond the stored rank.** `model.total(origin, lmax)` with lmax > model.lmax pads the sites with zero
+  higher moments first (point charges still have a dipole about another origin).
 
 ## 6. File formats
 
@@ -175,6 +185,8 @@ Run `pytest` from the repository root. Tests that need Psi4 or horton-part skip 
 
 * **A new partitioning method:** add it to `horton_driver.METHODS` (name -> horton-part class) and to the
   `--methods` choices in `scripts/run_monomer.py`. The sum-rule check in `run_monomer.py` validates it automatically.
+* **A method on an existing density:** `scripts/partition_fchk.py <fchk> --methods ...` partitions a stored fchk
+  without rerunning Psi4 (used for the Becke moments).
 * **A new molecule or dimer:** add monomer XYZ files in the dimer frame, run `scripts/run_monomer.py` for each
   monomer and `scripts/run_sapt_scan.py` for the dimer. `data/xyz/s22/README.md` has worked commands.
 * **A notebook change:** edit `notebooks/_build/build_nbXX.py` and run it; do not edit the generated `.ipynb`.

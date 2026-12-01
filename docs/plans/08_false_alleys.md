@@ -25,3 +25,11 @@ Status legend: ✓ material already exists (only the framing is new); + needs ne
 
 **Suggested first set:** 2, 5, 6 and 8 (the strongest contradictions), then 1, 3, 4, 7 and 11 (reframing of existing
 material), and 10 with NB2. Number 2 needs Becke partitioning added to the pipeline (horton-part's `BeckeWPart`).
+
+## Status (1 December 2026)
+
+Implemented: **2** (NB1 §8.1, with stored Becke moments and Exercise 8.2), **5** (NB3 end of §5, resolved in §6;
+the re-expanded single-centre series for formamide gives −106.1 kJ/mol at L = 5, within 1 kJ/mol of SAPT(DFT), then
+diverges), **6** and **8** (NB3 start of §7; Exercise 7.2 now checks the H–H formula numerically). While writing 6 the
+Gauss's-law paragraph of NB3 was corrected: A's *nucleus* in B's potential is repelled; A's *electrons* are attracted.
+Still to do: 1, 3, 4, 7, 11 (reframing of existing exercises), 9 (needs aVTZ data), 10 (NB2).

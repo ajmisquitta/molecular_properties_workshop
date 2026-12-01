@@ -220,3 +220,13 @@ def test_extend_pads_with_zeros_and_total_matches_point_charges():
     np.testing.assert_allclose(big.total(np.zeros(3)).Q[0], M.point_charge_moments(q, p, lmax=6), atol=1e-10)
     with pytest.raises(ValueError):
         big.extend(3)
+
+
+def test_total_beyond_site_rank_uses_zero_higher_moments():
+    """A charges-only model still has a molecular dipole and quadrupole about another origin."""
+    pos = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
+    m = SiteMultipoles.from_point_charges([1.0, -1.0], pos, lmax=0)
+    t = m.total([0.0, 0.0, 0.0], lmax=2)
+    assert t.lmax == 2
+    assert np.isclose(t.Q[0, 1], 2.0)                    # Q10 = sum q z = 2
+    assert np.allclose(t.Q[0], m.extend(2).total([0, 0, 0], 2).Q[0])

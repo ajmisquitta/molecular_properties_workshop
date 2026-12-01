@@ -986,6 +986,7 @@ from several stockholder methods, all in one frame and in Stone's convention. Th
 * **Notebook 2** asks how well each model reproduces the electrostatic *potential* around the molecule.
 * **Notebook 3** asks how well they reproduce the electrostatic *interaction energy* of two molecules,
   compared with SAPT(DFT), and introduces the **penetration energy**.
+* **Notebook 4** opens up the support code, so that you can build workflows of your own from these models.
 
 ### Further exercises
 
@@ -1090,9 +1091,10 @@ for m in ("becke", "mbis"):
 With the aug-cc-pVDZ data: Becke gives $-21.6, -41.3, -67.7, -86.3, -83.2$ kJ/mol for $L = 0 \dots 4$; MBIS gives
 $-70.2, -66.7, -72.8, -77.5, -79.2$ (SAPT(DFT): $-106.7$). The conclusion is the same, and more striking: the Becke
 series is still changing by several kJ/mol per rank at $L = 4$, and its charges give a third of the energy. The
-largest Becke hexadecapoles are on N and C ($|Q_4| \approx 1.9$ and $1.8\,e\,a_0^4$). These heavy atoms are
-bonded to three neighbours each, so their cells are cut by three boundaries placed by the radii alone, and much of
-the bonding density ends up in a lopsided cell. Oxygen, with one neighbour, fares better.
+largest Becke hexadecapoles are on N and C ($|Q_4| \approx 1.9$ and $1.8\,e\,a_0^4$). For N this is more than three
+times the MBIS value (0.57); C has a large hexadecapole in MBIS too (1.55), a genuine feature of its trigonal bonding.
+The Becke cells of N and C are each cut by three boundaries placed by the radii alone, and much of the bonding
+density lands in lopsided pieces.
 """),
 solution("9.0", r"""
 * The crossover $w_{\rm H} = \tfrac12$ lies about 0.8 Å from O, well beyond the bond midpoint (0.48 Å). Close to the

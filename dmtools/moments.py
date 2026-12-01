@@ -321,9 +321,14 @@ class SiteMultipoles:
         """Single-centre model: all site moments shifted to `origin` and summed.
 
         Exact up to lmax (default self.lmax); this is how distributed moments
-        are checked against the total moments of the molecule.
+        are checked against the total moments of the molecule. lmax may exceed
+        self.lmax: the missing site moments are taken as zero (see extend), and
+        the lower site moments still generate higher moments about the origin
+        (e.g. point charges give a molecular dipole, quadrupole, ...).
         """
         lmax = self.lmax if lmax is None else lmax
+        if lmax > self.lmax:
+            return self.extend(lmax).total(origin, lmax, label)
         origin = np.asarray(origin, dtype=float)
         Qtot = np.zeros(h.ncomp(lmax))
         for pos, Q in zip(self.positions, self.Q):
