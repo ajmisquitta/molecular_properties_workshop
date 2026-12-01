@@ -42,7 +42,9 @@ You will see three regimes:
 4. Along a line: power laws and penetration
 5. On the molecular surface: a number for each model
 6. Formamide: where the single-centre expansion fails
-7. Summary
+7. Discussion
+8. Summary
+9. Advanced: adding an explicit penetration term
 
 Everything runs from stored data (`data/esp/`, made with `scripts/esp_data.py`). Prerequisite: Notebook 1.
 """),
@@ -76,6 +78,29 @@ $|\mathbf r - \mathbf O| > |\mathbf r' - \mathbf O|$, that is, outside every bit
 * A **distributed** expansion has one small sphere for each atom instead of one large sphere for the molecule, so it
   converges much closer to the molecule [2]. Its penetration error remains, because the atoms' densities have no edges
   either.
+"""),
+md(r"""
+### An exact example: the hydrogen atom
+
+For a hydrogen atom everything can be done by hand. The 1s density is $\rho(r) = e^{-2r}/\pi$ (atomic units). By
+Gauss's law, the electrons inside radius $r$ act as a point charge at the nucleus, and those outside contribute a
+constant potential. Doing the two integrals gives the potential of the atom (nucleus plus electron)
+$$V_{\rm H}(r) = \left(1 + \frac1r\right) e^{-2r} .$$
+Now expand it in multipoles. The atom is neutral, so $Q_{00} = 0$, and it is spherical, so every higher moment
+vanishes too. **The multipole expansion of $V_{\rm H}$ is zero at every rank**, but $V_{\rm H}$ is not zero. All of it
+is penetration: it is the potential of the part of the electron cloud that lies beyond the point $r$, and it decays as
+$e^{-2r}$, like the density itself.
+
+The same argument holds for any atom in a molecule. Its spherical part produces the potential of its net charge,
+$q_a/r$, plus a positive, exponentially decaying term from the charge beyond $r$. Its non-spherical parts add the
+higher multipoles and their own penetration terms. Consequences:
+
+* the multipole expansion of the potential can be exact only *outside* the charge distribution, and a molecular density
+  has no outside;
+* the electrostatic energy of two molecules, $E^{(1)}_{\rm elst} = \sum_b Z_b V_A(\mathbf R_b) - \int \rho_B V_A\,d^3r$,
+  therefore differs from any multipole model wherever the densities overlap, and they always overlap a little. The
+  difference, the **penetration energy**, decays exponentially with the separation. For two hydrogen atoms the
+  multipole energy is zero at every distance, while $E^{(1)}_{\rm elst}$ is not (Notebook 3, Section 7, works it out).
 """),
 md(r"""
 ## 2. The stored data
@@ -169,6 +194,26 @@ agrees with the exact potential to about $10^{-3}$ kJ/mol/$e$. Along this line (
 octupole term is larger than the quadrupole term: the component of water's quadrupole along its axis is small. We
 will meet this again in Section 4.
 
+**What:** the potential of a hydrogen atom from the formula of Section 1 and by numerical integration of the 1s
+density. **Why:** a second check, and a look at the size of a potential that no multipole model contains.
+"""),
+code(r"""
+from scipy.integrate import cumulative_trapezoid
+
+r = np.linspace(0.05, 6.0, 300)                                    # bohr
+rp = np.linspace(1e-6, 30.0, 300001); rho_H = np.exp(-2 * rp) / np.pi
+inside = cumulative_trapezoid(4 * np.pi * rp**2 * rho_H, rp, initial=0)          # electrons within rp
+outside = cumulative_trapezoid((4 * np.pi * rp * rho_H)[::-1], -rp[::-1], initial=0)[::-1]   # int_rp^inf 4 pi r' rho dr'
+V_num = 1 / r - np.interp(r, rp, inside) / r - np.interp(r, rp, outside)
+V_H = (1 + 1 / r) * np.exp(-2 * r)
+print(f"largest difference between the formula and the numerical integral: {np.max(np.abs(V_num - V_H)):.1e} hartree")
+fig, ax = plt.subplots(figsize=(5.5, 3.6))
+ax.semilogy(r * BOHR_TO_ANGSTROM, V_H * KJ, "k", label=r"$V_{\rm H} = (1 + 1/r)\,e^{-2r}$")
+ax.semilogy(r * BOHR_TO_ANGSTROM, np.exp(-2 * r) / np.pi * 1e3, "C0--", label=r"$\rho$ × 1000 (a.u.)")
+ax.set(xlabel="distance from the nucleus / Å", ylabel="kJ/mol per e", title="H atom: every multipole is zero")
+ax.legend(); plt.tight_layout(); plt.show()
+"""),
+md(r"""
 ## 3. Maps in the plane of the water molecule
 
 **What:** the exact potential in the molecular plane, and the error $\Delta V_L = V_L - V$ of the single-centre model at
@@ -387,7 +432,31 @@ carbon (site 0). Compare `surface_table(form, {"SC (COM)": fmodels["SC"], "SC (C
 a dictionary of models.
 """),
 md(r"""
-## 7. Summary
+## 7. Discussion
+
+* **Why multipole models cannot reproduce $E^{(1)}_{\rm elst}$.** The hydrogen atom (Section 1) is the cleanest case:
+  every moment is zero, so every multipole model gives zero potential and zero energy, while the exact potential and
+  the exact electrostatic energy of two overlapping atoms are not zero. For molecules the same thing happens on top of
+  the multipole part. The surface statistics of Sections 5 and 6 show it: the distributed models stop improving at
+  about 8–9 kJ/mol/$e$ on the molecular surface, whatever the rank. Adding ranks cannot remove an error that is not a
+  truncation error.
+* **Neon** is the molecular analogue of the hydrogen atom: all its moments vanish and its potential is all
+  penetration. Its plot stops at 4 Å for a numerical reason. Beyond about 4.5 Å the exact potential is below
+  $10^{-6}$ kJ/mol/$e$. It is then a small difference between the nuclear term ($Z/r$) and the electronic integrals,
+  each of order $10^{2}$–$10^{3}$ kJ/mol/$e$, and the analytic integrals over the Gaussian basis are not accurate to
+  that many digits, so the computed potential becomes noise and changes sign. The density itself has no such
+  problem (no cancellation), which is why it can be plotted further out. Physically, the neon potential is positive at
+  every distance.
+* **Where does the penetration error live?** Inside and near the molecular surface (the maps of Sections 3 and 6). At
+  the contact distances of molecules in a crystal or a liquid that is exactly where neighbouring atoms are. That is why
+  the penetration energy is a quarter of the electrostatic energy of the water dimer (Notebook 3).
+* **What can be done about it?** The multipole model describes the potential outside the atoms; what it misses is
+  the potential of the charge that overlaps. The hydrogen formula suggests the fix: if each atom's density is known
+  in a simple form, its penetration potential can be added explicitly. The advanced Section 9 does this with the
+  MBIS atoms.
+"""),
+md(r"""
+## 8. Summary
 
 * The exact potential of a molecule is the reference against which multipole models can be tested, at any point.
 * Far away every model converges, with errors falling as $s^{-(L+2)}$.
@@ -396,8 +465,113 @@ md(r"""
 * Close to and inside the molecular surface no model is exact: the remaining error is **penetration**, which decays
   exponentially with distance and does not depend on the rank.
 * MBIS and L-ISA give the same picture for the potential. Notebook 5 asks how to tell them apart.
+* The missing penetration can be added explicitly from the atoms' own densities (Section 9).
 
 **Next:** Notebook 3 (interaction energies and the penetration energy).
+"""),
+]
+
+# =============================================================================
+cells += [md(r"""
+## 9. Advanced: adding an explicit penetration term
+
+**The idea.** Write the potential of each atom as its multipole potential *plus* the penetration potential of its
+spherical density. If the spherical density is a sum of Slater functions, normalised shells
+$N_k \zeta_k^3 e^{-\zeta_k r}/(8\pi)$ with $N_k$ electrons each, the hydrogen calculation of Section 1 generalises to
+$$V_a(r) = \frac{q_a}{r} + \sum_k N_k \left(\frac1r + \frac{\zeta_k}{2}\right) e^{-\zeta_k r} + (\text{multipoles of rank} \ge 1),$$
+where the first two terms are the exact potential of the nucleus and the spherical electron cloud. For a hydrogen atom
+($q = 0$, one shell, $N = 1$, $\zeta = 2$) this is exactly $V_{\rm H}$. The penetration term needs no new
+parameters: **MBIS already describes each atom as a sum of Slater shells** (Notebook 1), and the stored MBIS models
+carry them (`meta["proatoms"]["mbis_shells"]`, pairs $(N_k, \zeta_k)$). We scale the shell populations so that they
+add up to the atom's electron count $Z_a - q_a$.
+
+**What:** the rms error on the molecular surface and the van der Waals shells of the MBIS multipole model, with and
+without this penetration term, and the neon potential compared with its penetration term. **Why:** to see how much of
+the penetration error is the spherical part of the atoms, and how far a model built from the atoms' own densities goes.
+"""),
+code(r"""
+import json
+
+def mbis_shells(stem):
+    # the MBIS Slater shells (N_k, zeta_k) of each atom, from the stored model
+    meta = json.loads((ROOT / "data/precomputed" / f"{stem}_mbis.json").read_text())["meta"]
+    return meta["proatoms"]["mbis_shells"], np.array(meta["site_Z"], dtype=float)
+
+def penetration_potential(model, shells, Z, points, scale=1.0):
+    # sum over atoms and shells of N_k (1/r + zeta_k/2) exp(-zeta_k r); `scale` multiplies every exponent (Exercise 9.1)
+    V = np.zeros(len(points))
+    for a in range(model.nsite):
+        r = np.linalg.norm(points - model.positions[a], axis=1)
+        N = np.array([n for n, _ in shells[a]])
+        N = N * (Z[a] - model.Q[a, 0]) / N.sum()                 # electrons of the atom in this model
+        for n, (_, zeta) in zip(N, shells[a]):
+            zeta = zeta * scale
+            V += n * (1 / r + zeta / 2) * np.exp(-zeta * r)
+    return V
+
+def with_penetration_table(stem, d):
+    m = load_model(stem, "MBIS")
+    shells, Z = mbis_shells(stem)
+    sets = [("surface", d["iso_verts"], d["iso_V"])] + \
+           [(f"k = {k:.1f}", d[f"shell_{k:.1f}_points"], d[f"shell_{k:.1f}_V"]) for k in d["shell_factors"]]
+    print(f"{stem}: rms error, kJ/mol/e      MBIS, L = 2    + penetration      MBIS, L = 4    + penetration")
+    for label, P, V in sets:
+        e = errors(m, P, V)
+        Vp = penetration_potential(m, shells, Z, P) * KJ
+        print(f"   {label:24s}{rms(e[:, 2]):12.2f}{rms(e[:, 2] + Vp):17.2f}{rms(e[:, 4]):17.2f}{rms(e[:, 4] + Vp):17.2f}")
+
+with_penetration_table(WATER, water)
+with_penetration_table(FORMAMIDE, form)
+
+shells_ne, Z_ne = mbis_shells(NEON)
+m_ne = load_model(NEON, "MBIS")
+Vp_ne = penetration_potential(m_ne, shells_ne, Z_ne, neon["line_points"])
+fig, ax = plt.subplots(figsize=(5.5, 3.6))
+ax.semilogy(sn[near], neon["line_V"][near] * KJ, "k", label="exact $V$")
+ax.semilogy(sn[near], Vp_ne[near] * KJ, "C3--", label="MBIS penetration term")
+ax.set(xlabel="distance from the nucleus / Å", ylabel="kJ/mol per e", title="Ne")
+ax.legend(); plt.tight_layout(); plt.show()
+"""),
+md(r"""
+What the numbers show:
+
+* On the molecular surface the penetration term removes most of the floor: from 7.9 to 2.9 kJ/mol/$e$ for water and
+  from 9.2 to 2.6 for formamide (MBIS, $L = 4$). The remaining error is the penetration of the non-spherical parts of the
+  atoms, which this model leaves out.
+* Further out the term fades, as it should; at $k = 2.5$ it changes nothing.
+* For neon the term has the right form and size close in, but it falls off too fast: the outermost MBIS exponent,
+  3.25 bohr$^{-1}$, is larger than the decay rate of the real density (Notebook 5, Section 9).
+
+**From the potential to the energy.** To build a model of $E^{(1)}_{\rm elst}$ the same idea is applied to pairs of
+atoms. The charge–charge interaction of two atoms becomes the Coulomb energy of two nuclei plus two Slater clouds,
+known in closed form, and the multipole terms of higher rank can be damped in a similar way. Such models are widely
+used, with parameters fitted to potentials or energies or, as here, taken from the AIM densities. Starting points:
+
+* the charge-penetration correction of the effective fragment potential (EFP) method, by Freitag, Gordon, Jensen and
+  Stevens [4] and by Slipchenko and Gordon [5];
+* damping functions for the electrostatic energy and their relation to the penetration energy, by Stone [6];
+* the "charge = core + Slater shell" models of Piquemal, Gresh and co-workers (SIBFA) [7] and of Ponder, Ren and
+  co-workers (AMOEBA) [8, 9];
+* models whose density parameters come directly from AIM densities: the MEDFF force field built on MBIS [10], and the
+  ISA-based force fields of Van Vleet, Misquitta, Stone and Schmidt [11];
+* density-based models that avoid multipoles altogether, such as GEM [12].
+
+> **Exercise 9.1.** The penetration term uses MBIS's exponents. Multiply all of them by a factor between 0.8 and 1.05
+> (the `scale` argument) and find the factor that minimises the error on the water surface. Notebook 5, Section 9 found
+> that MBIS's outermost exponents are 25–45 % larger than the asymptotic decay rate $2\kappa$ of the density. Does
+> moving them towards $2\kappa$ help here? Why or why not?
+
+> **Exercise 9.2.** Notebook 3, Further exercise 2 asks you to turn this model into one for $E^{(1)}_{\rm elst}$ of the
+> water dimer. Do it, using the closed form for the Coulomb energy of two Slater clouds (or a numerical integral, as
+> in Notebook 3, Exercise 7.2), and compare with the penetration energy of Notebook 3.
+"""),
+code(r"""
+# Your turn (Exercises 9.1-9.2)
+"""),
+hint(r"""
+For 9.1:
+`[rms(errors(m, water["iso_verts"], water["iso_V"])[:, 4] + penetration_potential(m, shells, Z, water["iso_verts"], s) * KJ) for s in scales]`
+with `m = load_model(WATER, "MBIS")` and `shells, Z = mbis_shells(WATER)`.
 """),
 ]
 
@@ -466,6 +640,22 @@ No origin rescues it. Any sphere about a single origin that contains the whole m
 where the surface lies, so part of the surface is always inside the sphere of divergence. Distributing the expansion
 over the atoms is the only way to make every sphere small.
 """),
+solution("9.1", r"""
+```python
+m = load_model(WATER, "MBIS"); shells, Z = mbis_shells(WATER)
+P, V = water["iso_verts"], water["iso_V"]
+e4 = errors(m, P, V)[:, 4]
+for scale in (0.8, 0.85, 0.9, 0.95, 0.975, 1.0, 1.025, 1.05):
+    print(scale, rms(e4 + penetration_potential(m, shells, Z, P, scale) * KJ))
+```
+The error is smallest near a factor of 0.975 (2.6 kJ/mol/$e$, against 2.9 with MBIS's own exponents). It rises steeply
+for smaller factors: 6.2 at 0.9 and 20 at 0.8, which would bring the outer exponents close to $2\kappa$. So moving
+towards the asymptotic decay rate makes the model much *worse*. The potential on the molecular surface is set by the
+density 1–3 Å from the nuclei. That region is not asymptotic, and its effective decay rate is close to MBIS's fitted
+exponent (Notebook 5, Section 9). A penetration model needs the right density where molecules overlap, not the right
+asymptote. The two would matter differently for a property dominated by the far tail, such as the exchange-repulsion of
+weakly bound atoms at long range.
+"""),
 md(r"""
 ## References
 
@@ -476,6 +666,22 @@ md(r"""
    single-centre and distributed expansions). <!-- CHECK-REF -->
 3. C. M. Breneman and K. B. Wiberg, *J. Comput. Chem.* **11**, 361 (1990) (CHELPG; van der Waals shells for the
    potential). <!-- CHECK-REF -->
+4. M. A. Freitag, M. S. Gordon, J. H. Jensen and W. J. Stevens, *J. Chem. Phys.* **112**, 7300 (2000) (EFP: charge
+   penetration). <!-- CHECK-REF -->
+5. L. V. Slipchenko and M. S. Gordon, *J. Comput. Chem.* **28**, 276 (2007) (electrostatic energy in the EFP method;
+   damping and charge penetration). <!-- CHECK-REF -->
+6. A. J. Stone, *J. Phys. Chem. A* **115**, 7017 (2011) (electrostatic damping functions and the penetration energy). <!-- CHECK-REF -->
+7. J.-P. Piquemal, N. Gresh and C. Giessner-Prettre, *J. Phys. Chem. A* **107**, 10353 (2003) (penetration corrections to
+   distributed multipoles, SIBFA). <!-- CHECK-REF -->
+8. Q. Wang, J. A. Rackers, C. He, R. Qi, C. Narth, L. Lagardère, N. Gresh, J. W. Ponder, J.-P. Piquemal and P. Ren,
+   *J. Chem. Theory Comput.* **11**, 2609 (2015) (a general model for charge penetration in force fields). <!-- CHECK-REF -->
+9. J. A. Rackers *et al.*, *J. Chem. Theory Comput.* **13**, 2609 (2017) (charge penetration in AMOEBA). <!-- CHECK-REF -->
+10. S. Vandenbrande, M. Waroquier, V. Van Speybroeck and T. Verstraelen, *J. Chem. Theory Comput.* **13**, 161 (2017)
+    (MEDFF: a force field built on MBIS densities). <!-- CHECK-REF -->
+11. M. J. Van Vleet, A. J. Misquitta, A. J. Stone and J. R. Schmidt, *J. Chem. Theory Comput.* **12**, 3851 (2016)
+    (ISA-based force fields with density-overlap short-range terms). <!-- CHECK-REF -->
+12. G. A. Cisneros, J.-P. Piquemal and T. A. Darden, *J. Chem. Phys.* **125**, 184101 (2006) (GEM: density-fitted
+    electrostatics). <!-- CHECK-REF -->
 """)]
 
 write(HERE.parent / "02_potential_analysis.ipynb", cells)
