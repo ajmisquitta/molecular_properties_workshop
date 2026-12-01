@@ -1,4 +1,9 @@
-"""Build notebooks/01_multipoles_psi4_hortonpart.ipynb.  Run: python notebooks/_build/build_nb01.py"""
+"""Build notebooks/01_multipoles_psi4_hortonpart.ipynb.  Run: python notebooks/_build/build_nb01.py
+
+Conventions for the notebook text: every code cell is preceded by a short "what and why" note; "Your turn"
+cells ask students to write or change code; hints sit directly below each exercise; solutions and references
+are at the end. References carry an invisible <!-- CHECK-REF --> tag (search for it to verify citations).
+"""
 
 from pathlib import Path
 
@@ -12,7 +17,13 @@ cells += [md(r"""
 # Notebook 1: From an XYZ file to total and distributed multipoles
 
 **Distributed multipole models with Psi4 and horton-part.** Notation: A. J. Stone, *The Theory of
-Intermolecular Forces*, 2nd ed. (OUP, 2013), throughout. Atomic units unless stated.
+Intermolecular Forces*, 2nd ed. [1], throughout. Atomic units unless stated.
+
+**Why multipoles?** The electrostatic interaction between molecules is the longest-ranged and often the largest
+part of the intermolecular energy. To model it, for example in a force field, we need a compact description of each
+molecule's charge distribution: its multipole moments. This notebook shows how to obtain them from a quantum-chemical
+calculation, either about a single centre or distributed over the atoms. Notebooks 2 and 3 then test how good these
+models are.
 
 In this notebook you will
 
@@ -23,11 +34,27 @@ In this notebook you will
    several *stockholder* methods (MBIS, L-ISA, ISA, GISA), giving *distributed* multipoles;
 4. check that the distributed moments add up to the total moments, and compare the methods.
 
-**Time:** about 2.5 hours. **Compute:** about a minute per method for water with aug-cc-pVDZ.
+**Time:** about 3 hours. **Compute:** about a minute for water with aug-cc-pVDZ.
+
+**How to use this notebook.** Run the cells in order. Cells marked **Your turn** ask you to write or change code;
+each exercise has a collapsed hint below it, and worked solutions are at the end.
 
 **Two ways to run.** With the full `dmtut` environment the notebook runs everything (`RUN_MODE = "compute"`).
 Without Psi4/horton-part it uses stored results (`RUN_MODE = "precomputed"`) and skips the few cells
 that need a wavefunction. `RUN_MODE = "auto"` picks for you.
+"""),
+md(r"""
+### Set-up
+
+**What:** imports, the choices you can change, and the folders for results. **Why:** everything below reads these
+settings, so changing the molecule (`XYZ`), the basis set or the list of methods here changes the whole notebook.
+
+* `XYZ`: the molecule. Any file in `data/xyz/` works, including the 22 S22 dimers' monomers in `data/xyz/s22/`.
+* `FUNCTIONAL`, `BASIS`: the level of theory. `aug-cc-pvdz` is fast; `aug-cc-pvtz` is better and slower.
+* `LMAX`: the highest multipole rank computed (4 = hexadecapole).
+* `METHODS`: the horton-part partitioning methods to run (Section 6).
+
+In compute mode your results go to `data/moments/`; the stored results in `data/precomputed/` are never overwritten.
 """),
 code(r"""
 import time
@@ -108,7 +135,9 @@ Outside the charge distribution the electrostatic potential is (Stone, eq. 2.4.4
 
 $$V(\mathbf r) = \sum_{l\kappa} Q_{l\kappa}\, I_{l\kappa}(\mathbf r - \mathbf O),\qquad I_{l\kappa}(\mathbf r) = \frac{R_{l\kappa}(\mathbf r)}{r^{2l+1}} .$$
 
-The cell below prints the polynomials $R_{l\kappa}$ for $l\le 2$, generated exactly by `dmtools.harmonics`.
+**What:** print the polynomials $R_{l\kappa}$ for $l\le 2$, generated exactly by `dmtools.harmonics`.
+**Why:** these polynomials *are* the definition of the moments; every number in this notebook is an integral of the
+charge density times one of them. Seeing them makes the link to the Cartesian moments below concrete.
 """),
 code(r"""
 def poly_str(l, m=0, cs=""):
@@ -150,8 +179,11 @@ cells += [md(r"""
 ## 2. From an XYZ file to a Psi4 molecule
 
 An XYZ file contains element symbols and Cartesian coordinates in ångström. `dmtools` stores them in
-bohr. The molecule here is water B, cut from the S22 water dimer: it keeps the coordinates it has
+bohr. The molecule here is water B, cut from the S22 water dimer [2]: it keeps the coordinates it has
 *in the dimer*, which is what we need in Notebook 3.
+
+**What:** print the file, the bond lengths and angle, and the input block that will be given to Psi4.
+**Why:** always look at a geometry before computing with it. The Psi4 block shows exactly how the frame is fixed.
 """),
 code(r"""
 print(XYZ.read_text())
@@ -174,11 +206,24 @@ share one set of axes.
 hint(r"""
 Which quantities in a `SiteMultipoles` object depend on the choice of axes, and which do not? The
 interaction energy of A and B depends on their *relative* position and orientation.
+"""),
+md(r"""
+> **Exercise 2.2 (Your turn).** Load the ammonia monomer A of the S22 ammonia dimer
+> (`data/xyz/s22/s22_01_ammonia_dimer_A.xyz`) as a `Geometry`, print its three N–H bond lengths and its centre of
+> mass in ångström, and print the Psi4 block for it.
+"""),
+code(r"""
+# Your turn (Exercise 2.2)
+"""),
+hint(r"""
+`g = Geometry.from_xyz(ROOT / "data/xyz/s22/s22_01_ammonia_dimer_A.xyz")`. The coordinates are `g.coords` (bohr) or
+`g.coords_angstrom`; N is atom 0. `np.linalg.norm(c[i] - c[0])` is a bond length; `g.center_of_mass()` and
+`g.psi4_string()` do the rest.
 """)]
 
 # =============================================================================
 cells += [md(r"""
-## 3. Level of theory: PBE0 with an asymptotic correction (GRAC)
+## 3. Level of theory: PBE0 [12] with an asymptotic correction (GRAC [3])
 
 Higher multipole moments, and the potential outside the molecule, depend on the *tail* of the density,
 which decays as $e^{-2\sqrt{2I}\,r}$, with $I$ the ionisation potential. Standard functionals have the wrong
@@ -188,6 +233,9 @@ the same correction, so this keeps our monomer densities consistent with the ref
 
 $I$ comes from a $\Delta$SCF calculation (cation minus neutral). The shift is cached, so it is
 computed only once per molecule and basis.
+
+**What:** look up the GRAC shift for this molecule and basis, or compute it with `pd.grac_shift`. **Why:** the
+next SCF calculation needs it, and so does SAPT(DFT); computing it once and caching it keeps them consistent.
 """),
 code(r"""
 grac_mine, grac_stored = MINE / "grac_shifts.json", ROOT / "data/reference/grac_shifts.json"
@@ -209,9 +257,45 @@ print(f"GRAC shift      = {GRAC:.6f} E_h = {GRAC * HARTREE_TO_EV:.3f} eV")
 cells += [md(r"""
 ## 4. Total (single-centre) multipole moments
 
-We run PBE0 + GRAC and ask Psi4 (`oeprop`, `MULTIPOLE(4)`) for the moments. Psi4 reports *raw* Cartesian
-moments $\int\rho\,x^iy^jz^k$ about its origin $(0,0,0)$. `dmtools` converts them exactly to $Q_{l\kappa}$
-(each $R_{l\kappa}$ is a polynomial) and moves them to the COM with the exact shift formula.
+### How we run Psi4
+
+Psi4 [4] is driven from Python. `dmtools.psi4_driver.run_scf` and `total_moments` are thin wrappers; stripped of
+bookkeeping, they do this:
+
+```python
+import psi4
+psi4.set_memory("4 GB"); psi4.set_num_threads(4)
+mol = psi4.geometry(geom.psi4_string())          # molecule block from Section 2 (bohr, fixed frame)
+psi4.set_options({"basis": "aug-cc-pvdz",        # one-electron basis set
+                  "scf_type": "df",              # density-fitted SCF: fast and accurate
+                  "dft_grac_shift": GRAC,        # asymptotic correction (Section 3)
+                  "e_convergence": 1e-10, "d_convergence": 1e-9})
+E, wfn = psi4.energy("pbe0", molecule=mol, return_wfn=True)   # the wavefunction object holds the density
+psi4.oeprop(wfn, "MULTIPOLE(4)", title="DMTUT")  # moments up to rank 4 -> wfn.variable("DMTUT QUADRUPOLE"), ...
+psi4.fchk(wfn, "water.fchk")                     # formatted checkpoint file for horton-part (Section 5)
+```
+
+The options you are most likely to change:
+
+| Option | What it controls | Typical values |
+|---|---|---|
+| method in `psi4.energy` | Hamiltonian / functional | `"pbe0"`, `"b3lyp"`, `"hf"` |
+| `basis` | basis set; diffuse (`aug-`) functions matter for moments | `aug-cc-pvdz`, `aug-cc-pvtz`, `d-aug-cc-pvtz` |
+| `dft_grac_shift` | GRAC asymptotic correction (E$_h$) | $I - \lvert\varepsilon_{\rm HOMO}\rvert$, about 0.1–0.2 |
+| `scf_type` | how two-electron integrals are handled | `df` (default here), `pk` (exact, slower) |
+| `reference` | closed/open shell | `rks` (default), `uks` for radicals and cations |
+| `e_convergence`, `d_convergence` | SCF convergence of energy and density | `1e-10`, `1e-9` (tight: moments need a converged density) |
+| `dft_radial_points`, `dft_spherical_points` | DFT integration grid | `99`, `590` here |
+| `MULTIPOLE(n)` in `oeprop` | multipole moments up to rank n (raw Cartesian, about (0,0,0)) | `MULTIPOLE(4)` |
+
+In `dmtools` these are set by `run_scf(geom, method, basis, grac_shift=..., options={...})`: anything in `options` is
+passed straight to `psi4.set_options`. The molecule block always fixes the frame (`no_com`, `no_reorient`,
+`symmetry c1`).
+
+**What the next cell does:** run PBE0 + GRAC and get the moments. Psi4 reports *raw* Cartesian moments
+$\int\rho\,x^iy^jz^k$ about its origin $(0,0,0)$; `dmtools` converts them exactly to $Q_{l\kappa}$ (each $R_{l\kappa}$ is
+a polynomial) and moves them to the COM with the exact shift formula. **Why:** these are the *single-centre* moments,
+the reference that the distributed moments must add up to (Section 8).
 """),
 code(r"""
 if COMPUTE:
@@ -233,6 +317,10 @@ md(r"""
 component is non-zero. Rotate the moments into a **standard frame**: the $C_2$ axis along $z$ (pointing
 from the H atoms to O) and the molecule in the $xz$ plane. `SiteMultipoles.rotate` applies the real
 rotation matrices $D^l$ rank by rank.
+
+**What:** build the rotation matrix whose rows are the new axes, rotate the moments, and print them.
+**Why:** in a frame adapted to the molecule's symmetry, many components must vanish. That is both a check on the
+calculation and a way to understand which components carry information.
 """),
 code(r"""
 def standard_frame(g):
@@ -252,8 +340,9 @@ md(r"""
 > Explain this using the $C_{2v}$ symmetry of water: which components change sign under the reflection
 > $y\to-y$, and which under the $C_2$ rotation about $z$?
 >
-> **Exercise 4.2.** The quadrupole tensor $\Theta_{\alpha\beta}$ in the standard frame is printed below.
-> Check that it is traceless and diagonal, and that its elements agree with the $Q_{2\kappa}$ above.
+> **Exercise 4.2.** The quadrupole tensor $\Theta_{\alpha\beta}$ in the standard frame is printed below
+> (converted from the $Q_{2\kappa}$ with `cartesian_rank2_from_spherical`). Check that it is traceless and diagonal,
+> and that its elements agree with the $Q_{2\kappa}$ above.
 """),
 hint(r"""
 **4.1.** $R_{lmc} \propto \cos m\phi$ and $R_{lms} \propto \sin m\phi$, times a function of $r$ and
@@ -268,7 +357,9 @@ q, mu_vec, theta = h.cartesian_rank2_from_spherical(tot_std.Q[0])
 print("q =", round(q, 8), "\nmu (x, y, z) =", np.round(mu_vec, 5), "e a0\nTheta =\n", np.round(theta, 5), "e a0^2")
 """),
 md(r"""
-**Origin dependence, numerically.** Move the expansion origin from the COM to the O nucleus.
+**Origin dependence, numerically.** **What:** move the expansion origin from the COM to the O nucleus with the
+exact shift formula, and compare the size of each rank. **Why:** to see Section 1's statement in numbers: the first
+non-vanishing moment (here the dipole) is unchanged, the higher ones are not.
 """),
 code(r"""
 O_pos = geom.coords[0]
@@ -276,6 +367,20 @@ Q_O = shift(tot.Q[0], tot.positions[0] - O_pos, LMAX)
 print("rank   |Q_l| about COM   |Q_l| about O")
 for l, (a, b) in enumerate(zip(rank_magnitudes(tot.Q[0]), rank_magnitudes(Q_O))):
     print(f"  {l}     {a:12.5f}    {b:12.5f}")
+"""),
+md(r"""
+> **Exercise 4.3 (Your turn).** The dipole is stored as $(Q_{10}, Q_{11c}, Q_{11s}) = (\mu_z, \mu_x, \mu_y)$. In the
+> *dimer* frame (the original `tot`, not `tot_std`), build the Cartesian dipole vector $(\mu_x, \mu_y, \mu_z)$, and
+> compute the angle between it and the $C_2$ axis of the molecule (the vector from the midpoint of the H atoms to O).
+> What angle do you expect, and which way does the dipole point?
+"""),
+code(r"""
+# Your turn (Exercise 4.3)
+"""),
+hint(r"""
+`mu = np.array([tot.Q[0, 2], tot.Q[0, 3], tot.Q[0, 1]])`: note the order. The $C_2$ axis is
+`O - 0.5 * (H1 + H2)` with `O, H1, H2 = geom.coords`. The angle follows from the dot product. Remember that the
+physicist's dipole points from negative to positive charge.
 """)]
 
 # =============================================================================
@@ -284,11 +389,26 @@ cells += [md(r"""
 
 horton-part works with the **electron density on an integration grid**. We write the Psi4
 wavefunction to a formatted checkpoint (`.fchk`) file. `iodata` reads the basis set and density matrix,
-`qc-grid` builds an atom-centred Becke–Lebedev grid, and `gbasis` evaluates $\rho_e$ on it.
+`qc-grid` builds an atom-centred Becke–Lebedev grid [14], and `gbasis` evaluates $\rho_e$ on it [16].
 
 Two checks guard against the classic errors of this hand-over (wrong basis-function ordering or
 normalisation): the density must integrate to $N$, and the moments integrated on the grid must equal
 Psi4's.
+
+**What:** write the fchk file, build the grid and the density on it (`hd.load_density`), and run the two checks.
+**Why:** horton-part never sees Psi4 itself, only this density. If the hand-over is wrong, everything after it is
+wrong, so we test it before partitioning.
+
+The grid is built from three choices, which `load_density` exposes:
+
+| Argument | What it controls | Values |
+|---|---|---|
+| `preset` | angular (Lebedev) points per radial shell, varying with distance from the nucleus | `"coarse"`, `"medium"`, `"fine"` (default), `"veryfine"`, `"ultrafine"`, `"insane"` |
+| `nrad` | radial points per atom (exponential radial grid) | 150 (default); 200–300 for high-rank moments |
+| `rmax` | outermost radial point (bohr) | 20 (default) |
+
+Higher-rank moments weight the outer density by $r^l$, so they need finer grids than the charges do.
+`scripts/convergence_study.py` tests this.
 """),
 code(r"""
 FCHK = OUT / f"{TAG}.fchk"
@@ -308,6 +428,11 @@ if HAVE_GRID and FCHK.exists():
           " ".join(f"{x:.1e}" for x in rel))
 else:
     print("skipped: needs the fchk file and iodata/qc-grid/gbasis (full environment)")
+"""),
+md(r"""
+**What:** evaluate the electron density on a plane through the molecule and plot $\log_{10}\rho_e$.
+**Why:** it shows what is being partitioned: a smooth density with cusps at the nuclei and an exponential tail.
+The white contour, $\rho_e = 10^{-3}$ a.u., is a common definition of the molecular "surface".
 """),
 code(r"""
 if dens is not None:
@@ -343,14 +468,15 @@ The methods differ in how the pro-atoms are chosen:
 
 | Method | Pro-atom $\rho^0_a$ | Reference |
 |---|---|---|
-| Hirshfeld | free, neutral atoms (fixed) | Hirshfeld 1977 |
-| ISA | spherical average of the AIM itself (iterated to self-consistency) | Lillestolen & Wheatley 2008 |
-| GISA | ISA, with $\rho^0_a$ expanded in Gaussians | Verstraelen et al. 2012 |
-| MBIS | a few Slater-type shells, one per atomic shell; parameters are physical | Verstraelen et al. 2016 |
-| L-ISA | linear expansion in basis functions, solved as a convex optimisation | Cheng, Cancès, Ehrlacher, Misquitta & Stamm 2025 |
+| Hirshfeld | free, neutral atoms (fixed) | Hirshfeld 1977 [5] |
+| ISA | spherical average of the AIM itself (iterated to self-consistency) | Lillestolen & Wheatley 2008 [6] |
+| GISA | ISA, with $\rho^0_a$ expanded in Gaussians | Verstraelen et al. 2012 [7] |
+| MBIS | a few Slater-type shells, one per atomic shell; parameters are physical | Verstraelen et al. 2016 [8] |
+| L-ISA | linear expansion in basis functions, solved as a convex optimisation | Cheng, Cancès, Ehrlacher, Misquitta & Stamm 2025 [9] |
+| BS-ISA (not in horton-part) | ISA with pro-atoms in a large auxiliary basis set (CamCASP) | Misquitta, Stone & Fazeli 2014 [10] |
 
 The ISA family can all be derived by minimising a Kullback–Leibler divergence between $\rho_a$ and
-$\rho^0_a$ (see `notebooks/04_stockholder_kl.ipynb` and `slides/kl_divergence_aim.pdf` in the parent
+$\rho^0_a$ [11] (see `notebooks/04_stockholder_kl.ipynb` and `slides/kl_divergence_aim.pdf` in the parent
 series). Because the ISA pro-atoms are as spherical as the molecule allows, the atomic high-rank moments
 are small, and distributed expansions converge quickly.
 
@@ -362,8 +488,29 @@ $Q^a_{l\kappa} = Z_a\delta_{l0} - \int \rho^e_a(\mathbf r) R_{l\kappa}(\mathbf r
 cells += [md(r"""
 ## 7. Running horton-part
 
-First the raw horton-part interface for one method, so you can see exactly what goes in and comes out.
-Then `dmtools.horton_driver.partition` runs each method in turn (it is the same call, plus bookkeeping).
+### How we run horton-part
+
+horton-part [9] works on the density on a grid (Section 5). Each method is a Python class: `MBISWPart`, `ISAWPart`,
+`GaussianISAWPart` (GISA) and `LinearISAWPart` (L-ISA). You create an object from the grid and the density, call
+`do_all()`, and read the results from `part.cache`. The arguments you are most likely to change:
+
+| Argument | What it controls | Typical values |
+|---|---|---|
+| `lmax` | highest rank of the atomic multipoles | 4 |
+| `threshold` | convergence of the iterations (change in the pro-atom parameters) | `1e-8` here (default `1e-6`) |
+| `maxiter` | maximum number of iterations | 500–1000 |
+| `inner_threshold` | convergence of the inner optimisation (ISA, GISA, L-ISA) | `1e-8` |
+| `basis_func` (L-ISA) | the basis for the pro-atoms | `"gauss"` (default, small), `"slater"`, or a JSON basis file |
+| `solver` (GISA, L-ISA) | how the pro-atom parameters are optimised | L-ISA: `"cvxopt"` (default), `"sc"` (self-consistent); GISA: `"quadprog"` |
+| `grid_type` | integrate on atomic sub-grids (1, default) or the whole molecular grid | 1 |
+
+Results: `part.cache["charges"]`, `part.cache["pure_multipoles"]` (Stone's order, nuclear charge included),
+`part.cache["cartesian_multipoles"]`, and the convergence history (`"history_charges"`, `"history_entropies"`).
+`dmtools.horton_driver.partition(dens, method, lmax=..., **kwargs)` makes the same call and passes any extra keyword
+argument (for example `basis_func="slater"`) to the class.
+
+**What the next cell does:** call horton-part directly for MBIS, so you see exactly what goes in and what comes out.
+**Why:** the wrapper used afterwards hides this; once you have seen it, you can change any option yourself.
 """),
 code(r"""
 if COMPUTE:
@@ -379,6 +526,10 @@ if COMPUTE:
           "= (atoms, (lmax+1)^2), Stone's order")
 else:
     print("skipped in precomputed mode")
+"""),
+md(r"""
+**What:** run every method in `METHODS` (or load the stored results) and save the moments as JSON and `.mom` files.
+**Why:** we want all methods side by side for the comparisons in Sections 8 and 9, and saved for Notebooks 2 and 3.
 """),
 code(r"""
 models, parts = {}, {}
@@ -398,6 +549,11 @@ for method in METHODS:
     else:
         print(f"{method:5s}: no stored result"); continue
     models[method] = model
+"""),
+md(r"""
+**What:** plot how the O charge and the information entropy (the Kullback–Leibler divergence being minimised)
+converge with iteration. **Why:** a partitioning is only meaningful once it has converged; the plot shows how
+many iterations each method needs and whether convergence is smooth.
 """),
 code(r"""
 if parts:
@@ -421,6 +577,11 @@ cells += [md(r"""
 
 Shift every atom's moments to the COM (exactly, rank by rank) and add them. The result must equal the
 molecular moments from Psi4, whatever the partitioning. Any difference is integration-grid error.
+
+**What:** for each method, `model.total(com)` does the shift-and-sum; we print the total charge and the relative
+error of each rank. **Why:** this "sum rule" is the best single check that the distributed moments are correct
+(right signs, order and normalisation). Note what it does *not* test: it holds for any weights, so it cannot tell
+whether one partitioning is better than another.
 """),
 code(r"""
 com = tot.positions[0]
@@ -503,6 +664,22 @@ Measure the crossover point on the cut and compare it with the O–H bond length
 the atom whose *pro-atom* density is largest takes the biggest share. How many electrons does the H pro-atom hold
 (look at the H charges)? Far from the molecule, which pro-atom density decays more slowly?
 """),
+md(r"""
+> **Exercise 9.3 (Your turn).** The weight maps above show MBIS and ISA. Make the same maps for **L-ISA and GISA**,
+> and for the oxygen weight only. Which differences do you see, and where are they largest?
+"""),
+code(r"""
+# Your turn (Exercise 9.3)
+"""),
+hint(r"""
+Copy the cell that draws the 2D weight maps and change the line `show = [m for m in ("mbis", "isa") if m in parts]`.
+To plot only oxygen, loop over `[(0, "O")]` instead of `[(0, "O"), (1, "H1")]` (and use `plt.subplots(len(show), 1, ...)`).
+"""),
+md(r"""
+**What:** a table of the atomic charges for each method, and bar charts of the size of the atomic moments rank by
+rank, $|Q^a_l| = (\sum_\kappa (Q^a_{l\kappa})^2)^{1/2}$, compared with the single-centre moments.
+**Why:** $|Q_l|$ does not depend on the orientation of the axes, so it is a fair way to compare ranks and methods.
+"""),
 code(r"""
 labels = next(iter(models.values())).labels
 print("method " + "".join(f"{s:>10s}" for s in labels))
@@ -532,7 +709,7 @@ rank-$l$ contributions grow like $q_a d_a^{\,l}$. Compare $d_a$ (about 1–2 boh
 own density. For convergence, think of the ratio (size of the charge distribution)/(distance to the field point).
 """),
 md(r"""
-**Basis-space partitioning, for contrast.** Stone's distributed multipole analysis (GDMA) assigns density
+**Basis-space partitioning, for contrast.** Stone's distributed multipole analysis (GDMA) [15] assigns density
 via the basis functions rather than the density itself. The files in `data/examples` contain GDMA and BS-ISA
 (basis-space ISA, from CamCASP) moments for water, at a different geometry and level of theory.
 """),
@@ -555,6 +732,35 @@ hint(r"""
 BS-ISA is an ISA method whose pro-atoms are expanded in a (large) basis set. Which of the horton-part methods
 is the *unconstrained* ISA, and which restrict the shape of the pro-atoms? Remember that the example files are for
 a slightly different geometry and level of theory, so differences of about 0.01 e are not significant.
+"""),
+md(r"""
+> **Exercise 9.4 (Your turn): where does the dipole come from?** For each method, split the molecular dipole into
+> (a) the part from the atomic **charges**, $\boldsymbol\mu_q = \sum_a q_a (\mathbf R_a - \mathbf R_{\rm COM})$, and (b) the sum of the
+> atomic **dipoles**, $\sum_a \boldsymbol\mu_a$. Check that (a) + (b) equals the Psi4 dipole, and print $|\boldsymbol\mu_q|$,
+> $|\sum_a\boldsymbol\mu_a|$ and $|\boldsymbol\mu|$ in debye. Do the two parts point the same way?
+"""),
+code(r"""
+# Your turn (Exercise 9.4)
+"""),
+hint(r"""
+`q = model.Q[:, 0]`; `mu_q = q @ (model.positions - com)` (with `com = tot.positions[0]`). The atomic dipoles are the
+rank-1 columns, in the order $(z, x, y)$: `mu_at = model.Q[:, [2, 3, 1]].sum(axis=0)`. The total is
+`tot.Q[0, [2, 3, 1]]`. Multiply by `EA0_TO_DEBYE` for debye. Compare the directions with a dot product.
+"""),
+md(r"""
+> **Exercise 9.5 (Your turn): symmetry as a check of numerical precision.** Rotate the distributed MBIS model into the
+> standard frame (`models["mbis"].rotate(R_STD, center=tot.positions[0])`) and print, for O and for H1, the largest
+> $|Q^a_{l\kappa}|$ among (i) the $s$ components and (ii) the $c$ components with odd $m$. Which of them should vanish by
+> symmetry *at each site*? Which are zero to $10^{-10}$, and which only to about $10^{-4}$? Why the difference?
+"""),
+code(r"""
+# Your turn (Exercise 9.5)
+"""),
+hint(r"""
+The labels `h.labels(LMAX)` tell you which column is which (`"21s"`, `"33c"`, ...). An atom keeps only the symmetry
+operations that leave *its own position* unchanged: which operations of $C_{2v}$ leave O fixed, and which leave H1 fixed?
+For the numerical part, think about how the integration grid is oriented in the *lab* frame (the S22 dimer frame,
+`geom.coords`) relative to each of the molecule's symmetry elements.
 """)]
 
 # =============================================================================
@@ -615,6 +821,17 @@ combined, and their *relative* position and orientation define the dimer. If B's
 rotated or shifted into a different frame from A's, we would be computing the interaction of a *different* dimer:
 B would be displaced and its dipole (and higher moments) would point the wrong way.
 """),
+solution("2.2", r"""
+```python
+g = Geometry.from_xyz(ROOT / "data/xyz/s22/s22_01_ammonia_dimer_A.xyz")
+c = g.coords_angstrom
+print(g.symbols, [np.linalg.norm(c[i] - c[0]) for i in (1, 2, 3)])   # N-H: 1.0125, 1.0125, 1.0142 A
+print(g.center_of_mass() * BOHR_TO_ANGSTROM)                         # [-1.6042, 0.0168, 0.0] A
+print(g.psi4_string())
+```
+The three N–H bonds are not quite equal: in the dimer, one H (the third) takes part in the hydrogen bond. As for water,
+the monomer keeps its coordinates in the dimer frame.
+"""),
 solution("4.1", r"""
 In the standard frame the molecule lies in the $xz$ plane with the $C_2$ axis along $z$.
 
@@ -634,6 +851,18 @@ $\Theta_{xx} - \Theta_{yy} = \sqrt3\,Q_{22c} = \sqrt3 \times 2.0937 = 3.6264$; t
 $\Theta_{xx} + \Theta_{yy} = -\Theta_{zz} = 0.1003$. Hence $\Theta_{xx} = 1.8634$ and $\Theta_{yy} = -1.7630\ e\,a_0^2$, as printed.
 The large $\Theta_{xx} - \Theta_{yy}$ reflects the in-plane H atoms (positive charge along $\pm x$) and the
 out-of-plane lone pairs of O (negative charge along $\pm y$).
+"""),
+solution("4.3", r"""
+```python
+mu = np.array([tot.Q[0, 2], tot.Q[0, 3], tot.Q[0, 1]])              # (mu_x, mu_y, mu_z)
+O, H1, H2 = geom.coords
+c2 = (O - 0.5 * (H1 + H2)); c2 /= np.linalg.norm(c2)                 # C2 axis, from the H atoms towards O
+cosang = mu @ c2 / np.linalg.norm(mu)
+print(np.degrees(np.arccos(cosang)), np.linalg.norm(mu) * EA0_TO_DEBYE)
+```
+By symmetry the dipole must lie on the $C_2$ axis, so the angle is $0°$ or $180°$. We find $180°$: $\boldsymbol\mu$
+points from O towards the H atoms. The physicist's dipole points from the negative to the positive end of the molecule,
+and here that is from O towards the H atoms ($|\boldsymbol\mu| = 1.858$ D).
 """),
 solution("9.0", r"""
 * The crossover $w_{\rm H} = \tfrac12$ lies about 0.8 Å from O, well beyond the bond midpoint (0.48 Å). Close to the
@@ -662,6 +891,56 @@ MBIS ($-0.860$) and GISA ($-0.813$). This is expected: BS-ISA is an ISA in which
 approaches the unconstrained ISA limit. MBIS (a few Slater shells) and GISA (a small Gaussian basis) restrict the pro-atom shapes more.
 The example file is for a slightly different geometry and level of theory, so differences of about 0.01 e are not significant.
 """),
+solution("9.3", r"""
+In the weight-map cell, use `show = [m for m in ("lisa", "gisa") if m in parts]` (and optionally only `[(0, "O")]`).
+The maps look very similar near the nuclei and along the bonds, where all methods must give most of the density to the
+nearer atom. The differences are largest in the regions between the atoms and in the outer tail, where the shapes the
+methods allow for the pro-atoms matter most. GISA's small Gaussian basis gives somewhat different boundaries from L-ISA
+and ISA. Compare with the O–H cut above, where the same differences appear in one dimension.
+"""),
+solution("9.4", r"""
+```python
+com = tot.positions[0]
+mu_tot = tot.Q[0, [2, 3, 1]]
+for method, model in models.items():
+    q = model.Q[:, 0]
+    mu_q = q @ (model.positions - com)                 # charge contribution
+    mu_at = model.Q[:, [2, 3, 1]].sum(axis=0)          # sum of atomic dipoles
+    print(f"{method:5s} |mu_q| = {np.linalg.norm(mu_q) * EA0_TO_DEBYE:.3f} D   "
+          f"|sum mu_a| = {np.linalg.norm(mu_at) * EA0_TO_DEBYE:.3f} D   "
+          f"|mu_q + sum mu_a| = {np.linalg.norm(mu_q + mu_at) * EA0_TO_DEBYE:.3f} D   "
+          f"cos(angle) = {mu_q @ mu_at / np.linalg.norm(mu_q) / np.linalg.norm(mu_at):+.3f}")
+print("Psi4:", np.linalg.norm(mu_tot) * EA0_TO_DEBYE)
+```
+For water B (aug-cc-pVDZ), the charges alone give 2.42 D (MBIS), 2.31 (L-ISA), 2.33 (ISA) and 2.29 D (GISA). The atomic
+dipoles give 0.57, 0.45, 0.47 and 0.43 D, pointing the **opposite** way (cos = $-1$). In every case the sum is 1.858 D,
+the Psi4 dipole. The point charges overestimate the dipole. Almost all of the opposing atomic dipole is on O
+(0.43–0.55 D; the H atomic dipoles are only about 0.06 D, along the bonds): the O atom's electron density is displaced
+*towards* the H atoms, into the O–H bonds, which partly undoes the charge transfer from H to O that the charges describe.
+Different methods share the dipole differently between the two parts, but the total is fixed. This is why charge-only models need "fitted" charges that
+differ from any atoms-in-molecules charges.
+"""),
+solution("9.5", r"""
+```python
+mstd = models["mbis"].rotate(R_STD, center=tot.positions[0])
+labs = h.labels(LMAX)
+s_cols = [i for i, l in enumerate(labs) if l.endswith("s")]
+odd_c = [i for i, l in enumerate(labs) if l.endswith("c") and int(l[1:-1]) % 2 == 1]
+for a in (0, 1):
+    print(mstd.labels[a], "max |s|:", np.abs(mstd.Q[a, s_cols]).max(), " max |odd-m c|:", np.abs(mstd.Q[a, odd_c]).max())
+```
+**Site symmetry.** O lies on both mirror planes and on the $C_2$ axis, so all of $C_{2v}$ leaves it fixed: on O the
+$s$ components (molecular-plane reflection) *and* the odd-$m$ components ($C_2$) must vanish, as for the whole molecule.
+H1 lies only in the molecular plane: that reflection leaves it fixed, so its $s$ components must vanish, but its odd-$m$
+$c$ components are allowed (the $C_2$ rotation moves H1 onto H2), and indeed they are large.
+
+**Numerically**, the odd-$m$ components on O are zero to about $10^{-10}$, but the $s$ components on O and H1 are only about
+$10^{-4}$. The integration grid lives in the *lab* frame. There, the operation that swaps the H atoms is $z \to -z$, and the
+Becke–Lebedev grid has that symmetry exactly. The molecular plane, however, is not aligned with the lab axes, so the grid
+breaks that reflection slightly, and the grid-integrated atomic moments inherit an error of about $10^{-4}$. Psi4's total
+moments are computed analytically, so they have exact zeros. Symmetry is therefore a quick measure of integration-grid error:
+try `preset="veryfine"` in Section 5 and watch these numbers shrink.
+"""),
 solution("for the further exercises", r"""
 1. CO$_2$ is neutral and centrosymmetric, so $q = 0$ and $\boldsymbol\mu = 0$: the **quadrupole** is the first non-vanishing
    moment, and it is origin-independent (exercise 4 below). The total octupole also vanishes by inversion symmetry.
@@ -674,6 +953,31 @@ solution("for the further exercises", r"""
    $\mathbf r$. The degree-1 terms give contributions linear in $\boldsymbol\mu$ and the degree-0 terms contributions proportional
    to $q$. Both vanish if $q = 0$ and $\boldsymbol\mu = 0$, so $\mathbf Q'_2 = \mathbf Q_2$. Numerically: `shift(Q, d, 4)[4:9]` equals
    `Q[4:9]` for any `d` when `Q[0:4]` are zero.
+""")]
+
+cells += [md(r"""
+## References
+
+<!-- CHECK-REF: every entry below was written from memory; verify journal, volume, page and year. -->
+
+1. A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (Oxford University Press, 2013). <!-- CHECK-REF -->
+2. P. Jurečka, J. Šponer, J. Černý and P. Hobza, *Phys. Chem. Chem. Phys.* **8**, 1985 (2006) (S22). <!-- CHECK-REF -->
+3. M. Grüning, O. V. Gritsenko, S. J. A. van Gisbergen and E. J. Baerends, *J. Chem. Phys.* **114**, 652 (2001) (GRAC). <!-- CHECK-REF -->
+4. D. G. A. Smith *et al.*, *J. Chem. Phys.* **152**, 184108 (2020) (Psi4 1.4). <!-- CHECK-REF -->
+5. F. L. Hirshfeld, *Theor. Chim. Acta* **44**, 129 (1977). <!-- CHECK-REF -->
+6. T. C. Lillestolen and R. J. Wheatley, *Chem. Commun.* 5909 (2008) (ISA). <!-- CHECK-REF -->
+7. T. Verstraelen, P. W. Ayers, V. Van Speybroeck and M. Waroquier, *Chem. Phys. Lett.* **545**, 138 (2012) (GISA). <!-- CHECK-REF -->
+8. T. Verstraelen, S. Vandenbrande, F. Heidar-Zadeh, L. Vanduyfhuys, V. Van Speybroeck, M. Waroquier and P. W. Ayers,
+   *J. Chem. Theory Comput.* **12**, 3894 (2016) (MBIS). <!-- CHECK-REF -->
+9. Y. Cheng, E. Cancès, V. Ehrlacher, A. J. Misquitta and B. Stamm, *J. Chem. Phys.* **162**, 074116 (2025) (L-ISA, horton-part). <!-- CHECK-REF -->
+10. A. J. Misquitta, A. J. Stone and F. Fazeli, *J. Chem. Theory Comput.* **10**, 5405 (2014) (BS-ISA). <!-- CHECK-REF -->
+11. R. F. Nalewajski and R. G. Parr, *Proc. Natl. Acad. Sci. USA* **97**, 8879 (2000) (information-theoretic AIM). <!-- CHECK-REF -->
+12. C. Adamo and V. Barone, *J. Chem. Phys.* **110**, 6158 (1999) (PBE0). <!-- CHECK-REF -->
+13. R. A. Kendall, T. H. Dunning and R. J. Harrison, *J. Chem. Phys.* **96**, 6796 (1992) (aug-cc-pVXZ). <!-- CHECK-REF -->
+14. A. D. Becke, *J. Chem. Phys.* **88**, 2547 (1988) (molecular integration grids). <!-- CHECK-REF -->
+15. A. J. Stone, *Chem. Phys. Lett.* **83**, 233 (1981); A. J. Stone, *J. Chem. Theory Comput.* **1**, 1128 (2005) (DMA/GDMA). <!-- CHECK-REF -->
+16. A. Tehrani *et al.*, *J. Chem. Phys.* **160**, 172503 (2024) (qc-grid); T. D. Kim *et al.*, *J. Chem. Phys.* **161**, 042503 (2024) (gbasis);
+    T. Verstraelen *et al.*, *J. Comput. Chem.* **42**, 458 (2021) (iodata). <!-- CHECK-REF -->
 """)]
 
 write(HERE.parent / "01_multipoles_psi4_hortonpart.ipynb", cells)
