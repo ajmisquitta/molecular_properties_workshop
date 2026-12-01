@@ -202,8 +202,8 @@ MBIS builds each pro-atom from a few Slater functions with free exponents. L-ISA
 *fixed* basis of radial functions, $\rho^0_a(r) = \sum_k c_{ak} f_k(r)$, and optimises the coefficients [2]. horton-part
 offers two built-in bases, normalised functions $f_k \propto e^{-\alpha_k r^n}$:
 
-* `gauss` ($n = 2$), the default: four Gaussians for H, more for heavier atoms;
-* `slater` ($n = 1$): eight Slater functions per element, with fixed exponents;
+* `gauss` ($n = 2$), the default: 4 Gaussians for H, 6 for C, N and O, with optimised exponents;
+* `slater` ($n = 1$): Slater functions with fixed exponents, 8 for H, 13 for C, 14 for N and O;
 
 and it reads any other basis from a JSON file. We add a third:
 

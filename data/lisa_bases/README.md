@@ -9,8 +9,8 @@ Basis sets for the pro-atoms of L-ISA (horton-part `basis_func`), in horton-part
 
 | file | functions | elements | origin |
 |---|---|---|---|
-| `gauss.json` | Gaussians (n = 2), 4 for H, more for heavier atoms | H, Li, B, C, N, O, F, Si, S, Cl, Br | horton-part 1.2.0 built-in default (copy) |
-| `slater.json` | 8 Slater functions (n = 1) per element, fixed exponents | H, C, N, O, F, S, Cl | horton-part 1.2.0 built-in (copy) |
+| `gauss.json` | Gaussians (n = 2): 4 for H, 6 for Li–F, 9 for Si–Cl, 12 for Br | H, Li, B, C, N, O, F, Si, S, Cl, Br | horton-part 1.2.0 built-in default (copy) |
+| `slater.json` | Slater functions (n = 1), fixed exponents: 8 for H, 13 for C, 14 for N, O, F, 21 for S, Cl | H, C, N, O, F, S, Cl | horton-part 1.2.0 built-in (copy) |
 | `set2.json` | even-tempered s Gaussians (ratio 2): H 32 … 0.125 (9); C, N, O 256 … 0.125 (12); heavier atoms more | H, Li, B, C, N, O, F, Ne, Si, P, S, Cl, Ar, K, Ca, Cu, Zn, Br, Ru, I | CamCASP `basis/auxiliary/ISA/set2` (BS-ISA), converted |
 
 `camcasp_isa_set2/` holds the original CamCASP files (one per element; authors in each file's header: A. J. Misquitta,
