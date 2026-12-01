@@ -30,6 +30,7 @@ a hydrogen bond. In this notebook you will
    divergence you met with point charges, now for a real molecule;
 4. find what *no* multipole expansion can describe: the **penetration energy**.
 5. *(advanced)* compare how quickly two partitioning methods, MBIS and L-ISA, converge with rank.
+6. *(advanced)* put the penetration back with a parameter-free model built from the atoms' own spherical densities.
 
 No quantum-chemistry calculation is needed: the SAPT(DFT) reference energies and the monomer moments are
 stored in `data/`. (Optional notebook A shows how to compute your own.)
@@ -997,6 +998,116 @@ Loop over `L in (0, 1, 2)` and compare `interaction_energy(A, B_shifted, lmax=L)
 that the low ranks alone are closest to the converged answer of a different method.
 """)]
 
+# =============================================================================
+cells += [md(r"""
+## 10. Advanced: putting the penetration back, without parameters
+
+Notebook 2 (Section 9) added to each atom's multipoles the exact potential of its *spherical* pro-atom, and the error
+of the potential on the molecular surface fell by a factor of three. Here the same atoms give a model of the energy.
+For two spherical atoms $a$ and $b$ at distance $R$ (nuclear charges $Z$, net charges $q$, electron densities $\rho$,
+penetration potentials $P$ as in Notebook 2), the exact Coulomb energy minus the charge–charge term is
+$$E^{\rm pen}_{ab}(R) = Z_b P_a(R) + q_a P_b(R) - \int \rho_b(\mathbf r)\, \langle P_a\rangle(r)\, d^3r ,$$
+where $\langle P_a\rangle(r)$ is the average of $P_a$ over the sphere of radius $r$ about $b$. For two hydrogen atoms this is
+the exact $E^{(1)}_{\rm elst}$ of Section 7. The model is
+$$E^{(1)}_{\rm elst} \approx U_L + \sum_{a \in A}\sum_{b \in B} E^{\rm pen}_{ab}(R_{ab}) ,$$
+with **no fitted parameters**: each method's own multipoles, charges and pro-atoms (`dmtools.penetration`). It
+corrects only the spherical part of each atom; the penetration of the non-spherical parts is still missing.
+
+**What:** $E^{(1)}_{\rm elst}$ from SAPT(DFT), the single-centre and distributed multipole energies at $L = 4$, and MBIS
+and L-ISA with the penetration term, along the scans; below, the error of each model. **Why:** the final comparison:
+how much of the penetration energy is the overlap of spherical atoms?
+"""),
+code(r"""
+from dmtools.penetration import penetration_energy, spherical_atoms
+
+def energy_models(s, L=LMAX):
+    # kJ/mol along the scan: SAPT(DFT) E1elst, U_L for SC and each method, and U_L + spherical penetration
+    out = {"SAPT(DFT)": np.asarray(s["E1"]) * KJ}
+    shifts = s["sapt"]["shift_bohr"]
+    for kind in ["total"] + DM_METHODS:
+        if kind not in s["models"]:
+            continue
+        A, B = (m if kind == "total" else m.neutralised() for m in s["models"][kind])
+        label = "single centre" if kind == "total" else DM_STYLE[kind][1]
+        U = np.array([interaction_energy(A, B.translate(sh), lmax=L) for sh in shifts]) * KJ
+        out[label] = U
+        if kind != "total":
+            atA, atB = spherical_atoms(A), spherical_atoms(B)
+            pen = np.array([penetration_energy(atA, A.positions, atB, B.translate(sh).positions) for sh in shifts]) * KJ
+            out[label + " + pen"] = U + pen
+    return out
+
+STY = {"single centre": ("k", ":"), "MBIS": ("C3", "--"), "L-ISA": ("C4", "--"),
+       "MBIS + pen": ("C3", "-"), "L-ISA + pen": ("C4", "-")}
+names = ["water", "formamide", "neon"]
+fig, axes = plt.subplots(2, 3, figsize=(15, 7.5), sharex="col", gridspec_kw={"height_ratios": [2, 1.3]})
+results = {}
+for j, name in enumerate(names):
+    s = data[name]
+    res = results[name] = energy_models(s)
+    R = np.asarray(s["R"]) * BOHR_TO_ANGSTROM
+    ok = np.asarray(s["f"]) <= 2.0
+    ref = res["SAPT(DFT)"]
+    axes[0, j].plot(R[ok], ref[ok], "ko", ms=4, label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
+    for label, E in res.items():
+        if label == "SAPT(DFT)":
+            continue
+        c, ls = STY[label]
+        axes[0, j].plot(R[ok], E[ok], color=c, ls=ls, label=label)
+        axes[1, j].plot(R[ok], (E - ref)[ok], color=c, ls=ls)
+    axes[1, j].axhline(0, color="0.5", lw=0.6)
+    axes[0, j].set_title(s["label"]); axes[1, j].set_xlabel("R (centres of mass) / Å")
+lims = {"water": (-6, 10), "formamide": (-15, 30), "neon": (-0.3, 0.6)}
+for j, name in enumerate(names):
+    axes[1, j].set_ylim(*lims[name])
+axes[0, 0].set_ylabel(r"$E$ / kJ mol$^{-1}$"); axes[1, 0].set_ylabel("model − SAPT(DFT) / kJ mol$^{-1}$")
+axes[0, 0].legend(fontsize=8)
+plt.tight_layout(); plt.show()
+
+print("error (model - SAPT) in kJ/mol at f = 0.9, 1.0, 1.2, 1.5")
+for name in names:
+    s, res = data[name], results[name]
+    idx = [at(s, f) for f in (0.9, 1.0, 1.2, 1.5)]
+    print(f"{name}:  SAPT(DFT) E1elst " + "  ".join(f"{res['SAPT(DFT)'][i]:8.2f}" for i in idx))
+    for label, E in res.items():
+        if label != "SAPT(DFT)":
+            print(f"   {label:16s}" + "  ".join(f"{(E - res['SAPT(DFT)'])[i]:8.2f}" for i in idx))
+"""),
+md(r"""
+What the comparison shows (aug-cc-pVTZ, $L = 4$):
+
+* **Most of the penetration energy is the overlap of spherical atoms.** At equilibrium the distributed multipoles miss
+  8.2 kJ/mol for water and 28 kJ/mol for formamide. With the parameter-free penetration term the error is 0.3 (MBIS) and
+  $-1.4$ (L-ISA) for water, and 4.1 and 3.2 kJ/mol for formamide: from about a quarter of $E^{(1)}_{\rm elst}$ to a few
+  per cent.
+* **Which pro-atoms are best depends on the system.** For water the L-ISA term over-corrects slightly (too attractive)
+  and MBIS is closer. For formamide L-ISA is closer at every distance. On the potential (Notebook 2) L-ISA was better
+  for both. The remaining error also contains the penetration of the non-spherical parts of the atoms, and its sign
+  differs between the systems, so no single measure orders the methods.
+* **Neon** is the hard case. All of $E^{(1)}_{\rm elst}$ is penetration, and the MBIS term recovers only about 40 % of it
+  ($-0.20$ against $-0.50$ kJ/mol at $f = 0.9$). Neon's MBIS pro-atom decays too fast: its outermost exponent is
+  3.25 bohr$^{-1}$, against $2\sqrt{2I} = 2.51$ for the real density (Notebook 5, Section 9). For two weakly
+  overlapping atoms only the far tails matter, and they are exactly what a fitted Slater shell gets wrong.
+* **The single-centre model** cannot be rescued this way: for formamide it overshoots because the expansion diverges
+  (Section 6), not because of penetration.
+
+**Where next?** Practical penetration models use analytic (usually Slater-type) atoms with exponents fitted to the AIM
+densities, so the results depend on how the fit is made. **Notebook 6** fits the tails of the L-ISA atoms, asks how
+confident we can be in the fitted exponents, and carries that uncertainty into the penetration energy. For the
+literature, see refs. [10–12] and Notebook 2, Section 9.
+
+> **Exercise 10.1 (the rank again).** Repeat the comparison with $L = 2$ (`energy_models(s, L=2)`). Does the penetration
+> term still help? Is the best combination of rank and penetration the same for the energy as for the potential on
+> the molecular surface (Notebook 2, Section 9)?
+
+> **Exercise 10.2.** Add ISA and GISA (`DM_METHODS = ["mbis", "lisa", "isa", "gisa"]` and two entries in `DM_STYLE`
+> and `STY`). Which pro-atoms give the best penetration energy? Is it the same order as for the potential?
+"""),
+code(r"""
+# Your turn (Exercises 10.1-10.2)
+"""),
+]
+
 cells += [md(r"""
 ## Solutions
 
@@ -1161,7 +1272,31 @@ solution("for the further exercises", r"""
 """)]
 
 # =============================================================================
-cells += [md(r"""
+cells += [solution("10.1", r"""
+```python
+for name in ("water", "formamide"):
+    s = data[name]; idx = [at(s, f) for f in (0.9, 1.0, 1.2, 1.5)]
+    for L in (2, 3, 4):
+        res = energy_models(s, L=L)
+        for label, E in res.items():
+            if label != "SAPT(DFT)":
+                print(name, L, f"{label:16s}", np.round((E - res["SAPT(DFT)"])[idx], 2))
+```
+For water the rank hardly matters once $L \ge 2$: at $f = 1$ the MBIS + pen error is 0.47, 0.28 and 0.25 kJ/mol for
+$L$ = 2, 3, 4. For formamide it matters a lot: L-ISA + pen gives 8.7, 4.0 and 3.2 kJ/mol. The penetration term
+corrects overlap, not truncation, so it helps only once the multipoles have converged. For the energy the best rank is
+4, while on the molecular surface (Notebook 2) $L = 3$ was marginally better. The two tests weight different
+regions, which is another reason a parameter fitted at one rank, or to one property, should not be carried over to
+another.
+"""),
+solution("10.2", r"""
+Errors at $f$ = 0.9, 1.0, 1.2, 1.5 (kJ/mol): ISA + pen behaves like L-ISA + pen (water $-3.2, -1.6, -0.4, -0.05$;
+formamide $3.0, 3.0, 1.6, 0.5$). GISA + pen over-corrects strongly: water $-4.5, -2.8, -1.0, -0.1$, and formamide
+$-10.4, -6.4, -2.5, -0.3$. Its Gaussian pro-atoms are too diffuse in the overlap region, as on the potential, where
+they had to be contracted by 6 %. The order is the same as for the potential for GISA (worst). It differs between
+MBIS and L-ISA/ISA, which swap places between water and formamide.
+"""),
+md(r"""
 ## References
 
 <!-- CHECK-REF: every entry below was written from memory; verify journal, volume, page and year. -->

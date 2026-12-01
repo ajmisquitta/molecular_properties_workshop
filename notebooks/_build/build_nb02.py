@@ -500,27 +500,10 @@ term, and the neon potential compared with its penetration term. **Why:** to see
 the spherical part of the atoms, and how the benefit depends on the rank.
 """),
 code(r"""
-import json
-from scipy.integrate import cumulative_trapezoid
-
-def penetration_profile(r, rho, N):
-    # V_pen(r) of a spherical cloud of N electrons with radial density rho on the logarithmic grid r (bohr, hartree/e)
-    lnr = np.log(r)
-    rho = rho * N / np.trapezoid(4 * np.pi * r**3 * rho, lnr)          # normalise to N electrons
-    n_in = cumulative_trapezoid(4 * np.pi * r**3 * rho, lnr, initial=0)                    # electrons within r
-    out = cumulative_trapezoid((4 * np.pi * r**2 * rho)[::-1], -lnr[::-1], initial=0)[::-1]  # int_r^inf 4 pi r' rho dr'
-    return (N - n_in) / r - out
-
-def penetration_potential(stem, tag, model, points, scale=1.0):
-    # sum over the atoms of V_pen at the points; `scale` > 1 contracts every pro-atom (rho -> s^3 rho(s r))
-    meta = json.loads((ROOT / "data/precomputed" / f"{stem}_{tag}.json").read_text())["meta"]
-    r0, Z = np.array(meta["proatoms"]["r_bohr"]), np.array(meta["site_Z"], dtype=float)
-    V = np.zeros(len(points))
-    for a in range(model.nsite):
-        vp = penetration_profile(r0, np.array(meta["proatoms"]["rho"][a]), Z[a] - model.Q[a, 0])
-        d = np.linalg.norm(points - model.positions[a], axis=1) * scale
-        V += scale * np.exp(np.interp(d, r0, np.log(np.maximum(vp, 1e-300)), right=-700.0))
-    return V
+from dmtools.penetration import penetration_potential, spherical_atoms
+# spherical_atoms(model): the pro-atoms of a stored stockholder model, normalised to the model's charges, with their
+# penetration potentials P_a(r) computed by the Gauss's-law integrals above (see dmtools/penetration.py, 60 lines).
+# penetration_potential(atoms, positions, points): the sum of the P_a at the points.
 
 def penetration_table(stem, d):
     P, V = d["iso_verts"], d["iso_V"]
@@ -529,7 +512,7 @@ def penetration_table(stem, d):
     for name in ("MBIS", "L-ISA"):
         m = load_model(stem, name)
         e = errors(m, P, V)
-        Vp = penetration_potential(stem, MODELS[name][0], m, P) * KJ
+        Vp = penetration_potential(spherical_atoms(m), m.positions, P) * KJ
         print(f"   {name + ' multipoles':22s}" + "".join(f"{x:8.2f}" for x in rms(e)))
         print(f"   {name + ' + penetration':22s}" + "".join(f"{x:8.2f}" for x in rms(e + Vp[:, None])))
 
@@ -537,7 +520,7 @@ penetration_table(WATER, water)
 penetration_table(FORMAMIDE, form)
 
 m_ne = load_model(NEON, "MBIS")
-Vp_ne = penetration_potential(NEON, "mbis", m_ne, neon["line_points"])
+Vp_ne = penetration_potential(spherical_atoms(m_ne), m_ne.positions, neon["line_points"])
 fig, ax = plt.subplots(figsize=(5.5, 3.6))
 ax.semilogy(sn[near], neon["line_V"][near] * KJ, "k", label="exact $V$")
 ax.semilogy(sn[near], Vp_ne[near] * KJ, "C3--", label="MBIS penetration term")
@@ -574,7 +557,7 @@ for stem, d in ((WATER, water), (FORMAMIDE, form)):
         e = errors(m, P, V)
         row = []
         for L in range(LMAX + 1):
-            f = lambda s: rms(e[:, L] + penetration_potential(stem, MODELS[name][0], m, P, s) * KJ)
+            f = lambda s: rms(e[:, L] + penetration_potential(spherical_atoms(m, s), m.positions, P) * KJ)
             best = minimize_scalar(f, bounds=(0.7, 1.4), method="bounded")
             row.append(f"{best.x:6.3f} ({best.fun:4.1f})")
         print(f"   {name:6s}" + "".join(f"   L={L}: {x}" for L, x in enumerate(row)))
@@ -588,11 +571,12 @@ md(r"""
   kJ/mol/$e$ for MBIS on water): the AIM densities are already close to what the model needs. L-ISA's best scale is
   within 2 % of 1 at every rank $\ge 2$, so for L-ISA the parameter-free model is essentially the fitted one.
 
-**From the potential to the energy.** To build a model of $E^{(1)}_{\rm elst}$ the same idea is applied to pairs of
-atoms. The charge–charge interaction of two atoms becomes the Coulomb energy of two nuclei plus two spherical clouds,
-known in closed form for Slater or Gaussian clouds, and the multipole terms of higher rank can be damped in a similar
-way. Such models are widely used, with parameters fitted to potentials or energies or, as here, taken from the AIM
-densities. Starting points:
+**From the potential to the energy.** The same spherical atoms give a model of $E^{(1)}_{\rm elst}$: the multipole
+energy plus, for every pair of atoms, the exact Coulomb energy of two spherical atoms minus their charge–charge term.
+**Notebook 3, Section 10** compares that model with SAPT(DFT) for the water and formamide dimers. **Notebook 6** asks
+how such models are built in practice, with analytic (Slater-type) atoms whose exponents are fitted to the AIM
+densities, and how confident we can be in the fitted tails. Published penetration models are a good place to read
+further:
 
 * the charge-penetration correction of the effective fragment potential (EFP) method, by Freitag, Gordon, Jensen and
   Stevens [4] and by Slipchenko and Gordon [5];
@@ -607,10 +591,9 @@ densities. Starting points:
 > them to `MODELS`). Which does best with the penetration term, and which worst? Find the best scale for GISA at
 > $L = 4$. What does it tell you about Gaussian pro-atoms?
 
-> **Exercise 9.2.** Notebook 3, Further exercise 2 asks you to turn this model into one for $E^{(1)}_{\rm elst}$ of the
-> water dimer. Do it, using the closed form for the Coulomb energy of two Slater clouds (or a numerical integral, as
-> in Notebook 3, Exercise 7.2), and compare with the penetration energy of Notebook 3. Does the best rank for the
-> energy agree with the best rank for the potential?
+> **Exercise 9.2.** The fitted scale factors differ between MBIS and L-ISA and between the molecules. Try the same
+> fit on the van der Waals shell $k = 1.4$ instead of the molecular surface. Is the best scale a property of the
+> atoms, or of the points chosen for the fit?
 """),
 code(r"""
 # Your turn (Exercises 9.1-9.2)
@@ -694,7 +677,7 @@ def penetration_table(stem, d, names=("MBIS", "L-ISA", "ISA", "GISA")):
     for name in names:
         m = load_model(stem, name)
         e = errors(m, P, V)
-        Vp = penetration_potential(stem, MODELS[name][0], m, P) * KJ
+        Vp = penetration_potential(spherical_atoms(m), m.positions, P) * KJ
         print(f"{name:6s}", np.round(rms(e), 2), np.round(rms(e + Vp[:, None]), 2))
 penetration_table(WATER, water); penetration_table(FORMAMIDE, form)
 ```
@@ -704,6 +687,22 @@ best scale at $L = 4$ is about 1.06 for water (error 2.4): its Gaussian pro-atom
 molecules overlap, and they must be contracted by 6 % to match. The pro-atoms carry real information about the atoms
 that the multipole moments do not, and a criterion based on them (how well does the pro-atom describe the penetration
 potential?) would separate the methods where the moments cannot.
+"""),
+solution("9.2", r"""
+```python
+for stem, d in ((WATER, water), (FORMAMIDE, form)):
+    P, V = d["shell_1.4_points"], d["shell_1.4_V"]
+    for name in ("MBIS", "L-ISA"):
+        m = load_model(stem, name); e = errors(m, P, V)
+        f = lambda s: rms(e[:, 4] + penetration_potential(spherical_atoms(m, s), m.positions, P) * KJ)
+        b = minimize_scalar(f, bounds=(0.7, 1.4), method="bounded")
+        print(stem, name, round(b.x, 3), round(b.fun, 2))
+```
+On the $k = 1.4$ shell the best scales at $L = 4$ are 0.95 (MBIS) and 1.00 (L-ISA) for water, and 0.97 and 1.00 for
+formamide. On the molecular surface they were 0.975 and 1.02, and 0.985 and 1.01. So the fitted value depends on where
+the potential is sampled, by a few per cent: a fitted parameter is a property of the atoms *and* of the fit. Two
+things are robust. MBIS always wants its atoms slightly expanded (its Slater exponents are too large; Notebook 5,
+Section 9). L-ISA's atoms are within 2 % of the best fit wherever they are tested.
 """),
 md(r"""
 ## References

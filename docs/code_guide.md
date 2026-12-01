@@ -19,6 +19,7 @@ distributed_multipoles_tutorial/
 │   ├── moments.py            SiteMultipoles container; exact origin shift; rotation; totals
 │   ├── potential.py          electrostatic potential of a multipole model
 │   ├── interaction.py        interaction functions T; multipole interaction energies
+│   ├── penetration.py        spherical-atom penetration potentials and energies from stored pro-atoms
 │   ├── geometry.py           Geometry (bohr), XYZ I/O, centre of mass, dimer scans (S22x5 convention)
 │   ├── units.py              CODATA constants and conversions; atomic masses
 │   ├── io_formats.py         JSON format for moments; GDMA/ORIENT/CamCASP .mom reader and writer
@@ -141,6 +142,13 @@ Notebook 3:  interaction.interaction_energy(A, B.translate(shift))  vs  SAPT E(1
   data default to aug-cc-pVTZ, with aug-cc-pVDZ as the fallback (`references.stored_basis`).
 * **Net charge** (`SiteMultipoles.neutralised()`): integration leaves atomic charges summing to 1e-5–1e-3 e; this
   routine removes the excess equally from all sites. Do it before comparing potentials at long range.
+* **Penetration of spherical atoms** (`dmtools.penetration`). From a pro-atom radial density (`meta["proatoms"]`,
+  renormalised to Z_a - q_a electrons), P(r) = int_r^inf 4 pi r'^2 rho (1/r - 1/r') dr' is integrated directly (a
+  positive integrand, no cancellation) on a grid that is logarithmic below 1 bohr and uniform (0.02 bohr) above;
+  ln rho is interpolated linearly in r, which is exact for exponential tails. The pair energy uses
+  E_pen(a,b) = Z_b P_a(R) + q_a P_b(R) - int rho_b <P_a>, with the sphere average by 96-point Gauss-Legendre. The
+  q/r parts cancel analytically. An earlier version that subtracted the q_a q_b/R term numerically left a spurious
+  ~1e-4 hartree residue for charged atoms at long range. Exact for two H atoms (tested). Used in NB2 §9, NB3 §10, NB6.
 * **Totals beyond the stored rank.** `model.total(origin, lmax)` with lmax > model.lmax pads the sites with zero
   higher moments first (point charges still have a dipole about another origin).
 

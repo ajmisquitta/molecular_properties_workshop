@@ -16,13 +16,15 @@ charge distributions**:
 5. **Notebook 5 (advanced):** how distributed multipoles depend on the integration grid, the AIM (pro-atom) basis
    and the wavefunction basis, and how to choose between models that cannot be measured: rank convergence at long
    range, and rank convergence of the penetration energy.
+6. **Notebook 6 (advanced):** penetration models with analytic atoms: fitting the tails of the AIM densities, how
+   confident we can be in the fitted exponents, and what that does to the penetration energy.
 
 Each notebook contains "false alleys": short episodes in which students predict a result, meet an apparent
 contradiction, and are led out of it (see `docs/plans/08_false_alleys.md`).
 
 Notation and conventions follow A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (OUP, 2013).
 
-> **Status (December 2026):** under development. The support package and Notebooks 1–5 work; the optional SAPT(DFT)
+> **Status (December 2026):** under development. The support package and Notebooks 1–6 work; the optional SAPT(DFT)
 > notebook and the stored reference data are being prepared.
 
 ---
