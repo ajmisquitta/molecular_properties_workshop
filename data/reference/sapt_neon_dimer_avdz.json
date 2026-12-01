@@ -1,0 +1,575 @@
+{
+ "schema": "dmtools-sapt/1",
+ "system": "neon_dimer",
+ "method": "SAPT(DFT)",
+ "functional": "pbe0",
+ "basis": "aug-cc-pvdz",
+ "grac_shift": {
+  "A": 0.2034436705080762,
+  "B": 0.2034436705080762
+ },
+ "options": {
+  "basis": "aug-cc-pvdz",
+  "scf_type": "df",
+  "sapt_dft_functional": "pbe0",
+  "sapt_dft_grac_shift_a": 0.2034436705080762,
+  "sapt_dft_grac_shift_b": 0.2034436705080762
+ },
+ "monomer_xyz": {
+  "A": "data/xyz/ne.xyz",
+  "B": "data/xyz/ne.xyz"
+ },
+ "scan": {
+  "mode": "vector",
+  "ref_distance_bohr": 5.83925372509363,
+  "direction": [
+   0.0,
+   0.0,
+   1.0
+  ],
+  "contact_atoms": null
+ },
+ "psi4_version": "1.11",
+ "points": [
+  {
+   "R_factor": 0.8,
+   "R_com_bohr": 4.671402980074904,
+   "R_ref_bohr": 4.671402980074904,
+   "R_min_contact_bohr": 4.671402980074904,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    4.671402980074904
+   ],
+   "components_hartree": {
+    "elst1": -0.0007970206865834939,
+    "delta_hf": -6.775603082409673e-05,
+    "elst": -0.0007970206865834939,
+    "exch": 0.0029516560114243875,
+    "ind": -4.516220484758189e-05,
+    "disp": -0.0006273113125908863,
+    "total": 0.0014821618074024256
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -0.0006273113125908863,
+    "SAPT ELST ENERGY": -0.0007970206865834939,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 0.0029516560114243875,
+    "SAPT IND ENERGY": -4.516220484758189e-05,
+    "SAPT TOTAL ENERGY": 0.0014821618074024256,
+    "SAPT(DFT) DELTA HF": -6.775603082409673e-05,
+    "SAPT(DFT) TOTAL ENERGY": 0.0014821618074024256,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 2.02811598777771
+  },
+  {
+   "R_factor": 0.85,
+   "R_com_bohr": 4.963365666329585,
+   "R_ref_bohr": 4.963365666329585,
+   "R_min_contact_bohr": 4.963365666329585,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    4.963365666329585
+   ],
+   "components_hartree": {
+    "elst1": -0.00037826593633383254,
+    "delta_hf": -2.884924037370798e-05,
+    "elst": -0.00037826593633383254,
+    "exch": 0.001456635446360311,
+    "ind": -1.9252100290394463e-05,
+    "disp": -0.0004183386649460276,
+    "total": 0.0006407787447900565
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -0.0004183386649460276,
+    "SAPT ELST ENERGY": -0.00037826593633383254,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 0.001456635446360311,
+    "SAPT IND ENERGY": -1.9252100290394463e-05,
+    "SAPT TOTAL ENERGY": 0.0006407787447900565,
+    "SAPT(DFT) DELTA HF": -2.884924037370798e-05,
+    "SAPT(DFT) TOTAL ENERGY": 0.0006407787447900565,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.5151910781860352
+  },
+  {
+   "R_factor": 0.9,
+   "R_com_bohr": 5.255328352584267,
+   "R_ref_bohr": 5.255328352584267,
+   "R_min_contact_bohr": 5.255328352584267,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    5.255328352584267
+   ],
+   "components_hartree": {
+    "elst1": -0.0001764933534680324,
+    "delta_hf": -1.244285489050733e-05,
+    "elst": -0.0001764933534680324,
+    "exch": 0.0007146962688001406,
+    "ind": -8.361729067422912e-06,
+    "disp": -0.0002853750648875987,
+    "total": 0.0002444661213770866
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -0.0002853750648875987,
+    "SAPT ELST ENERGY": -0.0001764933534680324,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 0.0007146962688001406,
+    "SAPT IND ENERGY": -8.361729067422912e-06,
+    "SAPT TOTAL ENERGY": 0.0002444661213770866,
+    "SAPT(DFT) DELTA HF": -1.244285489050733e-05,
+    "SAPT(DFT) TOTAL ENERGY": 0.0002444661213770866,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.4981849193572998
+  },
+  {
+   "R_factor": 0.95,
+   "R_com_bohr": 5.5472910388389485,
+   "R_ref_bohr": 5.5472910388389485,
+   "R_min_contact_bohr": 5.5472910388389485,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    5.5472910388389485
+   ],
+   "components_hartree": {
+    "elst1": -8.19076137617003e-05,
+    "delta_hf": -5.461484733014721e-06,
+    "elst": -8.19076137617003e-05,
+    "exch": 0.0003496089971079415,
+    "ind": -3.6821892371260198e-06,
+    "disp": -0.00019955189970878047,
+    "total": 6.44672944003347e-05
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -0.00019955189970878047,
+    "SAPT ELST ENERGY": -8.19076137617003e-05,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 0.0003496089971079415,
+    "SAPT IND ENERGY": -3.6821892371260198e-06,
+    "SAPT TOTAL ENERGY": 6.44672944003347e-05,
+    "SAPT(DFT) DELTA HF": -5.461484733014721e-06,
+    "SAPT(DFT) TOTAL ENERGY": 6.44672944003347e-05,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.529681921005249
+  },
+  {
+   "R_factor": 1.0,
+   "R_com_bohr": 5.83925372509363,
+   "R_ref_bohr": 5.83925372509363,
+   "R_min_contact_bohr": 5.83925372509363,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    5.83925372509363
+   ],
+   "components_hartree": {
+    "elst1": -3.831060002568165e-05,
+    "delta_hf": -2.452140358243714e-06,
+    "elst": -3.831060002568165e-05,
+    "exch": 0.0001701005391656208,
+    "ind": -1.669971082743013e-06,
+    "disp": -0.00014258044387820967,
+    "total": -1.246047582101353e-05
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -0.00014258044387820967,
+    "SAPT ELST ENERGY": -3.831060002568165e-05,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 0.0001701005391656208,
+    "SAPT IND ENERGY": -1.669971082743013e-06,
+    "SAPT TOTAL ENERGY": -1.246047582101353e-05,
+    "SAPT(DFT) DELTA HF": -2.452140358243714e-06,
+    "SAPT(DFT) TOTAL ENERGY": -1.246047582101353e-05,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.500093936920166
+  },
+  {
+   "R_factor": 1.05,
+   "R_com_bohr": 6.131216411348311,
+   "R_ref_bohr": 6.131216411348311,
+   "R_min_contact_bohr": 6.131216411348311,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    6.131216411348311
+   ],
+   "components_hartree": {
+    "elst1": -1.842252914485698e-05,
+    "delta_hf": -1.1321031153798571e-06,
+    "elst": -1.842252914485698e-05,
+    "exch": 8.248086062187691e-05,
+    "ind": -7.998896016012194e-07,
+    "disp": -0.00010377725014505347,
+    "total": -4.0518808269634756e-05
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -0.00010377725014505347,
+    "SAPT ELST ENERGY": -1.842252914485698e-05,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 8.248086062187691e-05,
+    "SAPT IND ENERGY": -7.998896016012194e-07,
+    "SAPT TOTAL ENERGY": -4.0518808269634756e-05,
+    "SAPT(DFT) DELTA HF": -1.1321031153798571e-06,
+    "SAPT(DFT) TOTAL ENERGY": -4.0518808269634756e-05,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.516084909439087
+  },
+  {
+   "R_factor": 1.1,
+   "R_com_bohr": 6.423179097602993,
+   "R_ref_bohr": 6.423179097602993,
+   "R_min_contact_bohr": 6.423179097602993,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    6.423179097602993
+   ],
+   "components_hartree": {
+    "elst1": -9.236620270414164e-06,
+    "delta_hf": -5.366875090630156e-07,
+    "elst": -9.236620270414164e-06,
+    "exch": 4.008227248817313e-05,
+    "ind": -4.040149941439082e-07,
+    "disp": -7.678009750632401e-05,
+    "total": -4.633846028270895e-05
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -7.678009750632401e-05,
+    "SAPT ELST ENERGY": -9.236620270414164e-06,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 4.008227248817313e-05,
+    "SAPT IND ENERGY": -4.040149941439082e-07,
+    "SAPT TOTAL ENERGY": -4.633846028270895e-05,
+    "SAPT(DFT) DELTA HF": -5.366875090630156e-07,
+    "SAPT(DFT) TOTAL ENERGY": -4.633846028270895e-05,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.5293753147125244
+  },
+  {
+   "R_factor": 1.2,
+   "R_com_bohr": 7.007104470112356,
+   "R_ref_bohr": 7.007104470112356,
+   "R_min_contact_bohr": 7.007104470112355,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    7.007104470112355
+   ],
+   "components_hartree": {
+    "elst1": -2.622983616973329e-06,
+    "delta_hf": -1.2354484711933457e-07,
+    "elst": -2.622983616973329e-06,
+    "exch": 9.715803625819715e-06,
+    "ind": -1.0413090317103794e-07,
+    "disp": -4.387649860851685e-05,
+    "total": -3.68878095028415e-05
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -4.387649860851685e-05,
+    "SAPT ELST ENERGY": -2.622983616973329e-06,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 9.715803625819715e-06,
+    "SAPT IND ENERGY": -1.0413090317103794e-07,
+    "SAPT TOTAL ENERGY": -3.68878095028415e-05,
+    "SAPT(DFT) DELTA HF": -1.2354484711933457e-07,
+    "SAPT(DFT) TOTAL ENERGY": -3.68878095028415e-05,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.4890129566192627
+  },
+  {
+   "R_factor": 1.3,
+   "R_com_bohr": 7.591029842621719,
+   "R_ref_bohr": 7.591029842621719,
+   "R_min_contact_bohr": 7.591029842621719,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    7.591029842621719
+   ],
+   "components_hartree": {
+    "elst1": -8.683107459717121e-07,
+    "delta_hf": -2.5767788328637423e-08,
+    "elst": -8.683107459717121e-07,
+    "exch": 2.4099826636450115e-06,
+    "ind": -2.6471761674745738e-08,
+    "disp": -2.6339235958294194e-05,
+    "total": -2.482403580229564e-05
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -2.6339235958294194e-05,
+    "SAPT ELST ENERGY": -8.683107459717121e-07,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 2.4099826636450115e-06,
+    "SAPT IND ENERGY": -2.6471761674745738e-08,
+    "SAPT TOTAL ENERGY": -2.482403580229564e-05,
+    "SAPT(DFT) DELTA HF": -2.5767788328637423e-08,
+    "SAPT(DFT) TOTAL ENERGY": -2.482403580229564e-05,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.5010380744934082
+  },
+  {
+   "R_factor": 1.4,
+   "R_com_bohr": 8.174955215131082,
+   "R_ref_bohr": 8.174955215131082,
+   "R_min_contact_bohr": 8.174955215131082,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    8.174955215131082
+   ],
+   "components_hartree": {
+    "elst1": -3.661215703942844e-07,
+    "delta_hf": -4.471467242904182e-09,
+    "elst": -3.661215703942844e-07,
+    "exch": 5.544521310763326e-07,
+    "ind": -1.193079804456428e-08,
+    "disp": -1.6490177137292644e-05,
+    "total": -1.631377737465516e-05
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -1.6490177137292644e-05,
+    "SAPT ELST ENERGY": -3.661215703942844e-07,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 5.544521310763326e-07,
+    "SAPT IND ENERGY": -1.193079804456428e-08,
+    "SAPT TOTAL ENERGY": -1.631377737465516e-05,
+    "SAPT(DFT) DELTA HF": -4.471467242904182e-09,
+    "SAPT(DFT) TOTAL ENERGY": -1.631377737465516e-05,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.5553579330444336
+  },
+  {
+   "R_factor": 1.5,
+   "R_com_bohr": 8.758880587640444,
+   "R_ref_bohr": 8.758880587640444,
+   "R_min_contact_bohr": 8.758880587640444,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    8.758880587640444
+   ],
+   "components_hartree": {
+    "elst1": -1.9447807275696505e-07,
+    "delta_hf": -9.49150384837666e-10,
+    "elst": -1.9447807275696505e-07,
+    "exch": 9.464106222119788e-08,
+    "ind": -8.174720412206511e-09,
+    "disp": -1.070098851448113e-05,
+    "total": -1.0809000245429104e-05
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -1.070098851448113e-05,
+    "SAPT ELST ENERGY": -1.9447807275696505e-07,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 9.464106222119788e-08,
+    "SAPT IND ENERGY": -8.174720412206511e-09,
+    "SAPT TOTAL ENERGY": -1.0809000245429104e-05,
+    "SAPT(DFT) DELTA HF": -9.49150384837666e-10,
+    "SAPT(DFT) TOTAL ENERGY": -1.0809000245429104e-05,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.5120091438293457
+  },
+  {
+   "R_factor": 1.75,
+   "R_com_bohr": 10.218694018913853,
+   "R_ref_bohr": 10.218694018913853,
+   "R_min_contact_bohr": 10.218694018913853,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    10.218694018913853
+   ],
+   "components_hartree": {
+    "elst1": -6.296892784973807e-08,
+    "delta_hf": -2.0286520277996737e-10,
+    "elst": -6.296892784973807e-08,
+    "exch": -4.922498787687873e-09,
+    "ind": -1.3850171401545096e-09,
+    "disp": -4.1142495818496356e-06,
+    "total": -4.183526025627216e-06
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -4.1142495818496356e-06,
+    "SAPT ELST ENERGY": -6.296892784973807e-08,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": -4.922498787687873e-09,
+    "SAPT IND ENERGY": -1.3850171401545096e-09,
+    "SAPT TOTAL ENERGY": -4.183526025627216e-06,
+    "SAPT(DFT) DELTA HF": -2.0286520277996737e-10,
+    "SAPT(DFT) TOTAL ENERGY": -4.183526025627216e-06,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.4606008529663086
+  },
+  {
+   "R_factor": 2.0,
+   "R_com_bohr": 11.67850745018726,
+   "R_ref_bohr": 11.67850745018726,
+   "R_min_contact_bohr": 11.67850745018726,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    11.67850745018726
+   ],
+   "components_hartree": {
+    "elst1": -4.084153992778283e-08,
+    "delta_hf": -1.1008835824741078e-11,
+    "elst": -4.084153992778283e-08,
+    "exch": -2.1595783128482728e-10,
+    "ind": -4.7556704098999754e-11,
+    "disp": -1.8136377276564377e-06,
+    "total": -1.8547427821196044e-06
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -1.8136377276564377e-06,
+    "SAPT ELST ENERGY": -4.084153992778283e-08,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": -2.1595783128482728e-10,
+    "SAPT IND ENERGY": -4.7556704098999754e-11,
+    "SAPT TOTAL ENERGY": -1.8547427821196044e-06,
+    "SAPT(DFT) DELTA HF": -1.1008835824741078e-11,
+    "SAPT(DFT) TOTAL ENERGY": -1.8547427821196044e-06,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.449763298034668
+  },
+  {
+   "R_factor": 2.25,
+   "R_com_bohr": 13.138320881460666,
+   "R_ref_bohr": 13.138320881460666,
+   "R_min_contact_bohr": 13.138320881460666,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    13.138320881460666
+   ],
+   "components_hartree": {
+    "elst1": -3.432113881984833e-08,
+    "delta_hf": 1.5422236297296785e-13,
+    "elst": -3.432113881984833e-08,
+    "exch": 6.058890007781464e-12,
+    "ind": -5.630152444713785e-14,
+    "disp": -8.845080493186564e-07,
+    "total": -9.188231855500214e-07
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -8.845080493186564e-07,
+    "SAPT ELST ENERGY": -3.432113881984833e-08,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 6.058890007781464e-12,
+    "SAPT IND ENERGY": -5.630152444713785e-14,
+    "SAPT TOTAL ENERGY": -9.188231855500214e-07,
+    "SAPT(DFT) DELTA HF": 1.5422236297296785e-13,
+    "SAPT(DFT) TOTAL ENERGY": -9.188231855500214e-07,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.4198601245880127
+  },
+  {
+   "R_factor": 2.5,
+   "R_com_bohr": 14.598134312734075,
+   "R_ref_bohr": 14.598134312734075,
+   "R_min_contact_bohr": 14.598134312734075,
+   "shift_bohr": [
+    0.0,
+    0.0,
+    14.598134312734075
+   ],
+   "components_hartree": {
+    "elst1": -3.002316084632639e-08,
+    "delta_hf": 2.380038191704101e-13,
+    "elst": -3.002316084632639e-08,
+    "exch": 7.964993607785044e-13,
+    "ind": 1.1019583056470779e-13,
+    "disp": -4.60882021137388e-07,
+    "total": -4.90904275288523e-07
+   },
+   "psi4_variables": {
+    "SAPT ALPHA": 0.0,
+    "SAPT DFT GRAC SHIFT A": 0.2034436705080762,
+    "SAPT DFT GRAC SHIFT B": 0.2034436705080762,
+    "SAPT DISP ENERGY": -4.60882021137388e-07,
+    "SAPT ELST ENERGY": -3.002316084632639e-08,
+    "SAPT ENERGY": 0.0,
+    "SAPT EXCH ENERGY": 7.964993607785044e-13,
+    "SAPT IND ENERGY": 1.1019583056470779e-13,
+    "SAPT TOTAL ENERGY": -4.90904275288523e-07,
+    "SAPT(DFT) DELTA HF": 2.380038191704101e-13,
+    "SAPT(DFT) TOTAL ENERGY": -4.90904275288523e-07,
+    "E SAPT0": 0.0,
+    "E SCS-SAPT0": 0.0
+   },
+   "wall_time_s": 1.3938541412353516
+  }
+ ]
+}

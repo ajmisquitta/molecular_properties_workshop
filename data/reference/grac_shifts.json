@@ -1,0 +1,52 @@
+{
+ "h2o_A_s22_2|pbe0|aug-cc-pvdz": {
+  "molecule": "h2o_A_s22_2",
+  "functional": "pbe0",
+  "basis": "aug-cc-pvdz",
+  "E_neutral": -76.35991103004977,
+  "E_cation": -75.89631161194859,
+  "IP": 0.46359941810118244,
+  "eps_HOMO": -0.33304544574495504,
+  "shift": 0.1305539723562274
+ },
+ "h2o_B_s22_2|pbe0|aug-cc-pvdz": {
+  "molecule": "h2o_B_s22_2",
+  "functional": "pbe0",
+  "basis": "aug-cc-pvdz",
+  "E_neutral": -76.35992382395332,
+  "E_cation": -75.896142484367,
+  "IP": 0.46378133958631906,
+  "eps_HOMO": -0.33312999967101065,
+  "shift": 0.13065133991530842
+ },
+ "formamide_A_s22_4|pbe0|aug-cc-pvdz": {
+  "molecule": "formamide_A_s22_4",
+  "functional": "pbe0",
+  "basis": "aug-cc-pvdz",
+  "E_neutral": -169.73337109792573,
+  "E_cation": -169.36263753333466,
+  "IP": 0.3707335645910632,
+  "eps_HOMO": -0.2774966555704571,
+  "shift": 0.0932369090206061
+ },
+ "formamide_B_s22_4|pbe0|aug-cc-pvdz": {
+  "molecule": "formamide_B_s22_4",
+  "functional": "pbe0",
+  "basis": "aug-cc-pvdz",
+  "E_neutral": -169.73337109792573,
+  "E_cation": -169.36263753333475,
+  "IP": 0.37073356459097795,
+  "eps_HOMO": -0.27749665557045966,
+  "shift": 0.09323690902051829
+ },
+ "ne|pbe0|aug-cc-pvdz": {
+  "molecule": "ne",
+  "functional": "pbe0",
+  "basis": "aug-cc-pvdz",
+  "E_neutral": -128.82059162430699,
+  "E_cation": -128.02791938989807,
+  "IP": 0.7926722344089114,
+  "eps_HOMO": -0.5892285639008352,
+  "shift": 0.2034436705080762
+ }
+}
