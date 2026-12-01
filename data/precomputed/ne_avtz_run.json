@@ -1,0 +1,60 @@
+{
+ "molecule": "ne",
+ "xyz": "data/xyz/ne.xyz",
+ "functional": "pbe0",
+ "basis": "aug-cc-pvtz",
+ "lmax": 4,
+ "grid": {
+  "preset": "fine",
+  "nrad": 150,
+  "rmax": 20.0
+ },
+ "lisa_basis": "set2",
+ "timings_s": {
+  "grac": 0.7997701168060303,
+  "scf": 0.2204608917236328,
+  "density": 0.24486303329467773
+ },
+ "grac_shift": 0.20068607712444086,
+ "energy": -128.8571830212502,
+ "fchk": "/Users/alston/projects/tutorials/properties/distributed_multipoles_tutorial/data/precomputed/ne_avtz.fchk",
+ "dipole_au": [
+  -9.230996873759213e-16,
+  1.9027545523656116e-15,
+  6.137857038020272e-15
+ ],
+ "checks": {
+  "nelectrons_grid": 9.999999700804795,
+  "grid_vs_psi4_max_by_rank": [
+   2.991952054998137e-07,
+   6.1099930421873945e-15,
+   1.1056260074138183e-14,
+   6.7119720597866105e-15,
+   4.869536024409982e-10
+  ]
+ },
+ "methods": {
+  "mbis": {
+   "charges": [
+    2.9919550037504905e-07
+   ],
+   "sum_vs_psi4_max_by_rank": [
+    2.9919550037504905e-07,
+    6.195701611330049e-15,
+    9.656771909893894e-15,
+    6.771062981230255e-15,
+    4.869499976856151e-10
+   ],
+   "sum_vs_psi4_rel_by_rank": [
+    0.00029919550037504905,
+    6.572434292781727e-12,
+    1.3338420117160435e-11,
+    9.56969570683039e-12,
+    6.375676431859663e-07
+   ],
+   "niter": 2,
+   "time_s": 0.11357307434082031
+  }
+ },
+ "failed_methods": {}
+}
