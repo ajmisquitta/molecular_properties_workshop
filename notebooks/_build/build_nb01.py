@@ -101,7 +101,10 @@ COMPUTE = RUN_MODE == "compute"
 if BASIS == "auto":                              # aug-cc-pVTZ, unless only aug-cc-pVDZ data are stored
     BASIS = "aug-cc-pvtz" if COMPUTE else stored_basis(ROOT)
 CODE = basis_code(BASIS)                         # short tag used in file names, e.g. "avtz"
+
+# Read in the data for this system into the Geometry object:
 geom = Geometry.from_xyz(XYZ)
+
 TAG = f"{geom.name}_{CODE}"
 STORED = ROOT / "data/precomputed"               # stored results (read-only)
 MINE = ROOT / "data/moments"                     # your own results
@@ -220,14 +223,23 @@ bohr. The molecule here is water B, cut from the S22 water dimer [2]: it keeps t
 *in the dimer*, which is what we need in Notebook 3.
 
 **What:** print the file, the bond lengths and angle, and the input block that will be given to Psi4.
-**Why:** always look at a geometry before computing with it. The Psi4 block shows exactly how the frame is fixed.
+**Why:** always look at a geometry before computing with it. The Psi4 block shows us how the molecular frame is
+fixed: the `no_com` and `no_reorient` commands tell Psi4 not to change the molecular geometry.
 """),
 code(r"""
+# print the geometry from the path to the XYZ file:
 print(XYZ.read_text())
+
+# The geometry is stored in bohr, so convert to angstrom.
+# Here geom is a Geometry object (dmtools.geometry), defined from XYZ in the set-up cell above.
 c = geom.coords_angstrom
+
+# Now some calculations to determine internal geometry parameters:
 r1, r2 = np.linalg.norm(c[1] - c[0]), np.linalg.norm(c[2] - c[0])
 ang = np.degrees(np.arccos((c[1] - c[0]) @ (c[2] - c[0]) / (r1 * r2)))
 print(f"O-H = {r1:.4f}, {r2:.4f} A;  H-O-H = {ang:.2f} deg;  COM = {geom.center_of_mass() * BOHR_TO_ANGSTROM} A")
+
+# Finally, print the Psi4 molecule specification from geom:
 print("\nPsi4 molecule block:\n" + geom.psi4_string())
 """),
 md(r"""
@@ -235,6 +247,14 @@ The Psi4 block fixes the frame. Without them Psi4 would move the molecule to its
 (`no_com` prevents this), rotate it to its principal axes (`no_reorient`), and use point-group
 symmetry (`symmetry c1` turns it off). Then Psi4, horton-part and the dimer geometries would no longer
 share one set of axes.
+
+*Why `symmetry c1`, when `no_reorient` already keeps the axes?* With symmetry switched on, Psi4 looks for the point
+group the molecule has *in the given orientation*. A monomer cut from a dimer is rarely aligned with its own symmetry
+elements, so the group found is usually a small subgroup. Psi4 may also nudge the coordinates slightly to make that
+symmetry exact. The orbitals are then classified by irreducible representation, and the occupation of each
+representation is tracked separately, which matters for the cation of the ΔSCF ionization energy used by the
+asymptotic correction (Section 3). `symmetry c1` avoids all of this: the geometry is used exactly as given, and the
+orbitals and the density written to the fchk file are in one block, as horton-part expects.
 
 > **Exercise 2.1.** Why would a silent reorientation corrupt the *distributed* multipoles of molecule B
 > when they are later combined with those of molecule A in Notebook 3, even though the energy of B
@@ -1114,6 +1134,12 @@ same in any frame, so a reorientation would go unnoticed in a monomer calculatio
 combined, and their *relative* position and orientation define the dimer. If B's sites and moments had been silently
 rotated or shifted into a different frame from A's, we would be computing the interaction of a *different* dimer:
 B would be displaced and its dipole (and higher moments) would point the wrong way.
+
+One way in which we handle this is to determine the molecular properties once, in a fixed axis and geometry, as we
+have done here. Then we translate/rotate the molecule and properties to the molecular geometry in the dimer (the
+complex). This works only if the molecule is considered *rigid*. If it is flexible (as real molecules are), then we
+either need to compute properties for the molecule in its altered geometry in the complex, or we need to fit some
+model that is able to predict the properties at any geometry.
 """),
 solution("2.2", r"""
 ```python
