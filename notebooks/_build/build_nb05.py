@@ -78,7 +78,7 @@ while not (ROOT / "pyproject.toml").exists() and ROOT != ROOT.parent:
 
 from dmtools.interaction import interaction_energy
 from dmtools.io_formats import from_json
-from dmtools.moments import rank_magnitudes
+from dmtools.moments import SiteMultipoles, rank_magnitudes
 from dmtools.potential import multipole_potential
 from dmtools.references import load_sapt
 from dmtools.units import BOHR_TO_ANGSTROM, HARTREE_TO_KJMOL as KJ
@@ -661,11 +661,133 @@ for name in DIMERS:
     print()
 """),
 md(r"""
-### 8.2 Other ways in which partitioning schemes have been compared
+### 8.2 The big picture: where are distributed multipoles used, and what does each use demand?
+
+A model is good or bad *for something*. Before asking which partitioning is best, it is worth listing what models of
+the electrostatic interaction are used for, because the demands differ, and a criterion that is decisive for one use
+may be irrelevant for another.
+
+| Application | What the electrostatic model must deliver | Demands on the model |
+|---|---|---|
+| Biomolecular and general-purpose force fields (fixed charges; AMOEBA-type multipoles) [9, 18] | Condensed-phase energies and structures, averaged over many conformations | Charge-only (or rank ≤ 2) models that most simulation codes accept; transferability between residues and molecules; stability to conformation; cheap to derive for thousands of molecules; consistent with polarization and the other terms |
+| Crystal-structure prediction and lattice energies of organic molecules [17] | Relative lattice energies to 1–2 kJ/mol, across polymorphs that may differ in conformation | High rank (often 4) on atoms; conformation-dependent models; the effect of the crystal environment (polarization) on the moments |
+| Accurate ab initio potentials for small systems (clusters, spectroscopy, virial coefficients) [6, 29] | Energies to about 1 % over the whole surface | Fast convergence with rank, penetration (damping) and induction treated consistently with the multipoles; the partitioning used for all terms (electrostatics, polarizabilities, dispersion, repulsion) |
+| Transferable, physics-based force fields from SAPT (liquids, MOFs, ionic liquids) [15] | Liquid and adsorption properties without empirical fitting | Atoms with well-defined (exponential) density tails for the short-range terms; transferability; a modest number of parameters |
+| Embedding and machine-learned potentials with explicit long-range electrostatics | Long-range energies for a short-range model that is learned from data | Moments that vary smoothly with geometry and environment and can be predicted; usually charges, sometimes dipoles |
+| Analysis and interpretation (charge transfer, reactivity, comparison of molecules) | Chemical insight | Charges that behave as chemists expect and are stable to the basis set |
+
+Two observations. First, **most applications constrain the form of the model** (rank, number of sites, which codes can
+use it) before any question of accuracy. Second, **most of them need the model at more than one geometry**: the
+demands are about families of molecules and conformations, not about one structure.
+
+### 8.3 What comes before the partitioning
+
+The partitioning is the last step of a chain, and the earlier steps can matter more:
+
+* **The wavefunction.** The level of theory (HF, DFT with or without an asymptotic correction, coupled cluster)
+  changes the molecular moments, typically by 5–10 % between HF and a correlated method, and it changes the density
+  tail (Section 9, and Notebook 1, Section 3). No partitioning can repair the density it is given.
+* **The basis set.** Section 4: the moments change from aug-cc-pVDZ to aug-cc-pVTZ, and some partitionings (the
+  original DMA [7]) have no basis-set limit at all.
+* **The choice of conformation.** Which conformer, and which geometry: gas-phase optimised, taken from a crystal, or
+  from a simulation? The moments of a flexible molecule depend on its torsions, sometimes strongly.
+* **The sampling of conformations.** If the molecule is flexible, which conformations are included when the model is
+  derived, and with what weights (a Boltzmann average at which temperature, in which phase)?
+* **The modelling of conformational effects.** A rigid model per conformer; one model averaged over conformations;
+  moments defined in local axis frames so that they rotate with each fragment (the basis of transferability); or
+  moments that are interpolated or learned as functions of the geometry (for example the kriging models of Popelier
+  and co-workers [27]).
+* **The environment.** Moments in a crystal or a liquid are polarized by the neighbours. Either the model includes
+  polarization explicitly (distributed polarizabilities [16]), or the moments are computed in a model environment
+  (a polarizable continuum), or the error is absorbed in fitting.
+
+For the two rigid molecules of this notebook the differences between the stockholder schemes are of the order of
+0.1–1 kJ/mol at the dimer minima; the effect of the basis set (Section 4) or a change of conformation can easily be
+larger. A partitioning is therefore not judged only by its own errors, but by whether it **amplifies or damps** the
+uncertainties of the earlier steps: a scheme whose moments are unstable to the basis set, the grid or a small change
+of geometry makes every one of those choices matter more.
+
+### 8.4 Charge-only models and off-atom sites
+
+Most simulation codes accept only point charges, sometimes with extra *virtual* (off-atom) sites. The stockholder
+partitionings give atoms with dipoles and quadrupoles (lone pairs, $\pi$ density, $\sigma$-holes), and truncating
+them to charges throws these away. What can be done?
+
+* **Use the atomic charges alone.** The $L = 0$ column of Section 5. How good this is depends on the partitioning:
+  schemes with large charges and small atomic dipoles do best. Some schemes were designed or tuned for exactly this
+  purpose (DDEC6 [14]).
+* **Fit charges to the potential** (CHELPG [23], RESP [9]). The fit is global and ill-conditioned for buried atoms,
+  and the charges vary strongly with conformation; RESP's restraints were introduced to tame this.
+* **Add off-atom sites.** TIP4P's M site and TIP5P's lone-pair sites for water [19, 20], extra points for the
+  $\sigma$-hole of a halogen. These sites are usually placed by hand and fitted to the potential.
+* **Convert each atom's multipoles into a few local charges.** Every density-based partitioning gives each atom its own
+  density, and therefore its own moments, so the conversion can be done **atom by atom**. This is well conditioned, unlike
+  the global fit, and it carries over whatever transferability the atoms have [21, 22].
+
+The simplest such conversion is a single displaced charge. An atom with charge $q$ and dipole $\boldsymbol\mu$ has no
+dipole about the point $\mathbf r_a + \boldsymbol\mu/q$, so a charge $q$ placed there reproduces both. The quadrupole
+changes by $O(q\,d^2)$, which is small if the displacement $d = |\boldsymbol\mu|/|q|$ is small. **The method fails for
+nearly neutral atoms**, where $d$ becomes very large.
+
+**What:** the far-field error (rms beyond 4 Å, as in Section 5) of three models of each variant: the full rank-4 model;
+the atomic charges at the nuclei; and the atomic charges displaced by $\boldsymbol\mu/q$. The cell also prints the
+displacements. **Why:** to see which partitionings lend themselves to charge-only models, and where the simplest
+off-atom construction breaks down.
+"""),
+code(r"""
+def mu_xyz(m):
+    # Stone order of the rank-1 components: Q10 = mu_z, Q11c = mu_x, Q11s = mu_y
+    return np.column_stack([m.Q[:, 2], m.Q[:, 3], m.Q[:, 1]])
+
+def far_rms_model(stem, m, smin=4.0):
+    # rms of q (V_exact - V_model) beyond smin on all probe lines, for any SiteMultipoles m (all ranks summed)
+    errs = []
+    for d in json.loads((RB / stem / "esp_lines.json").read_text())["lines"].values():
+        s, P, V = np.array(d["s_angstrom"]), np.array(d["points_bohr"]), np.array(d["V_exact"])
+        errs.append(-(V - multipole_potential(m, P, by_rank=True).sum(axis=1))[s >= smin] * KJ)
+    return float(np.sqrt(np.mean(np.concatenate(errs)**2)))
+
+for stem in [WATER, FORMAMIDE]:
+    print(f"\n{stem}: rms error beyond 4 Å (kJ/mol, probe charge -1), and displacements |mu/q| (Å)")
+    print(f"{'variant':16s}{'rank 4':>8s}{'charges':>9s}{'displaced':>11s}   displacements")
+    for v in variants_on(stem):
+        m = model(stem, v)
+        q = m.Q[:, 0]
+        d = mu_xyz(m) / q[:, None]
+        charges = SiteMultipoles.from_point_charges(q, m.positions, lmax=m.lmax)
+        displaced = SiteMultipoles.from_point_charges(q, m.positions + d, lmax=m.lmax)
+        dist = np.linalg.norm(d, axis=1) * BOHR_TO_ANGSTROM
+        print(f"{style(v)[1]:16s}{far_rms_model(stem, m):8.3f}{far_rms_model(stem, charges):9.3f}"
+              f"{far_rms_model(stem, displaced):11.3f}   " + " ".join(f"{l}:{x:.2f}" for l, x in zip(m.labels, dist)))
+"""),
+md(r"""
+What the table shows (aug-cc-pVTZ):
+
+* **Charges alone** are poor for water with every model: about 2.1–2.6 kJ/mol rms beyond 4 Å, against about 0.002 at
+  rank 4 (0.8–1.0 against 0.005 for formamide). ISA, L-ISA/set2 and L-ISA/gauss are the best of the stockholder models here, and Becke is three times worse
+  (its charges are small, $-0.16$ on O, and its atomic dipoles are large).
+* **One displaced charge per atom** removes most of that error for water (to 0.5–0.6 kJ/mol). The displacements are
+  small, 0.12–0.14 Å for O and 0.04 Å for H, so these are sensible off-atom sites. The remaining error is the oxygen
+  quadrupole, which is what TIP5P's lone-pair sites describe.
+* **The order changes with the form of the model and with the molecule.** For water, with charges alone the ISA-like
+  schemes are best; with displaced charges MBIS, L-ISA/slater and GISA are marginally better, because their atomic
+  dipoles are larger and the displacement recovers more. For formamide, L-ISA/slater has the best charges alone
+  (0.79 kJ/mol), and ISA and L-ISA/set2 the best displaced charges (0.58). "Which partitioning is best" depends on what the model will be truncated to, which
+  is the point of Section 8.2.
+* **The construction fails for the nearly neutral formyl hydrogen** of formamide (H3, $q \approx 0$): its displacement
+  is 0.9–36 Å, depending on the scheme, which is meaningless. Its effect on the potential is small only because its
+  charge is so small. A practical scheme must handle such atoms differently, for example by keeping them at the
+  nucleus or by using two charges for the dipole. Becke fails for most atoms.
+* **Which partitionings can be used for off-atom sites, then?** Any scheme that gives atomic densities can, atom by
+  atom. The useful ones are those whose atomic moments converge quickly and whose charges are not near zero for
+  chemically important atoms: compact atoms need few, nearby off-atom sites. Partitioning with pro-atoms placed at
+  non-nuclear sites (bond centres, lone pairs) is also conceivable, but it is not explored here.
+
+### 8.5 Criteria that have been used to compare partitioning schemes
 
 Distributed multipoles, like atomic charges, are not observables, so every comparison of schemes needs an external
-criterion. Many have been used; most can be phrased as a kind of **robustness** or **economy**. The list below is not
-complete, and the references are entry points rather than a review.
+criterion. Many have been used, and most can be phrased as a kind of **robustness** or **economy**. The list below is
+not complete, and the references are entry points rather than a review.
 
 | Criterion | The question it asks | Some references | Where in this tutorial |
 |---|---|---|---|
@@ -675,28 +797,52 @@ complete, and the references are entry points rather than a review.
 | Numerical choices | Grid, AIM basis, convergence threshold: are the results stable to the parts of the method that are not physics? | [2, 3] | Sections 2–3 |
 | Conformational sensitivity | Do the moments of a fragment stay nearly the same when a distant torsion changes? ESP-fitted charges are known to vary strongly here, which motivated RESP. | [9, 17] | Exercise 8.1 |
 | Transferability across chemical space | Is a methyl group in ethane like one in propane? A model that transfers can be tabulated and reused, which is the basis of force fields. | [10, 11, 14, 15] | Exercise 8.2 |
-| Chemical sense and minimal information loss | Are the atoms close to free atoms (in the information-theoretic sense), nearly spherical, and are their charges consistent with electronegativity? The Hirshfeld family can be derived as minimising the information lost on forming the molecule. | [10–14] | Section 3 (the moments themselves) |
+| Reduction to simpler models | Do the moments lend themselves to charge-only or off-atom-site models that the target code can use? | [21, 22] | Section 8.4 |
+| Physically correct atoms | Do the atomic densities have the right shape, for instance exponential tails with the right decay? This matters when the same atoms are used for the short-range terms. | [15, 24–26] | Section 9 |
+| Chemical sense | Are the charges consistent with electronegativity, and do they behave as expected along a series? | [8, 14] | Section 3 (the moments themselves) |
 | Uniqueness and convergence | Does the partitioning have a unique solution, and does the algorithm find it reliably? (ISA converges slowly; L-ISA is a convex problem.) | [2, 4, 13] | Notebook 3 |
 | Use beyond electrostatics | Does the same partitioning give good distributed polarizabilities, dispersion coefficients and overlap (repulsion) models? A partitioning used for all terms of a force field must work for all of them. | [15, 16] | Notebook 3 (polarizabilities) |
-| Cost | Can it be done for the molecules one cares about? | | Notebook 4 |
+| Cost | Can it be done for the molecules one cares about, and for many conformations? | | Notebook 4 |
 
-Two things stand out from such lists. First, the criteria are a **vector, not a score**: a model may be best on
-convergence and worst on conformational stability, and the weights depend on the application (a crystal-structure
-prediction of a flexible molecule needs conformational transferability; a single rigid-body potential does not).
-Second, the criteria interact: the most rapidly convergent model is useless if its moments are unstable to the grid, and
-a perfectly transferable model is useless if it needs rank 6 everywhere.
+**A remark on mathematical frameworks.** Several partitionings can be derived from a principle: the Hirshfeld family
+minimises the information lost when the free atoms form the molecule [12, 13], and atoms can be defined to be maximally
+transferable [11]. These frameworks are elegant and may prove useful, but there is no a priori reason to expect any
+particular mathematical construction, however elegant, to give useful models. The logic runs the other way. If we can
+say quantitatively what we mean by "simple" and "robust" (a low rank for a given accuracy, small changes with basis set
+and conformation, transferability to within a stated tolerance), then we can test frameworks against those measures
+and choose one that delivers them. That is why this notebook concentrates on measurable criteria.
 
-### 8.3 The goal: the simplest useful model
+Two further points stand out. First, the criteria form a **vector, not a score**: a model may be best on convergence
+and worst on conformational stability, and Section 8.4 showed that even the ranking on one criterion depends on the
+form the model will take. The weights come from the application (Section 8.2). Second, the criteria interact: the most
+rapidly convergent model is useless if its moments are unstable to the grid, and a perfectly transferable model is
+useless if it needs rank 6 everywhere.
 
-Behind all of these is one aim. We are looking for **the simplest model that describes the phenomena we care about
-across a range of situations**: different molecules, conformations, distances and properties. "Simplest" means lowest
-rank, fewest sites and fewest parameters that must be refitted; "useful" means accurate enough for the energies and
-properties at hand; and "a range of situations" is what distinguishes a model from a fit. Rank convergence and
-penetration are good criteria because they measure simplicity directly, and the others measure the range. No single
-test in this notebook ranks the models; together, for these two molecules, they say that Becke is not a good basis
-for a model, that ISA-like partitionings (ISA, L-ISA with a flexible basis such as set2) are as good as anything
-tested here, and that MBIS is close behind and cheaper to obtain. Whether that holds for your molecules is for
-you to test.
+### 8.6 The goal: the simplest useful model
+
+Behind all of these is one aim: **the simplest model that describes the phenomena we care about across a range of
+situations**, meaning different molecules, conformations, environments, distances and properties. "Simplest" means
+lowest rank, fewest sites and fewest parameters to refit. "Useful" means accurate enough, *for the application*, for
+the energies and properties at hand, and usable in the codes that will run it. "A range of situations" is what
+distinguishes a model from a fit. The procedure suggested by this section is:
+
+1. state the application and what it demands (Section 8.2);
+2. fix the upstream choices that matter more than the partitioning, such as wavefunction, basis, conformations and
+   environment (Section 8.3);
+3. then compare partitionings on the criteria those demands select (Section 8.5), at the rank and form the
+   application will use (Section 8.4).
+
+For the two molecules and the criteria of this notebook:
+
+* Becke is not a good basis for a model.
+* ISA-like partitionings (ISA, and L-ISA with a flexible basis such as set2) are as good as anything tested.
+* MBIS is close behind and cheaper to obtain. Its pro-atoms are analytic Slater functions, so its atoms have
+  well-defined exponential tails, which is convenient if one wants a Slater-type representation of the atoms (for
+  example for overlap models of the repulsion). Those tails are not the right ones, though: the decay constant is a
+  compromise fitted to the whole atom, and the polynomial prefactor of the true asymptotic density is missing
+  (Section 9).
+
+Whether these conclusions hold for your molecules, and for your application, is for you to test.
 
 > **Exercise 8.1 (compute mode: conformational sensitivity).** Make fchk files for two or three conformers of a flexible
 > molecule (ethanol at H–O–C–C torsions of 60° and 180°, say) with `scripts/run_monomer.py` (Notebook 4), partition them
@@ -707,11 +853,164 @@ you to test.
 > 1-propanol (or for the amide group of formamide and N-methylformamide). Which moments transfer to within, say,
 > 10 %? Does the answer depend on the scheme or on the AIM basis?
 
-> **Exercise 8.3 (discussion).** Choose an application you know (a crystal structure, a liquid simulation, a binding
-> energy). Which of the criteria of Section 8.2 matter most for it, and which could you ignore?
+> **Exercise 8.3 (charge-only models).** (a) Make the displaced-charge model of Section 8.4 safe: keep an atom's charge
+> at its nucleus when $|\boldsymbol\mu/q| > 0.3$ Å. How much do the formamide errors change? (b) For water, add two
+> lone-pair charges on the oxygen, in the plane perpendicular to the molecular plane, at $\pm\theta$ from the
+> bisector and distance $d$, with the oxygen charge adjusted to keep the molecule neutral. Fit $\theta$, $d$ and the
+> lone-pair charge to the rank-4 potential of one variant (the far-field error is the measure). Is the fitted geometry
+> close to TIP5P's (0.70 Å, tetrahedral)? Does it depend on the partitioning?
+
+> **Exercise 8.4 (discussion).** Choose an application you know (a crystal structure, a liquid simulation, a binding
+> energy). Which of the demands of Section 8.2 and criteria of Section 8.5 matter most for it, and which could you
+> ignore?
 """),
 code(r"""
-# Your turn (Exercises 8.1-8.3)
+# Your turn (Exercises 8.1-8.4)
+"""),
+hint(r"""
+For 8.3(a): `d[np.linalg.norm(d, axis=1) * BOHR_TO_ANGSTROM > 0.3] = 0.0` before building `displaced`.
+For 8.3(b): build the sites with `SiteMultipoles.from_point_charges(q, positions)`. The molecular plane is spanned by
+the two O–H bonds and its normal is their cross product. Use `scipy.optimize.minimize` on `far_rms_model` with the
+three parameters, starting from TIP5P's geometry. Keep the H charges from the partitioning.
+"""),
+]
+
+# =============================================================================
+cells += [md(r"""
+## 9. Advanced: the tails of atoms in molecules
+
+### 9.1 How the exact density decays
+
+Far from a molecule, the electron density decays as [24–26]
+$$\rho(r) \sim A\, r^{2\beta} e^{-2\kappa r}, \qquad \kappa = \sqrt{2I}, \qquad \beta = \frac{Q}{\kappa} - 1 ,$$
+where $I$ is the first ionization energy (atomic units) and $Q = Z_{\rm tot} - N + 1$ is the charge seen by the
+outermost electron ($Q = 1$ for a neutral molecule). The *local decay rate*
+$$k(r) = -\frac{d\ln\rho}{dr} \;\to\; 2\kappa - \frac{2\beta}{r}$$
+tends to $2\kappa$, approached from below or above according to the sign of $\beta$. Two things therefore define the
+tail: the exponent $2\kappa$, which is fixed by the ionization energy, and the polynomial prefactor $r^{2\beta}$.
+
+Three things stand between this and the densities we actually use:
+
+* **The functional.** In Kohn–Sham theory the density decays as $e^{-2\sqrt{2|\varepsilon_{\rm HOMO}|}\,r}$, and
+  $\varepsilon_{\rm HOMO} = -I$ only for the exact functional. For PBE0 $|\varepsilon_{\rm HOMO}|$ is too small by
+  about 0.13 hartree for water, so the density decays too slowly. This is the purpose of the asymptotic correction of
+  Notebook 1, Section 3: with GRAC, $\varepsilon_{\rm HOMO} \approx -I$.
+* **The basis set.** A Gaussian basis decays as $e^{-\alpha r^2}$, so at large $r$ the local decay rate grows linearly
+  instead of settling at $2\kappa$. Diffuse functions push this failure outwards but do not remove it.
+* **The pro-atoms.** The atoms in a molecule are $\rho_a = w_a \rho$, so in a region where one atom owns the tail its
+  density follows the molecular density. But the weights, and so the sharing of the tail between atoms, are set by the
+  pro-atoms, and the pro-atom of each method has its own tail:
+  * **MBIS:** a sum of Slater functions $e^{-S r}$, so a single exponent at long range, with no polynomial prefactor,
+    and with $S$ fitted to the whole atom rather than to its tail;
+  * **ISA and L-ISA with a flexible basis:** the pro-atom is (close to) the spherical average of the atom's own
+    density, so it inherits the tail of the molecular density, basis-set artefacts included;
+  * **GISA:** Gaussians, whose decay rate grows with $r$.
+
+**What:** the molecular density (PBE0-GRAC/aug-cc-pVTZ) along a line outwards from the heaviest atom of water,
+formamide and neon, with its local decay rate. It is compared with $2\kappa$ (from the $\Delta$SCF ionization energy),
+with $2\sqrt{2|\varepsilon_{\rm HOMO}|}$ of uncorrected PBE0, and with the local decay rate of the pro-atom of that atom
+for each method. The data come from `scripts/density_tails.py` and from the pro-atom profiles stored with the moments.
+**Why:** to see how good the tails are, and what the pro-atoms of the different methods impose.
+"""),
+code(r"""
+tails = json.loads((ROOT / "data/reference/density_tails_avtz.json").read_text())
+grac = json.loads((ROOT / "data/reference/grac_shifts.json").read_text())
+PRO = ROOT / "data/precomputed"
+PRO_STYLE = {"mbis": ("C3", "MBIS"), "lisa": ("C5", "L-ISA / set2"), "isa": ("C2", "ISA"), "gisa": ("C0", "GISA")}
+
+def local_rate(r, rho):
+    return -np.gradient(np.log(np.maximum(rho, 1e-300)), r)
+
+systems = [s for s in ("h2o_A_s22_2_avtz", "formamide_A_s22_4_avtz", "ne_avtz") if s in tails]
+fig, axes = plt.subplots(2, len(systems), figsize=(4.6 * len(systems), 7), sharex=True, squeeze=False)
+for j, stem in enumerate(systems):
+    t = tails[stem]
+    r, rho = np.array(t["r_bohr"]), np.array(t["rho"])
+    g = grac[f"{stem.rsplit('_', 1)[0]}|pbe0|aug-cc-pvtz"]
+    two_kappa = 2 * np.sqrt(2 * g["IP"])
+    two_kappa_pbe0 = 2 * np.sqrt(2 * abs(g["eps_HOMO"]))       # PBE0 without the asymptotic correction
+    beta = 1 / np.sqrt(2 * g["IP"]) - 1
+    ok = rho > 1e-10                                              # below this the basis-set density is noise
+    ax = axes[0, j]
+    ax.semilogy(r[ok], rho[ok], "k", lw=2, label="molecule (PBE0-GRAC)")
+    i0 = np.argmin(np.abs(r - 5.0))                               # exact asymptotic form, matched at 5 bohr
+    asym = r**(2 * beta) * np.exp(-two_kappa * r); asym *= rho[i0] / asym[i0]
+    ax.semilogy(r, asym, "k:", label=r"$r^{2\beta}e^{-2\kappa r}$ (matched at 5 bohr)")
+    ax = axes[1, j]
+    ax.plot(r[ok], local_rate(r, rho)[ok], "k", lw=2, label="molecule (PBE0-GRAC)")
+    ax.axhline(two_kappa, color="k", ls=":", label=r"$2\kappa = 2\sqrt{2I}$")
+    ax.axhline(two_kappa_pbe0, color="0.5", ls="--", label=r"$2\sqrt{2|\varepsilon_{\rm HOMO}|}$, PBE0 without AC")
+    print(f"{stem}: I = {g['IP']:.4f}, eps_HOMO(GRAC) = {t['eps_HOMO']:.4f}, eps_HOMO(PBE0) = {g['eps_HOMO']:.4f} hartree;"
+          f"  2 kappa = {two_kappa:.3f}, 2 beta = {2 * beta:+.3f}")
+    for m, (c, lab) in PRO_STYLE.items():
+        f = PRO / f"{stem}_{m}.json"
+        if not f.exists():
+            continue
+        meta = json.loads(f.read_text())["meta"]
+        a = t["atom_index"]
+        r0, p0 = np.array(meta["proatoms"]["r_bohr"]), np.array(meta["proatoms"]["rho"][a])
+        keep = (r0 >= r[0]) & (r0 <= r[-1]) & (p0 > 1e-10)
+        axes[0, j].semilogy(r0[keep], p0[keep], color=c, lw=1, label=f"pro-atom, {lab}")
+        axes[1, j].plot(r0[keep], local_rate(r0, p0)[keep], color=c, lw=1, label=f"pro-atom, {lab}")
+        if "mbis_shells" in meta["proatoms"]:
+            S = min(s for _, s in meta["proatoms"]["mbis_shells"][a])
+            print(f"     MBIS outermost exponent S = {S:.3f} bohr^-1  ({100 * (S / two_kappa - 1):+.0f} % from 2 kappa)")
+    axes[0, j].set(title=stem.replace("_avtz", ""), ylim=(1e-10, 10))
+    axes[1, j].set(xlabel="r from the atom / bohr", ylim=(0, 6))
+axes[0, 0].set_ylabel(r"$\rho$ / e bohr$^{-3}$"); axes[1, 0].set_ylabel(r"$-d\ln\rho/dr$ / bohr$^{-1}$")
+axes[0, 0].legend(fontsize=7); axes[1, 0].legend(fontsize=7)
+plt.tight_layout(); plt.show()
+"""),
+md(r"""
+### 9.2 What the figures show
+
+* **The functional.** With GRAC, $\varepsilon_{\rm HOMO}$ agrees with $-I$ to within 3 mhartree for all three systems.
+  Without it, PBE0 gives $2\sqrt{2|\varepsilon_{\rm HOMO}|} = 1.63$ instead of $2\kappa = 1.92$ bohr$^{-1}$ for water
+  (2.17 instead of 2.51 for neon): the density tail would be far too diffuse. This is the strongest single effect on the
+  tail, and it is why the densities of this tutorial are asymptotically corrected.
+* **The basis set.** Even with aug-cc-pVTZ the local decay rate of the molecular density never settles at $2\kappa$.
+  It oscillates, crosses $2\kappa$ only in passing (between 5 and 8 bohr, where $\rho \approx 10^{-6}$–$10^{-8}$), and
+  then rises as the most diffuse Gaussians take over.
+* **The region that matters is not asymptotic.** Between 3 and 7 bohr from the atom, where molecules overlap at
+  typical contact distances, the average local rate is 2.15 (water), 2.10 (formamide) and 2.42 bohr$^{-1}$ (neon),
+  against $2\kappa$ = 1.92, 1.72 and 2.51. The density there is still shaped by the valence shell, so the *effective*
+  exponent for overlap is not $2\kappa$. A correct asymptote is necessary for a correct model, but not sufficient.
+* **The polynomial prefactor** is a small correction for neutral molecules with ionization energies like these: $2\beta$
+  is $+0.08$ for water, $+0.32$ for formamide and $-0.41$ for neon, so $r^{2\beta}$ changes by tens of per cent between
+  4 and 8 bohr while $e^{-2\kappa r}$ changes by three orders of magnitude. It becomes important when $\kappa$ is small
+  (low ionization energies, diffuse systems) and for anions ($Q = 0$, $\beta = -1$, so $\rho \sim r^{-2}e^{-2\kappa r}$),
+  and whenever the absolute size of the tail is fitted, as in overlap models of the repulsion.
+* **The pro-atoms.** MBIS's outermost exponent is 2.43 bohr$^{-1}$ for O in water, 2.49 for O in formamide and 3.25 for
+  Ne, which is 26 %, 45 % and 30 % larger than $2\kappa$. The Slater form gives MBIS atoms a well-defined exponential
+  tail, but not the right one: the exponent is a compromise between the valence region, where the local rate is about
+  2.3–2.7, and the tail, and there is no polynomial prefactor. In the overlap region the MBIS exponent is closer to the
+  effective rate (2.43 against 2.15 for water), but further out the MBIS pro-atom falls well below the molecular density,
+  so the weights give the outermost tail to whichever atom has the smallest exponent. The pro-atoms of ISA and L-ISA/set2 follow the
+  molecular density, wiggles included. GISA's rate grows with $r$, as Gaussians must.
+
+**Why this matters.** The high-rank moments weight the tails ($r^l$), so the tails affect criterion B; the decay of
+the penetration energy reflects the overlap of the tails (Notebook 3, Exercise 7.3: $\beta$ for Ne$_2$ is 2.44
+bohr$^{-1}$, against $2\kappa = 2.51$); and the same atoms, if they are used for the short-range terms (repulsion,
+damping of dispersion and induction [15, 28]), carry their tails into those terms. A partitioning that imposes a
+functional form on the tail is convenient for these models, provided that the form is right. A partitioning that
+inherits the tail from the density is only as good as the density, and the figures above show that a Gaussian
+basis limits that.
+
+> **Exercise 9.1.** Fit a single exponential to the molecular density of water between 3 and 7 bohr. How does its
+> exponent compare with $2\kappa$ and with MBIS's outermost exponent? Repeat with the fit range 5–8 bohr.
+
+> **Exercise 9.2 (compute mode: no asymptotic correction).** Run water without GRAC,
+> `python scripts/run_monomer.py data/xyz/h2o_A_s22_2.xyz --basis aug-cc-pvtz --grac none --name h2o_noac --methods mbis isa`,
+> then `python scripts/density_tails.py data/moments/h2o_noac_avtz.fchk --out data/reference/density_tails_noac.json`,
+> and compare the tails. How much does MBIS's outermost exponent change? How large are the changes in the moments?
+"""),
+code(r"""
+# Your turn (Exercises 9.1-9.2)
+"""),
+hint(r"""
+For 9.1: `sel = (r >= 3) & (r <= 7)` and `np.polyfit(r[sel], np.log(rho[sel]), 1)`; the exponent is minus the slope.
+Adding a term $2\beta \ln r$ to the fit (`np.linalg.lstsq` on the columns $1, r, \ln r$) tests the prefactor, though
+the data are rarely good enough to fix it.
 """),
 ]
 
@@ -802,6 +1101,22 @@ cells += [md(r"""
 16. A. J. Misquitta and A. J. Stone, *J. Chem. Theory Comput.* **4**, 7 (2008) (distributed polarizabilities). <!-- CHECK-REF -->
 17. S. L. Price *et al.*, *Phys. Chem. Chem. Phys.* **12**, 8478 (2010) (DMA-based potentials for organic crystals,
     including conformational change). <!-- CHECK-REF -->
+18. J. W. Ponder *et al.*, *J. Phys. Chem. B* **114**, 2549 (2010) (the AMOEBA force field). <!-- CHECK-REF -->
+19. W. L. Jorgensen, J. Chandrasekhar, J. D. Madura, R. W. Impey and M. L. Klein, *J. Chem. Phys.* **79**, 926 (1983) (TIP4P). <!-- CHECK-REF -->
+20. M. W. Mahoney and W. L. Jorgensen, *J. Chem. Phys.* **112**, 8910 (2000) (TIP5P). <!-- CHECK-REF -->
+21. G. G. Ferenczy, *J. Comput. Chem.* **12**, 913 (1991) (point charges derived from distributed multipoles). <!-- CHECK-REF -->
+22. M. Devereux, S. Raghunathan, D. G. Fedorov and M. Meuwly, *J. Chem. Theory Comput.* **10**, 4229 (2014) (minimal
+    distributed charge models with off-atom charges). <!-- CHECK-REF -->
+23. C. M. Breneman and K. B. Wiberg, *J. Comput. Chem.* **11**, 361 (1990) (CHELPG). <!-- CHECK-REF -->
+24. M. M. Morrell, R. G. Parr and M. Levy, *J. Chem. Phys.* **62**, 549 (1975) (asymptotic decay of the density). <!-- CHECK-REF -->
+25. J. Katriel and E. R. Davidson, *Proc. Natl. Acad. Sci. USA* **77**, 4403 (1980) (asymptotic behaviour of atomic and
+    molecular densities). <!-- CHECK-REF -->
+26. M. Levy, J. P. Perdew and V. Sahni, *Phys. Rev. A* **30**, 2745 (1984) (the HOMO eigenvalue and the ionization
+    energy in exact Kohn–Sham theory). <!-- CHECK-REF -->
+27. P. L. A. Popelier, *Int. J. Quantum Chem.* **115**, 1005 (2015) (FFLUX: multipoles from machine learning). <!-- CHECK-REF -->
+28. K. T. Tang and J. P. Toennies, *J. Chem. Phys.* **80**, 3726 (1984) (damping functions). <!-- CHECK-REF -->
+29. A. J. Stone and A. J. Misquitta, *Int. Rev. Phys. Chem.* **26**, 193 (2007) (atom–atom potentials from ab initio
+    calculations). <!-- CHECK-REF -->
 """)]
 
 write(HERE.parent / "05_advanced_robustness_and_model_choice.ipynb", cells)
