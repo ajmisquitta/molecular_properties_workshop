@@ -31,14 +31,21 @@ def _context(lines, k, n=2):
     return [ln[:150] for ln in out[-n:]]
 
 
+_CODE_SPAN = re.compile(r"`[^`]*`")
+
+
 def scan_text(lines, open_re, done_re, include_done):
-    """Yield (line index, comment text, done?) for every tagged line."""
-    for k, ln in enumerate(lines):
+    """Yield (line index, comment text, done?) for every tagged line.
+
+    A marker inside inline code (`AJM:`) is ignored, so the convention can be described without creating a comment.
+    """
+    for k, raw in enumerate(lines):
+        ln = _CODE_SPAN.sub("", raw)
         if done_re.search(ln):
             if include_done:
-                yield k, ln.strip(), True
+                yield k, raw.strip(), True
         elif open_re.search(ln):
-            yield k, ln.strip(), False
+            yield k, raw.strip(), False
 
 
 def iter_files(paths):
