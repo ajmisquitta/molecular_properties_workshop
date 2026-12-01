@@ -676,6 +676,64 @@ Copy the cell that draws the 2D weight maps and change the line `show = [m for m
 To plot only oxygen, loop over `[(0, "O")]` instead of `[(0, "O"), (1, "H1")]` (and use `plt.subplots(len(show), 1, ...)`).
 """),
 md(r"""
+### The pro-atoms themselves
+
+Every stockholder method builds its weights from **spherical pro-atom densities** $\rho^0_a(r)$ (Section 6). The methods
+differ *only* in how these are allowed to look, so it is worth seeing them.
+
+**What:** plot $\rho^0_{\rm O}(r)$ and $\rho^0_{\rm H}(r)$ for each method against the distance $r$ from the nucleus, on a
+logarithmic density axis. For MBIS, its individual Slater shells $N_k S_k^3 e^{-S_k r}/8\pi$ are drawn as dashed lines.
+**Why:** on a semi-log plot an exponential is a straight line, so you can read off the decay of each pro-atom and see the
+shell structure: a steep inner (1s, "K") shell and a slower outer (valence, "L") shell for O. The tail at large $r$
+decides which atom claims the outer density (Exercise 9.0), and the populations
+$N_a = 4\pi\int r^2\rho^0_a\,dr$ connect to the atomic charges, $q_a = Z_a - N_a$.
+
+The profiles come from the horton-part objects (compute mode), or from the stored results if they include them.
+"""),
+code(r"""
+def proatom_data(method):
+    # pro-atom profiles: from the live horton-part object if we have it, otherwise from the stored moments
+    if method in parts:
+        return hd.proatom_profiles(parts[method])
+    return models[method].meta.get("proatoms") if method in models else None
+
+prof = {m: proatom_data(m) for m in METHODS}
+prof = {m: p for m, p in prof.items() if p is not None}
+if prof:
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+    for ax, (a, lab) in zip(axes, [(0, "O"), (1, "H1")]):
+        for k, (m, p) in enumerate(prof.items()):
+            r = np.array(p["r_bohr"]) * BOHR_TO_ANGSTROM
+            ax.semilogy(r, p["rho"][a], color=f"C{k}", label=f"{m}  (N = {p['populations'][a]:.3f})")
+            if "mbis_shells" in p:                      # MBIS: the individual Slater shells
+                rb = np.array(p["r_bohr"])
+                for N, S in p["mbis_shells"][a]:
+                    ax.semilogy(r, N * S**3 * np.exp(-S * rb) / (8 * np.pi), color=f"C{k}", ls="--", lw=0.9)
+        ax.set(xlabel="distance from the nucleus r / Å", title=f"pro-atom of {lab}", xlim=(0, 4), ylim=(1e-6, 1e3))
+        ax.legend(fontsize=8)
+    axes[0].set_ylabel(r"$\rho^0_a(r)$ / a.u.  (dashed: MBIS shells)")
+    plt.tight_layout(); plt.show()
+    print("pro-atom populations N_a (and Z_a - q_a from the charges):")
+    for m, p in prof.items():
+        print(f"  {m:5s}  " + "  ".join(f"{l}: {n:.4f} ({z - q:.4f})" for l, n, z, q in
+                                         zip(models[m].labels, p["populations"], geom.numbers, models[m].Q[:, 0])))
+else:
+    print("skipped: no pro-atom profiles (they need compute mode, or stored results that include them)")
+"""),
+md(r"""
+> **Exercise 9.6 (Your turn).** Plot the **radial distribution** $4\pi r^2\rho^0_{\rm O}(r)$ on a *linear* scale for each
+> method. How many maxima do you see, and what do they correspond to? Which methods reproduce the shell structure of
+> the O atom, and which smooth it out? Check numerically that the area under each curve is the population $N_{\rm O}$.
+"""),
+code(r"""
+# Your turn (Exercise 9.6)
+"""),
+hint(r"""
+Use the `prof` dictionary from the previous cell: `r = np.array(prof[m]["r_bohr"])` and `rho = np.array(prof[m]["rho"][0])`
+(atom 0 is O). Plot `4 * np.pi * r**2 * rho` against `r` with `plt.plot`, and integrate it with `np.trapezoid` (or
+`np.trapz` in older numpy). Look for a sharp peak near the nucleus and a broader one further out.
+"""),
+md(r"""
 **What:** a table of the atomic charges for each method, and bar charts of the size of the atomic moments rank by
 rank, $|Q^a_l| = (\sum_\kappa (Q^a_{l\kappa})^2)^{1/2}$, compared with the single-centre moments.
 **Why:** $|Q_l|$ does not depend on the orientation of the axes, so it is a fair way to compare ranks and methods.
@@ -897,6 +955,23 @@ The maps look very similar near the nuclei and along the bonds, where all method
 nearer atom. The differences are largest in the regions between the atoms and in the outer tail, where the shapes the
 methods allow for the pro-atoms matter most. GISA's small Gaussian basis gives somewhat different boundaries from L-ISA
 and ISA. Compare with the O–H cut above, where the same differences appear in one dimension.
+"""),
+solution("9.6", r"""
+```python
+fig, ax = plt.subplots(figsize=(6.5, 4))
+for m, p in prof.items():
+    r = np.array(p["r_bohr"]); rho = np.array(p["rho"][0])          # atom 0 = O
+    D = 4 * np.pi * r**2 * rho                                       # radial distribution
+    ax.plot(r * BOHR_TO_ANGSTROM, D, label=f"{m}: area = {np.trapezoid(D, r):.3f}")
+ax.set(xlabel="r / Å", ylabel=r"$4\pi r^2\rho^0_{\rm O}(r)$ / bohr$^{-1}$", xlim=(0, 2.5)); ax.legend(); plt.show()
+```
+A realistic O pro-atom shows **two maxima**: a sharp one close to the nucleus, near 0.07 Å (the 1s "K" shell, about
+2 electrons; a hydrogen-like estimate gives $r_{\max} \approx 1/Z_{\rm eff} \approx 0.13$ bohr), and a broad one a few
+tenths of an ångström out (the valence "L" shell, the remaining 6.8 or so electrons). MBIS builds this in, with exactly one
+Slater function per shell, and ISA, being unconstrained, can find it from the density. GISA and L-ISA describe the pro-atom
+with a fixed set of Gaussians, so check on your plot how well each reproduces the two peaks and the tail. Differences in
+the tails are what you saw in the weights. The areas equal the populations $N_{\rm O} = Z_{\rm O} - q_{\rm O}$ (about 8.8
+here). Read the exact peak positions off your own plot: they depend a little on the method.
 """),
 solution("9.4", r"""
 ```python

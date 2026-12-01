@@ -155,3 +155,17 @@ def test_aim_weights_at_points_match_horton(water, method):
         np.testing.assert_allclose(ours, ref[sel], atol=2e-6)
     w = hd.aim_weights_at(part, water["geom"].coords + 0.3)
     np.testing.assert_allclose(w.sum(axis=1), 1.0)
+
+
+@pytest.mark.parametrize("method", ["mbis", "lisa", "isa", "gisa"])
+def test_proatom_profiles(water, method):
+    """Pro-atom profiles are stored with the moments; populations are close to Z - q at convergence."""
+    model, part = hd.partition(water["dens"], method, lmax=2)
+    prof = model.meta["proatoms"]
+    assert len(prof["rho"]) == 3 and len(prof["r_bohr"]) == len(prof["rho"][0])
+    pops = np.array(prof["populations"])
+    np.testing.assert_allclose(pops, water["dens"].numbers - model.Q[:, 0], atol=0.05)
+    if method == "mbis":
+        shells = prof["mbis_shells"]
+        assert len(shells[0]) == 2 and len(shells[1]) == 1          # O: K and L shells; H: one shell
+        assert abs(sum(n for n, _ in shells[0]) - pops[0]) < 1e-3

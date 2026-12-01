@@ -26,7 +26,10 @@ from .geometry import ATOMIC_NUMBERS
 from .moments import SiteMultipoles
 
 __all__ = ["DensityOnGrid", "load_density", "grid_moments", "partition", "METHODS",
-           "proatom_density", "aim_weights_at"]
+           "proatom_density", "aim_weights_at", "mbis_shells", "proatom_profiles", "PROATOM_R"]
+
+# radial grid (bohr) on which pro-atom profiles are stored with the moments (for plots in precomputed mode)
+PROATOM_R = np.logspace(-3, np.log10(15.0), 240)
 
 _SYMBOLS = {z: s for s, z in ATOMIC_NUMBERS.items()}
 
@@ -177,6 +180,10 @@ def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int 
             "grid": {"preset": dens.preset, "nrad": dens.nrad, "npoints": int(dens.grid.size)},
             "horton_part_version": getattr(horton_part, "__version__", None),
             "site_Z": dens.numbers.tolist()}
+    try:                                   # pro-atom radial profiles, stored for plotting (a few kB)
+        meta["proatoms"] = proatom_profiles(part)
+    except Exception as exc:  # noqa: BLE001  -- never let a plotting aid break a partitioning
+        meta["proatoms_error"] = f"{type(exc).__name__}: {exc}"
     model = SiteMultipoles(dens.site_labels(), dens.coordinates, Q, lmax, meta)
     return model, part
 
@@ -218,3 +225,31 @@ def aim_weights_at(part, points) -> np.ndarray:
     pro = np.column_stack([proatom_density(part, a, np.linalg.norm(pts - part.coordinates[a], axis=1))
                            for a in range(part.natom)]) + 1e-100
     return pro / pro.sum(axis=1, keepdims=True)
+
+
+def mbis_shells(part, index: int) -> list[tuple[float, float]]:
+    """MBIS Slater shells of atom `index` as (population N, exponent S) pairs, innermost first.
+
+    Each shell contributes N S^3 exp(-S r) / (8 pi) to the pro-atom density.
+    """
+    if type(part).__name__ != "MBISWPart":
+        raise TypeError("mbis_shells needs an MBISWPart object")
+    propars = np.asarray(part.cache.load("propars"))
+    lo = part._ranges[index]
+    return [tuple(map(float, propars[lo + 2 * k: lo + 2 * k + 2])) for k in range(part._nshells[index])]
+
+
+def proatom_profiles(part, r=None) -> dict:
+    """Pro-atom densities of all atoms on a radial grid, as a JSON-friendly dict.
+
+    Returns {"r_bohr": [...], "rho": [[...] per atom], "populations": [...]} and, for MBIS,
+    "mbis_shells": [[(N, S), ...] per atom]. Populations are 4 pi \\int r^2 rho0(r) dr on the grid.
+    """
+    r = PROATOM_R if r is None else np.asarray(r, dtype=float)
+    rho = [proatom_density(part, a, r) for a in range(part.natom)]
+    pops = [float(np.trapezoid(4 * np.pi * r**2 * p, r)) if hasattr(np, "trapezoid")
+            else float(np.trapz(4 * np.pi * r**2 * p, r)) for p in rho]
+    out = {"r_bohr": r.tolist(), "rho": [p.tolist() for p in rho], "populations": pops}
+    if type(part).__name__ == "MBISWPart":
+        out["mbis_shells"] = [mbis_shells(part, a) for a in range(part.natom)]
+    return out
