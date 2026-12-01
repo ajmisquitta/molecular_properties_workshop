@@ -10,6 +10,7 @@ Each script documents itself: `python scripts/<name>.py --help`. See `docs/code_
 | `make_precomputed.sh` | produces all stored data (core monomers and scans) for one basis; restartable, logs to `logs/` | Psi4, horton-part |
 | `convergence_study.py` | atomic moments vs integration grid and L-ISA basis | horton-part |
 | `partition_fchk.py` | partition a stored fchk with more methods (e.g. Becke) without rerunning Psi4 | horton-part |
+| `camcasp_basis_to_json.py` | convert a CamCASP ISA auxiliary basis (e.g. set2) to an L-ISA basis JSON (`data/lisa_bases/`) | nothing |
 | `robustness_data.py` | data for Notebook 5: moments for grids x variants (method, L-ISA basis) and the exact ESP on probe lines | horton-part |
 | `extract_s22.py` | all 22 S22 dimers from Psi4's database into `data/xyz/s22/`, verified | Psi4 (for the database file) |
 
@@ -28,5 +29,5 @@ populations. The format (one entry per atomic number; `initials` are starting po
 ```
 
 The older form `{"1": [[orders], [exponents], [initials]], ...}` (as in horton-part's own `gauss.json`/`slater.json`)
-is also accepted. Exponents are in bohr^-n. Give every element of your molecules. Name the file `set2.json` so that
-`robustness_data.py` labels the variant `lisa-set2`, which Notebook 5 recognises.
+is also accepted. Exponents are in bohr^-n. Give every element of your molecules. The variant label in
+`robustness_data.py` is the file stem (`lisa-set2` for `set2.json`). Ready-made files: `data/lisa_bases/`.

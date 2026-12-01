@@ -101,3 +101,20 @@ def test_robustness_variant_spec():
     assert rd.variant_spec("lisa:/x/set2.json")[0] == "lisa-set2"
     assert rd.variant_spec("mbis") == ("mbis", "mbis", {})
     assert rd.grid_tag("fine:150") == ("fine-150", "fine", 150)
+
+
+def test_set2_library_basis_converts_and_loads():
+    """The CamCASP set2 files convert to the JSON in the library, and horton-part reads it."""
+    import importlib.util
+    import json
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("cb", root / "scripts" / "camcasp_basis_to_json.py")
+    cb = importlib.util.module_from_spec(spec); spec.loader.exec_module(cb)
+    data, skipped = cb.convert(root / "data" / "lisa_bases" / "camcasp_isa_set2", "set2")
+    stored = json.loads((root / "data" / "lisa_bases" / "set2.json").read_text())
+    assert data["elements"] == stored["elements"]
+    assert set(skipped) == {"X", "Y", "Y-a"}
+    assert stored["elements"]["1"]["exponents"] == [32.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125]
+    from horton_part.core.basis import load_params
+    orders, exps, inits = load_params(str(root / "data" / "lisa_bases" / "set2.json"))
+    assert np.all(orders[8] == 2) and len(exps[8]) == 12 and np.isclose(inits[8].sum(), 8.0)

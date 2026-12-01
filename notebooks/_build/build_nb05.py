@@ -124,7 +124,7 @@ horton-part integrates the density on an atom-centred grid (Notebook 1, Section 
 and a number of radial points. We have four grids, from `medium-100` (about 11 500 points for water) to
 `ultrafine-250` (about 68 000).
 
-**What:** for MBIS and the two L-ISA bases, the largest change of any atomic moment of each rank when the grid is
+**What:** for MBIS and the three L-ISA bases (Section 3), the largest change of any atomic moment of each rank when the grid is
 changed, relative to `veryfine-200`. **Why:** if the grid changes the moments by less than the other choices do, we
 can stop worrying about it.
 """),
@@ -133,7 +133,7 @@ REF_GRID = "veryfine-200"
 GRIDS = ["medium-100", "fine-150", "ultrafine-250"]
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.9), sharey=True)
 for ax, stem in zip(axes, ["h2o_A_s22_2_avdz", "formamide_A_s22_4_avdz"]):
-    for v in ["mbis", "lisa-gauss", "lisa-slater"]:
+    for v in ["mbis", "lisa-gauss", "lisa-slater", "lisa-set2"]:
         ref = model(stem, v, REF_GRID, neutral=False)
         for g, ls in zip(GRIDS, [":", "-", "--"]):
             try:
@@ -152,9 +152,11 @@ Between `fine-150` (the default in this tutorial) and `veryfine-200` the atomic 
 to $10^{-3}$ (formamide) for $l \le 2$, and by up to $2\times10^{-2}\,e\,a_0^4$ for the hexadecapoles. Keep these
 numbers in mind: in Section 3 the AIM basis changes the same moments by 0.1–1.
 
-One grid result is a warning rather than a number: L-ISA with the Slater basis *failed* for formamide on the
-`ultrafine-250` grid (horton-part stopped with "`y` must contain only finite values"), while it ran on all the others.
-Finer is not automatically safer; numerical choices can break an algorithm as well as improve it.
+One grid result is a warning rather than a number: on the `ultrafine-250` grid, L-ISA *failed* with the set2 basis for
+both molecules and with the Slater basis for formamide, while it ran on all the other grids. horton-part stops when the
+weighted density on one radial shell is not a finite number; the likely cause is that all the pro-atom densities
+underflow to zero at the outermost points of this grid, so that the weights become 0/0. Finer is not automatically
+safer: numerical choices can break an algorithm as well as improve it.
 
 ### The net charge
 
@@ -166,7 +168,7 @@ code(r"""
 for stem in ["h2o_A_s22_2_avdz", "formamide_A_s22_4_avdz"]:
     print(stem)
     cat = catalogue(stem)
-    for v in ["mbis", "lisa-gauss", "lisa-slater"]:
+    for v in ["mbis", "lisa-gauss", "lisa-slater", "lisa-set2"]:
         row = [f"{model(stem, v, g, neutral=False).Q[:, 0].sum():+9.1e}" if v in cat.get(g, []) else "     -   "
                for g in GRIDS[:2] + [REF_GRID] + GRIDS[2:]]
         print(f"   {style(v)[1]:15s} " + "  ".join(row) + "     (grids: medium, fine, veryfine, ultrafine)")
@@ -200,12 +202,20 @@ MBIS builds each pro-atom from a few Slater functions with free exponents. L-ISA
 *fixed* basis of radial functions, $\rho^0_a(r) = \sum_k c_{ak} f_k(r)$, and optimises the coefficients [2]. horton-part
 offers two built-in bases, normalised functions $f_k \propto e^{-\alpha_k r^n}$:
 
-* `gauss` ($n = 2$), the default: a few Gaussians per element;
+* `gauss` ($n = 2$), the default: four Gaussians for H, more for heavier atoms;
 * `slater` ($n = 1$): eight Slater functions per element, with fixed exponents;
 
-and it reads any other basis from a JSON file (`scripts/run_monomer.py --lisa-basis my_basis.json`). The **set2** basis
-of BS-ISA [3] is such a basis; when its results are present (`lisa-set2`) they appear below automatically. As the basis
-grows towards completeness, L-ISA approaches ISA [4], which places no restriction on the shape of the pro-atoms.
+and it reads any other basis from a JSON file. We add a third:
+
+* `set2` ($n = 2$): the ISA auxiliary basis of CamCASP used by BS-ISA [3]: even-tempered s Gaussians with exponents
+  $\alpha = 256, 128, \dots, 0.125\ a_0^{-2}$ (12 functions) for C, N and O, and $32 \dots 0.125$ (9) for H.
+  It is in the project's basis library, `data/lisa_bases/set2.json` (converted from the CamCASP files in
+  `data/lisa_bases/camcasp_isa_set2/` by `scripts/camcasp_basis_to_json.py`), next to copies of `gauss.json` and
+  `slater.json`.
+
+As the basis grows towards completeness, L-ISA approaches ISA [4], which places no restriction on the shape of the
+pro-atoms. Any basis file works: `scripts/run_monomer.py --lisa-basis data/lisa_bases/set2.json`, or
+`horton_driver.partition(dens, "lisa", basis_func="data/lisa_bases/set2.json")`.
 
 **What:** charges and per-atom rank magnitudes $|Q_l|$ for every variant on the default grid. **Why:** to see how much
 the AIM basis changes the atoms, compared with changing the method.
@@ -250,6 +260,11 @@ What the AIM basis does (aug-cc-pVDZ densities):
   L-ISA/gauss (0.73). The charges move too: $q_{\rm C}$ = 0.52 (slater) against 0.67 (gauss), 0.64 (MBIS), 0.70 (ISA).
 * So **neither built-in basis is uniformly closer to ISA**, and changing the L-ISA basis moves the atoms by about as
   much as changing the method. For water the differences are small (charges within 0.03 $e$).
+* **set2 fixes both.** Its charges agree with ISA to 0.003 $e$ for both molecules, its hydrogen hexadecapoles are 0.02
+  (ISA 0.01), and its carbon hexadecapole is 0.84 (ISA 0.68; gauss 0.73, slater 1.72). Over all atoms and ranks it is
+  the closest L-ISA to ISA: largest difference 0.02 for $l \le 3$ and 0.12 for $l = 4$, against 0.08 and 0.68 (gauss) or
+  0.32 and 0.78 (slater). Many Gaussians with a wide spread of exponents can do what a few Gaussians cannot. The price is
+  time: L-ISA with set2 needs about 560 iterations for formamide (gauss 167), and about 30 s instead of 6 s.
 
 Changes of this size are 100 times larger than the grid effects of Section 2. Which of these atoms should we prefer? The
 magnitudes alone cannot say: the next sections apply the criteria.
@@ -488,13 +503,13 @@ What criterion C says (aug-cc-pVDZ, default grid):
 * **All the stockholder models pass it** qualitatively for the dimers: straight lines, the same $\beta$ (1.62–1.64
   bohr$^{-1}$), and for water the curves for $L \ge 2$ on top of each other.
 * **The probe charge along the normal to formamide** (the direction of ref. [1]) separates them further. For ISA,
-  L-ISA/gauss and GISA the curves for $L = 1 \dots 4$ nearly coincide and are straight out to about 2.5 Å. For MBIS and
+  L-ISA/set2, L-ISA/gauss and GISA the curves for $L = 1 \dots 4$ nearly coincide and are straight out to about 2.5 Å. For MBIS and
   L-ISA/slater they fan out, each rank lowering the "penetration" error by roughly a factor of e: part of what these
   models call penetration in this direction is truncation error, i.e. their atoms are less compact out of the molecular
   plane. In the plane, close to the atoms (`through-N1`), every model shows some spread.
 * **Quantitatively they differ, and the AIM basis matters.** For formamide at equilibrium, going from $L = 3$ to 4 still
-  changes $E_{\rm pen}$ by 1.7 (MBIS) and 1.9 kJ/mol (L-ISA/slater), but by 1.0 (L-ISA/gauss), 0.6 (ISA) and 0.5
-  (GISA). The two models with the large carbon hexadecapole of Section 3 are the two that converge slowest.
+  changes $E_{\rm pen}$ by 1.7 (MBIS) and 1.9 kJ/mol (L-ISA/slater), but by 1.0 (L-ISA/gauss), 0.85 (L-ISA/set2),
+  0.6 (ISA) and 0.5 (GISA). The two models with the large carbon hexadecapole of Section 3 are the two that converge slowest.
   The Gaussian bases, whose hydrogens looked worse in Section 3, converge faster here: the large H hexadecapoles
   contribute little to the energy, while the carbon's contributes a lot.
 """),
@@ -523,11 +538,14 @@ md(r"""
 * The criteria separate a geometric partitioning (Becke) from the stockholder methods clearly, as they separated GDMA
   from BS-ISA for graphene [1]. They are a principled, external way to rank models whose atoms cannot be measured.
 * Within the stockholder family the differences are real but modest. On the last step of criterion C ($L = 3 \to 4$)
-  the order for formamide is GISA ≈ ISA < L-ISA/gauss < MBIS ≈ L-ISA/slater (smaller is better), at $f$ = 0.9, 1.0 and
-  1.2, and the probe charge along the normal agrees. From $L = 2$ to 4 all the stockholder models change by 5.7–7.6
-  kJ/mol (ISA least), against 15.6 for Becke: for formamide, the quadrupoles are not yet enough for any of them; on the hydrogen moments (Section 3) the Gaussian bases look worst. The two models built from Slater-type
-  pro-atoms, MBIS and L-ISA/slater, behave alike throughout. No single built-in L-ISA basis is best on every count, which is why a well-designed basis such as
-  set2 [3] is worth testing.
+  the order for formamide is GISA ≈ ISA < L-ISA/set2 < L-ISA/gauss < MBIS ≈ L-ISA/slater (smaller is better), at
+  $f$ = 0.9, 1.0 and 1.2, and the probe charge along the normal agrees. From $L = 2$ to 4 all the stockholder models
+  change by 5.7–7.6 kJ/mol (ISA 5.7, L-ISA/set2 6.0), against 15.6 for Becke: for formamide, the quadrupoles are not yet
+  enough for any of them. The two models built from Slater-type pro-atoms, MBIS and L-ISA/slater, behave alike
+  throughout.
+* **The AIM basis.** Of the three L-ISA bases, only set2 is good on every count: it is closest to ISA in the moments
+  (Section 3), it fixes the hydrogens of `gauss` and the carbon of `slater`, and it is second only to ISA and GISA on
+  criterion C. The basis is not a detail: with `slater`, L-ISA scores like MBIS; with set2, like ISA.
 * **What the criteria do not do:** they do not make the atomic moments observable, and they do not tell us that one
   model is "true". They tell us which model describes the electrostatics most economically and most consistently, and
   that is what a model is for.
@@ -535,11 +553,11 @@ md(r"""
   dimer test uses SAPT(DFT), which also contains small differences between dimer- and monomer-basis densities. Before
   drawing conclusions for your own system, run the same tests on it (Exercise 7.2).
 
-> **Exercise 7.1 (when the set2 basis is available).** Convert the set2 basis to horton-part's JSON format (see
-> `scripts/README.md`), run
-> `python scripts/robustness_data.py data/precomputed/*_s22_*_avdz.fchk --grids fine:150 --variants lisa:path/to/set2.json`,
-> rename the variant `lisa-set2` if needed, and rerun this notebook. Where does set2 fall on each criterion? Does it fix
-> both the hydrogen hexadecapoles of `gauss` and the carbon hexadecapole of `slater`?
+> **Exercise 7.1 (compute mode: design your own AIM basis).** Which functions of set2 matter? Copy
+> `data/lisa_bases/set2.json` to `data/lisa_bases/set2_trimmed.json` and remove the most diffuse function (0.125) of
+> every element, or the two tightest. Run
+> `python scripts/robustness_data.py data/precomputed/{h2o,formamide}_{A,B}_s22_*_avdz.fchk --grids fine:150 --variants lisa:data/lisa_bases/set2_trimmed.json --no-esp`
+> and rerun this notebook (the new variant appears as `lisa-set2_trimmed`). Which moments and which criteria change?
 
 > **Exercise 7.2 (your own molecule).** Make an fchk file for a molecule of your choice (Notebook 1 or
 > `scripts/run_monomer.py`), run `scripts/robustness_data.py` on it, and apply the probe-charge tests of Sections 5 and 6.
@@ -552,6 +570,9 @@ code(r"""
 # Your turn (Exercises 7.1-7.3)
 """),
 hint(r"""
+For 7.1, edit the lists `"orders"`, `"exponents"` and `"initials"` of each element together (same length), and keep the
+initial populations adding up to about $Z$. The diffuse functions describe the tail of each atom, which the high moments
+weight most ($r^l$); the tight ones the core, which carries almost no multipole moment.
 For 7.3, `far_rms(stem, v, smin=...)` takes the distance. Try `smin` = 3, 5 and 6. For criterion C, use $f = 0.9$ or
 1.2 instead of 1.0 (change the `1.0` in `np.abs(... - 1.0)`). The separation of Becke from the stockholder methods
 survives every choice; the order within the stockholder family is more fragile.
@@ -580,7 +601,7 @@ solution("3.1", r"""
 ```python
 stem = "formamide_A_s22_4_avdz"
 isa = model(stem, "isa")
-for v in ("lisa-gauss", "lisa-slater"):
+for v in ("lisa-gauss", "lisa-slater", "lisa-set2"):
     m = model(stem, v)
     for a, lab in enumerate(m.labels):
         d = np.abs(m.Q[a] - isa.Q[a])
@@ -590,7 +611,7 @@ For C and O the `gauss` basis is closer to ISA at every rank (for C the charge i
 `slater`; the hexadecapole 0.11 against 0.78). For N it is mixed: `gauss` is closer for $l = 1 \dots 3$, `slater` for the
 charge and the hexadecapole. For the N–H hydrogens `slater` is closer at every rank (hexadecapole 0.02–0.03 away, against
 0.17–0.23). Neither is uniformly closer: each basis has its own weak spot, the heavy atoms for `slater` and the hydrogens
-for `gauss`.
+for `gauss`. set2 is close to ISA everywhere: at most 0.02 for $l \le 3$, and 0.12 for the hexadecapole of N.
 """),
 solution("7.3", r"""
 Becke's $L = 1$ and $L = 2$ long-range errors stay several times those of the stockholder models for any `smin` from 3 to
@@ -607,9 +628,11 @@ cells += [md(r"""
 <!-- CHECK-REF: every entry below was written from memory or supplied by the author; verify journal, volume, page and year. -->
 
 1. D. M. Mulvey, K. D. Jordan and A. J. Misquitta, "Is the atomic quadrupole moment of a carbon in graphene zero?: The case
-   for a rational definition of the properties of atoms in a molecule" (2026); journal details to be added. <!-- CHECK-REF -->
+   for a rational definition of the properties of atoms in a molecule", *J. Phys. Chem. Lett.* (2026),
+   doi:[10.1021/acs.jpclett.5c03649](https://doi.org/10.1021/acs.jpclett.5c03649). <!-- CHECK-REF: volume and pages -->
 2. Y. Cheng, E. Cancès, V. Ehrlacher, A. J. Misquitta and B. Stamm, *J. Chem. Phys.* **162**, 074116 (2025) (L-ISA, horton-part). <!-- CHECK-REF -->
-3. A. J. Misquitta, A. J. Stone and F. Fazeli, *J. Chem. Theory Comput.* **10**, 5405 (2014) (BS-ISA). <!-- CHECK-REF -->
+3. A. J. Misquitta, A. J. Stone and F. Fazeli, *J. Chem. Theory Comput.* **10**, 5405 (2014) (BS-ISA); the set2 basis is
+   from the CamCASP distribution (`basis/auxiliary/ISA/set2`; A. J. Misquitta, A. J. Stone, M. Van Vleet). <!-- CHECK-REF -->
 4. T. C. Lillestolen and R. J. Wheatley, *Chem. Commun.* 5909 (2008) (ISA). <!-- CHECK-REF -->
 5. T. Verstraelen *et al.*, *J. Chem. Theory Comput.* **12**, 3894 (2016) (MBIS). <!-- CHECK-REF -->
 6. A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (Oxford University Press, 2013). <!-- CHECK-REF -->

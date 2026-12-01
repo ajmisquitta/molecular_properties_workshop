@@ -964,13 +964,15 @@ md(r"""
   share the density around the trigonal carbon less well than the more flexible L-ISA and ISA pro-atoms.
 * **The exception: L-ISA's hydrogens.** Their hexadecapoles (0.21–0.26) are much larger than those of MBIS (0.03–0.04)
   and ISA (0.01). This explains both L-ISA anomalies above: the high-$n$ terms at short range (where an H of one molecule
-  meets the O of the other) and the rank-4 potential. It is very likely an artefact of the default pro-atom basis used
-  for these stored data (Gaussian functions, which cannot represent the cusp and exponential tail of an atomic density).
-  A Slater-type basis such as the BS-ISA basis is expected to remove it; `scripts/run_monomer.py --lisa-basis` selects
-  the basis.
+  meets the O of the other) and the rank-4 potential. It is an artefact of the small default pro-atom basis used for
+  these stored data (four Gaussians for H, too few to represent the cusp and the exponential tail of an atomic density).
+  Notebook 5 shows this: with the set2 basis of BS-ISA (`data/lisa_bases/set2.json`: nine even-tempered Gaussians for H,
+  twelve for C, N and O) the hydrogen hexadecapoles drop to 0.02, the charges agree with ISA to 0.003 $e$, and the
+  $L = 3 \to 4$ change above becomes $-0.85$ kJ/mol, close to ISA. `scripts/run_monomer.py --lisa-basis` selects the basis.
 
 **Conclusion.** L-ISA tracks ISA more closely than MBIS does for the heavy atoms, and overall converges somewhat
-faster, but not by much; with the default Gaussian basis its hydrogen atoms spoil the highest-order terms. MBIS remains
+faster, but not by much; with the default Gaussian basis its hydrogen atoms spoil the highest-order terms, and with the
+set2 basis (Notebook 5) it behaves almost exactly like ISA. MBIS remains
 a robust, cheap and reasonable choice. The differences matter most for larger molecules with trigonal or conjugated
 atoms, and when only low ranks are kept, as in most force fields (Exercise 9.2).
 

@@ -500,7 +500,7 @@ horton-part [9] works on the density on a grid (Section 5). Each method is a Pyt
 | `threshold` | convergence of the iterations (change in the pro-atom parameters) | `1e-8` here (default `1e-6`) |
 | `maxiter` | maximum number of iterations | 500–1000 |
 | `inner_threshold` | convergence of the inner optimisation (ISA, GISA, L-ISA) | `1e-8` |
-| `basis_func` (L-ISA) | the basis for the pro-atoms | `"gauss"` (default, small), `"slater"`, or a JSON basis file |
+| `basis_func` (L-ISA) | the basis for the pro-atoms | `"gauss"` (default, small), `"slater"`, or a JSON basis file such as `data/lisa_bases/set2.json` (the BS-ISA basis; Notebook 5) |
 | `solver` (GISA, L-ISA) | how the pro-atom parameters are optimised | L-ISA: `"cvxopt"` (default), `"sc"` (self-consistent); GISA: `"quadprog"` |
 | `grid_type` | integrate on atomic sub-grids (1, default) or the whole molecular grid | 1 |
 

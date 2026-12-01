@@ -39,6 +39,13 @@ Produced by `scripts/robustness_data.py` from the stored fchk files (needs horto
 * Penetration rank convergence (formamide dimer, f = 1, L = 3 → 4): MBIS −1.7, L-ISA/slater −1.9, L-ISA/gauss −1.0,
   ISA −0.6, GISA −0.5 kJ/mol; Becke changes sign and size with L (fails, as GDMA does in the paper).
 
+## set2 (added 1 Dec 2026)
+CamCASP `basis/auxiliary/ISA/set2` (uncontracted s Gaussians, even-tempered ratio 2) converted with
+`scripts/camcasp_basis_to_json.py` into the library `data/lisa_bases/` (with copies of horton-part's gauss and slater).
+L-ISA/set2 reproduces ISA: charges to 0.003 e, |Q_4|(H) 0.02, |Q_4|(C, formamide) 0.84 (ISA 0.68); criterion C
+(L 3->4, f = 1): 0.85 kJ/mol (ISA 0.63, gauss 0.96, MBIS 1.73). Cost: ~560 iterations for formamide (gauss 167).
+Fails on ultrafine-250 (as slater does for formamide): pro-atom weights 0/0 at the outermost points (likely).
+Paper: Mulvey, Jordan, Misquitta, J. Phys. Chem. Lett. (2026), doi:10.1021/acs.jpclett.5c03649.
+
 ## Waiting for
-* Alston's set2 basis (convert to horton-part's `aim-lisa-basis-v1` JSON), and the journal reference of the paper.
 * aVTZ fchk files (main basis).
