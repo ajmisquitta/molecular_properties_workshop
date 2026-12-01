@@ -239,3 +239,11 @@ def test_neutralised_removes_net_charge_only():
     assert abs(n.Q[:, 0].sum()) < 1e-15
     assert np.allclose(n.Q[:, 1:], m.Q[:, 1:])
     assert np.isclose(n.meta["neutralised"], 3e-4)
+
+
+def test_radial_population_on_log_grid():
+    """Populations of Slater shells integrated on the pro-atom grid (an oxygen 1s shell is the hard case)."""
+    from dmtools.horton_driver import PROATOM_R, radial_population
+    for N, S in [(1.64, 17.66), (7.22, 2.44), (0.57, 2.78)]:
+        rho = N * S**3 * np.exp(-S * PROATOM_R) / (8 * np.pi)
+        assert abs(radial_population(PROATOM_R, rho) - N) < 1e-5

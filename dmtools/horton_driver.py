@@ -27,7 +27,8 @@ from .moments import SiteMultipoles
 
 __all__ = ["DensityOnGrid", "load_density", "grid_moments", "partition", "METHODS", "NON_STOCKHOLDER",
            "becke_weights_at", "stockholder_weights_from_profiles",
-           "proatom_density", "aim_weights_at", "mbis_shells", "proatom_profiles", "PROATOM_R"]
+           "proatom_density", "aim_weights_at", "mbis_shells", "proatom_profiles", "radial_population",
+           "PROATOM_R"]
 
 # radial grid (bohr) on which pro-atom profiles are stored with the moments (for plots in precomputed mode)
 PROATOM_R = np.logspace(-3, np.log10(15.0), 240)
@@ -340,6 +341,18 @@ def mbis_shells(part, index: int) -> list[tuple[float, float]]:
     return [tuple(map(float, propars[lo + 2 * k: lo + 2 * k + 2])) for k in range(part._nshells[index])]
 
 
+def radial_population(r, rho) -> float:
+    """4 pi int r^2 rho(r) dr for a profile on a logarithmic radial grid (r > 0, increasing).
+
+    The trapezoidal rule is applied in ln r (dr = r dln r), where the integrand is smooth; on PROATOM_R this is
+    accurate to about 1e-6 electrons, whereas the trapezoidal rule in r is off by ~2e-3 for an oxygen 1s shell.
+    """
+    r = np.asarray(r, dtype=float)
+    y = 4 * np.pi * r**3 * np.asarray(rho, dtype=float)
+    trap = getattr(np, "trapezoid", None) or np.trapz
+    return float(trap(y, np.log(r)))
+
+
 def proatom_profiles(part, r=None) -> dict:
     """Pro-atom densities of all atoms on a radial grid, as a JSON-friendly dict.
 
@@ -348,8 +361,7 @@ def proatom_profiles(part, r=None) -> dict:
     """
     r = PROATOM_R if r is None else np.asarray(r, dtype=float)
     rho = [proatom_density(part, a, r) for a in range(part.natom)]
-    pops = [float(np.trapezoid(4 * np.pi * r**2 * p, r)) if hasattr(np, "trapezoid")
-            else float(np.trapz(4 * np.pi * r**2 * p, r)) for p in rho]
+    pops = [radial_population(r, p) for p in rho]
     out = {"r_bohr": r.tolist(), "rho": [p.tolist() for p in rho], "populations": pops}
     if type(part).__name__ == "MBISWPart":
         out["mbis_shells"] = [mbis_shells(part, a) for a in range(part.natom)]

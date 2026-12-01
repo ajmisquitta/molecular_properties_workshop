@@ -164,8 +164,8 @@ def test_proatom_profiles(water, method):
     prof = model.meta["proatoms"]
     assert len(prof["rho"]) == 3 and len(prof["r_bohr"]) == len(prof["rho"][0])
     pops = np.array(prof["populations"])
-    np.testing.assert_allclose(pops, water["dens"].numbers - model.Q[:, 0], atol=0.05)
+    np.testing.assert_allclose(pops, water["dens"].numbers - model.Q[:, 0], atol=2e-3)
     if method == "mbis":
         shells = prof["mbis_shells"]
         assert len(shells[0]) == 2 and len(shells[1]) == 1          # O: K and L shells; H: one shell
-        assert abs(sum(n for n, _ in shells[0]) - pops[0]) < 1e-3
+        assert abs(sum(n for n, _ in shells[0]) - pops[0]) < 1e-4      # radial integral accurate to ~1e-6

@@ -1116,9 +1116,9 @@
     ]
    ],
    "populations": [
-    8.822844664637525,
-    0.5899226205416847,
-    0.5899226204386194
+    8.820464806357633,
+    0.5897634959403203,
+    0.5897634958372827
    ]
   },
   "proatoms_note": "pro-atom profiles added 1 Dec 2026 by re-running the same partitioning (moments reproduced to 1e-8)",
