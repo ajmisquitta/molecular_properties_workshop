@@ -18,6 +18,8 @@ A. J. Stone, M. Van Vleet). `set2.json` was made with
 
     python scripts/camcasp_basis_to_json.py data/lisa_bases/camcasp_isa_set2 data/lisa_bases/set2.json --name set2
 
+The Cu, Zn, Ru and I sets are the s parts of aug-cc-pVTZ-PP auxiliary bases (see their headers): they have no tight
+functions and are meant for densities computed with pseudopotentials (ECPs), not all-electron densities.
 The files `X`, `Y` and `Y-a` (CamCASP bases for dummy sites) are not converted. The Ne file's header says "set1"; it is
 the file distributed in the set2 folder. Initial populations are Z/nfunc for every function (L-ISA is convex, so they
 affect only the number of iterations).
