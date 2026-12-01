@@ -264,54 +264,12 @@ cells += [md(r"""
 
 Higher multipole moments, and the potential outside the molecule, depend on the *tail* of the density,
 which decays as $e^{-2\sqrt{2I}\,r}$, with $I$ the ionisation potential. Standard functionals have the wrong
-exchange–correlation potential far from the molecule, so their tails are wrong. An **asymptotic correction** (AC)
-repairs this; we use the **GRAC** scheme [3], as SAPT(DFT) does, so that our monomer densities are consistent with
-the reference energies of Notebook 3.
+asymptotic exchange–correlation potential, so their tails are too diffuse. The **GRAC** correction shifts the
+bulk potential by $\Delta = I - |\varepsilon_{\rm HOMO}|$, which restores the right tail. SAPT(DFT) uses
+the same correction, so this keeps our monomer densities consistent with the reference energies in Notebook 3.
 
-### Why an asymptotic correction? A picture for helium
-
-The three figures below show the exchange–correlation potential $v_{\rm xc}(r)$ of the helium atom against the
-distance $r$ from the nucleus [17]. The black line is a near-exact potential, obtained from an accurate (Brueckner
-doubles) density [18]; the blue line is the potential of a typical gradient-corrected functional, HCTH407 [19].
-
-<img src="figures/he_vxc_1_exact_vs_hcth407.png" width="460">
-
-**Two things are wrong with the approximate potential.** (i) Far from the atom it decays to zero *exponentially*,
-like the density, whereas the exact potential decays as $-1/r$: an electron that leaves a neutral atom sees the
-hole it left behind. (ii) In the region where the density is (the "bulk", $r \lesssim 2\,a_0$ here) it is too
-shallow, by an almost constant amount.
-
-<img src="figures/he_vxc_2_exact_shifted.png" width="460">
-
-**The bulk error is a shift.** Move the exact potential up by a constant $\Delta$ (green arrows; dashed line) and it
-lies on top of the approximate one in the bulk. A constant shift of the potential does not change the orbitals or the
-density, only the orbital energies, by $\Delta$. This is why the approximate HOMO energy is too high,
-$-\varepsilon_{\rm HOMO} \approx I - \Delta$, instead of the exact Kohn–Sham result $-\varepsilon_{\rm HOMO} = I$; and
-it gives us $\Delta$ from quantities we can compute:
-$$\Delta = I - |\varepsilon_{\rm HOMO}|,$$
-with $I$ from a $\Delta$SCF calculation (energy of the cation minus that of the neutral molecule) and
-$\varepsilon_{\rm HOMO}$ from the uncorrected functional. For helium with HCTH407, $\Delta \approx 0.3\,E_h$. Where the
-two potentials differ is the outer region, where the approximate one has the wrong shape.
-
-<img src="figures/he_vxc_3_thfa_corrected.png" width="460">
-
-**The correction.** Keep the approximate potential in the bulk, where its shape is right, and replace it in the outer
-region by a potential with the right $-1/r$ shape, shifted by the same $\Delta$ so that the two pieces join smoothly.
-The red line is the Tozer–Handy correction (THFA [20]), which uses the Fermi–Amaldi potential (it decays as $-1/r$)
-outside; it follows the shifted exact potential almost everywhere. Since it is now close to the exact potential up to a constant, its
-density, including the tail, is close to the exact one.
-
-**GRAC**, used here and in Psi4 (`dft_grac_shift`), is the same idea with a different splice: the bulk potential is
-shifted *down* by $\Delta$ and joined to an asymptotically correct (LB94-type) potential outside, so that the HOMO
-energy itself becomes $-I$. Both need only $\Delta$, one number per molecule.
-
-For a hybrid functional like PBE0 the problem is smaller: its 25% of exact exchange already decays as $-0.25/r$, so
-$\Delta$ is smaller than for a pure GGA (about $0.13\,E_h$ for water, below, against about $0.3\,E_h$ for helium
-with HCTH407), but still large enough to change the tail of the density, and with it the higher moments
-(Further exercise 3).
-
-The shift is cached, so the two extra calculations ($\Delta$SCF and the uncorrected HOMO energy) are done only once
-per molecule and basis.
+$I$ comes from a $\Delta$SCF calculation (cation minus neutral). The shift is cached, so it is
+computed only once per molecule and basis.
 
 **What:** look up the GRAC shift for this molecule and basis, or compute it with `pd.grac_shift`. **Why:** the
 next SCF calculation needs it, and so does SAPT(DFT); computing it once and caching it keeps them consistent.
@@ -1308,13 +1266,6 @@ cells += [md(r"""
 15. A. J. Stone, *Chem. Phys. Lett.* **83**, 233 (1981); A. J. Stone, *J. Chem. Theory Comput.* **1**, 1128 (2005) (DMA/GDMA). <!-- CHECK-REF -->
 16. A. Tehrani *et al.*, *J. Chem. Phys.* **160**, 172503 (2024) (qc-grid); T. D. Kim *et al.*, *J. Chem. Phys.* **161**, 042503 (2024) (gbasis);
     T. Verstraelen *et al.*, *J. Comput. Chem.* **42**, 458 (2021) (iodata). <!-- CHECK-REF -->
-17. Helium figures: A. J. Misquitta, PhD thesis (with D. J. Tozer's near-exact potential). <!-- CHECK-REF: thesis details -->
-18. Near-exact He exchange–correlation potential from a Brueckner-doubles density: D. J. Tozer, private communication /
-    unpublished (c. 2000); for the method see D. J. Tozer, V. E. Ingamells and N. C. Handy, *J. Chem. Phys.* **105**, 9200
-    (1996). <!-- CHECK-REF -->
-19. A. D. Boese and N. C. Handy, *J. Chem. Phys.* **114**, 5497 (2001) (HCTH407). <!-- CHECK-REF -->
-20. D. J. Tozer and N. C. Handy, *J. Chem. Phys.* **109**, 10180 (1998) (asymptotic correction with the Fermi–Amaldi
-    potential); E. Fermi and E. Amaldi, *Mem. R. Accad. Italia* **6**, 119 (1934). <!-- CHECK-REF -->
 """)]
 
 write(HERE.parent / "01_multipoles_psi4_hortonpart.ipynb", cells)
