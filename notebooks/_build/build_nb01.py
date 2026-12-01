@@ -580,8 +580,7 @@ molecular moments from Psi4, whatever the partitioning. Any difference is integr
 
 **What:** for each method, `model.total(com)` does the shift-and-sum; we print the total charge and the relative
 error of each rank. **Why:** this "sum rule" is the best single check that the distributed moments are correct
-(right signs, order and normalisation). Note what it does *not* test: it holds for any weights, so it cannot tell
-whether one partitioning is better than another.
+(right signs, order and normalisation).
 """),
 code(r"""
 com = tot.positions[0]
@@ -591,6 +590,161 @@ for method, model in models.items():
     rel = [np.linalg.norm(summed[l*l:(l+1)**2] - tot.Q[0, l*l:(l+1)**2]) / np.linalg.norm(tot.Q[0, l*l:(l+1)**2])
            for l in range(1, LMAX + 1)]
     print(f"{method:6s}  {summed[0]:+.1e}       " + "   ".join(f"{x:.1e}" for x in rel))
+""")]
+
+# =============================================================================
+# FALSE ALLEY (plan 08, episode 2): the sum rule passes for *any* weights.
+cells += [md(r"""
+### 8.1 A false alley: "the sum rule passed, so the partitioning is right"
+
+All the methods passed the test above. It is tempting to conclude that each of them gives the right atoms. Let us
+try a partitioning that does not look at the density at all.
+
+**Becke's fuzzy cells [14].** Every DFT program integrates on a molecular grid built from atomic grids, glued
+together with Becke's weights $w_a(\mathbf r)$. They are smooth versions of Voronoi cells: $w_a$ is close to 1 near
+nucleus $a$, falls to 0 near the other nuclei, and the boundaries are placed using only the **nuclear positions and
+tabulated atomic radii** (Bragg–Slater radii; 0.35 Å for H). The density plays no part. horton-part provides it as
+`BeckeWPart`, and `dmtools` as method `"becke"`.
+
+> **Predict (before you run the next cell).** (a) Will the Becke moments pass the sum-rule test?
+> (b) Will the Becke charge of oxygen be close to the stockholder values (about $-0.8\,e$)?
+> Write your answers in the cell below.
+"""),
+code(r"""
+my_prediction = {"Becke passes the sum rule": None,      # True / False
+                 "Becke q_O (e)": None}                    # a number
+"""),
+md(r"""
+**What:** partition with Becke weights (or load the stored result) and repeat the sum-rule test for Becke and MBIS.
+**Why:** the test is the same; only the weights differ.
+"""),
+code(r"""
+becke_path = OUT / f"{TAG}_becke.json"
+if COMPUTE:
+    becke, parts["becke_obj"] = hd.partition(dens, "becke", lmax=LMAX)    # kept apart from METHODS
+    to_json(becke, becke_path)
+elif (STORED / f"{TAG}_becke.json").exists():
+    becke = from_json(STORED / f"{TAG}_becke.json")
+else:
+    becke = None
+    print(f"no stored Becke result for {TAG}; run in compute mode, or set XYZ back to h2o_B_s22_2")
+
+if becke is not None:
+    print("method   q_O      q_H1     q_H2     relative error of summed |Q_l| vs Psi4, l = 1 ... 4")
+    for name, model in [("becke", becke), ("mbis", models["mbis"])]:
+        summed = model.total(com, LMAX).Q[0]
+        rel = [np.linalg.norm(summed[l*l:(l+1)**2] - tot.Q[0, l*l:(l+1)**2]) / np.linalg.norm(tot.Q[0, l*l:(l+1)**2])
+               for l in range(1, LMAX + 1)]
+        q = "  ".join(f"{x:+.3f}" for x in model.Q[:3, 0])
+        print(f"{name:6s}  {q}     " + "   ".join(f"{x:.1e}" for x in rel))
+"""),
+md(r"""
+**The puzzle.** Becke passes the sum rule as well as MBIS does. Yet it says that oxygen carries about $-0.15\,e$,
+against $-0.86\,e$ from MBIS: the two sets of atoms are completely different. Both reproduce *every* molecular
+moment. So which atoms are right, and what was the sum rule testing?
+
+**Way out, part 1: why the sum rule cannot fail.** Write the atomic moment as
+$Q^a_{l\kappa} = \int w_a(\mathbf r)\,\rho(\mathbf r)\, R_{l\kappa}(\mathbf r - \mathbf a)\,d^3r$ (plus the
+nuclear term). Shifting each to a common origin uses only the addition theorem for $R_{l\kappa}$, and then
+$\sum_a w_a(\mathbf r) = 1$ at every point collapses the sum back to $\int \rho(\mathbf r) R_{l\kappa}(\mathbf r)\, d^3r$.
+*Any* weights that add up to 1 pass, so the sum rule tests the integration and the bookkeeping (signs, order,
+normalisation), not the partitioning. It was a necessary check, never a sufficient one.
+
+**Part 2: look at the weights.** The next cell plots the weight of H1 along the O–H bond for Becke and for MBIS,
+together with the density.
+"""),
+code(r"""
+# Becke weights need only the nuclei; MBIS weights come from the live object (compute mode) or from the
+# stored pro-atom profiles (precomputed mode), so this cell runs in both modes.
+O, H1 = geom.coords[0], geom.coords[1]
+u = (H1 - O) / np.linalg.norm(H1 - O)
+t = np.linspace(-1.0, 2.5, 500) / BOHR_TO_ANGSTROM            # bohr from O, along O -> H1
+line = O + t[:, None] * u
+from dmtools.horton_driver import becke_weights_at, stockholder_weights_from_profiles
+w_becke = becke_weights_at(geom.coords, geom.numbers, line)[:, 1]
+w_mbis = (hd.aim_weights_at(parts["mbis"], line) if "mbis" in parts
+          else stockholder_weights_from_profiles(models["mbis"], line))[:, 1]
+fig, ax = plt.subplots(figsize=(7.5, 4))
+ax.plot(t * BOHR_TO_ANGSTROM, w_becke, label="Becke: $w_{\\rm H1}$")
+ax.plot(t * BOHR_TO_ANGSTROM, w_mbis, label="MBIS: $w_{\\rm H1}$")
+d_OH = np.linalg.norm(H1 - O) * BOHR_TO_ANGSTROM
+for x in (0, d_OH):
+    ax.axvline(x, color="k", lw=0.8)
+ax.set(xlabel="distance from O along the O-H1 bond / Å", ylabel="weight of H1", ylim=(-0.02, 1.02))
+if dens is not None:                                         # the density needs the wavefunction
+    ax2 = ax.twinx(); ax2.semilogy(t * BOHR_TO_ANGSTROM, dens.density_at(line), "k:"); ax2.set_ylabel(r"$\rho_e$ (dotted)")
+ax.legend(loc="center left"); plt.tight_layout(); plt.show()
+"""),
+md(r"""
+The Becke boundary sits where the radii put it, whatever the electrons are doing, and it is a steeper step. It is
+also closer to O (about 0.6 Å, against about 0.75 Å for MBIS), so Becke hands much of the O–H bond density to the
+hydrogens: that is why its H atoms are nearly neutral. Beyond the H nucleus, Becke gives H1 the whole tail along
+this line, while the MBIS weight falls again as the slowly decaying O pro-atom takes over (Exercise 9.0).
+
+**Part 3: look at the atoms.** A cell boundary that cuts through the density without regard to its shape leaves
+each atom with a lopsided, sharp-edged piece of density. Lopsided pieces have large higher moments.
+"""),
+code(r"""
+from matplotlib.ticker import MaxNLocator
+if becke is not None:
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True)
+    for ax, site in zip(axes, (0, 1)):
+        for k, (name, model) in enumerate([("Becke", becke), ("MBIS", models["mbis"])]):
+            ax.bar(np.arange(LMAX + 1) + (k - 0.5) * 0.38, rank_magnitudes(model.Q[site], LMAX), 0.38, label=name)
+        ax.set(title=f"site {becke.labels[site]}", xlabel="rank $l$", yscale="log")
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[1].legend(); plt.tight_layout(); plt.show()
+"""),
+md(r"""
+**Part 4: the consequence.** What we want from atomic multipoles is a model whose series in rank converges quickly,
+so that a few ranks per atom describe the molecule's field and its interactions (Notebooks 2 and 3). The next cell
+uses the stored water dimer (Notebook 3 explains the scan) to compute the electrostatic energy of the two
+models as the rank $L$ on each site increases, at the equilibrium separation and at twice that distance.
+"""),
+code(r"""
+from dmtools.interaction import interaction_energy
+from dmtools.references import load_sapt
+KJ = 2625.4996394799                                         # kJ/mol per hartree
+sapt = load_sapt(ROOT / "data/reference/sapt_water_dimer_avdz.json")
+dimer = {m: (from_json(STORED / f"h2o_A_s22_2_avdz_{m}.json"), from_json(STORED / f"h2o_B_s22_2_avdz_{m}.json"))
+         for m in ("becke", "mbis")}
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
+for ax, f in zip(axes, (1.0, 2.0)):
+    i = list(sapt["R_factor"]).index(f)
+    for m, (A, B) in dimer.items():
+        E = [interaction_energy(A, B.translate(sapt["shift_bohr"][i]), lmax=L) * KJ for L in range(LMAX + 1)]
+        ax.plot(range(LMAX + 1), E, "o-", label=m)
+        print(f"f = {f}: {m:5s} E(L = 0..{LMAX}) = " + "  ".join(f"{e:7.2f}" for e in E) + " kJ/mol")
+    ax.axhline(sapt["elst1"][i] * KJ, color="k", ls="--", lw=1,
+               label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
+    ax.set(title=f"water dimer, {f} x equilibrium", xlabel="rank $L$ on each site", ylabel="energy / kJ mol$^{-1}$")
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True)); ax.legend(fontsize=8)
+plt.tight_layout(); plt.show()
+"""),
+md(r"""
+At twice the equilibrium distance the two models agree once $L \ge 2$: far away, only the molecular moments matter,
+and the sum rule guarantees those. At the equilibrium distance they do not. The Becke charges give almost no
+energy (about $-1$ kJ/mol, against $-28$ from MBIS charges), and the Becke series swings from $-12$ to $-29$ to
+$-27$ kJ/mol without settling by $L = 4$; the MBIS series is converged to 0.1 kJ/mol by $L = 3$. (Neither reaches
+SAPT: that gap is the penetration energy of Notebook 3.)
+
+**The truth.** A partitioning is judged by how quickly its atomic expansions converge, not by the sum rule, which
+every partitioning passes. Stockholder methods make each atom as close as possible to a spherical pro-atom
+(Section 6), so the atoms are compact and nearly spherical and their series converge quickly. Becke cells are
+excellent for *integration*, which is what they were designed for, and poor as *atoms*.
+
+> **Exercise 8.2 (Your turn).** Stored Becke moments also exist for the formamide dimer
+> (`formamide_A_s22_4_avdz_becke.json`, `formamide_B_...`). Repeat the energy-versus-rank comparison for formamide at
+> the equilibrium geometry (`data/reference/sapt_formamide_dimer_avdz.json`). Is the conclusion the same? Which atom
+> of formamide has the largest Becke hexadecapole, and why might that be?
+"""),
+code(r"""
+# Your turn (Exercise 8.2)
+"""),
+hint(r"""
+Copy the energy cell and change the file stems: `h2o_A_s22_2` → `formamide_A_s22_4`, `h2o_B_s22_2` →
+`formamide_B_s22_4`, and the SAPT file. Use only `f = 1.0`. For the hexadecapoles, loop over the sites and print
+`rank_magnitudes(model.Q[a], 4)[4]` next to `model.labels[a]`.
 """)]
 
 # =============================================================================
@@ -921,6 +1075,24 @@ print(np.degrees(np.arccos(cosang)), np.linalg.norm(mu) * EA0_TO_DEBYE)
 By symmetry the dipole must lie on the $C_2$ axis, so the angle is $0°$ or $180°$. We find $180°$: $\boldsymbol\mu$
 points from O towards the H atoms. The physicist's dipole points from the negative to the positive end of the molecule,
 and here that is from O towards the H atoms ($|\boldsymbol\mu| = 1.858$ D).
+"""),
+solution("8.2", r"""
+```python
+sapt_f = load_sapt(ROOT / "data/reference/sapt_formamide_dimer_avdz.json")
+i = list(sapt_f["R_factor"]).index(1.0)
+for m in ("becke", "mbis"):
+    A = from_json(STORED / f"formamide_A_s22_4_avdz_{m}.json")
+    B = from_json(STORED / f"formamide_B_s22_4_avdz_{m}.json")
+    E = [interaction_energy(A, B.translate(sapt_f["shift_bohr"][i]), lmax=L) * KJ for L in range(5)]
+    print(m, np.round(E, 1))
+    print("   |Q_4| by site:", {lab: round(float(rank_magnitudes(A.Q[a], 4)[4]), 2) for a, lab in enumerate(A.labels)})
+```
+With the aug-cc-pVDZ data: Becke gives $-21.6, -41.3, -67.7, -86.3, -83.2$ kJ/mol for $L = 0 \dots 4$; MBIS gives
+$-70.2, -66.7, -72.8, -77.5, -79.2$ (SAPT(DFT): $-106.7$). The conclusion is the same, and more striking: the Becke
+series is still changing by several kJ/mol per rank at $L = 4$, and its charges give a third of the energy. The
+largest Becke hexadecapoles are on N and C ($|Q_4| \approx 1.9$ and $1.8\,e\,a_0^4$). These heavy atoms are
+bonded to three neighbours each, so their cells are cut by three boundaries placed by the radii alone, and much of
+the bonding density ends up in a lopsided cell. Oxygen, with one neighbour, fares better.
 """),
 solution("9.0", r"""
 * The crossover $w_{\rm H} = \tfrac12$ lies about 0.8 Å from O, well beyond the bond midpoint (0.48 Å). Close to the

@@ -39,7 +39,7 @@ if [[ "$STAGE" == all || "$STAGE" == monomers ]]; then
     if [[ -f "$PRE/${stem}_${CODE}_run.json" && "$FORCE" != 1 ]]; then
       echo "-- $stem: done (skipped)"; continue
     fi
-    methods="mbis lisa isa gisa"
+    methods="mbis lisa isa gisa becke"
     # A single atom is its own AIM: every partitioning gives the total moments, so MBIS suffices
     # (and L-ISA appeared to fail for Ne in horton-part 1.2.0; traceback to be confirmed).
     [[ "$stem" == ne ]] && methods="mbis"

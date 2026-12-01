@@ -30,6 +30,7 @@ import numpy as np  # noqa: E402
 
 from dmtools import harmonics as h  # noqa: E402
 from dmtools.geometry import Geometry  # noqa: E402
+from dmtools.horton_driver import METHODS  # noqa: E402
 from dmtools.io_formats import to_json, write_punch  # noqa: E402
 from dmtools.references import basis_code, lookup_grac, store_grac, write_json_atomic  # noqa: E402
 
@@ -60,7 +61,7 @@ def main(argv=None):
     ap.add_argument("--grac", default="auto",
                     help="'auto' (cache, else compute), 'none', or a value in hartree")
     ap.add_argument("--grac-file", default=str(ROOT / "data" / "reference" / "grac_shifts.json"))
-    ap.add_argument("--methods", nargs="+", default=["mbis", "lisa"], choices=["mbis", "lisa", "isa", "gisa"])
+    ap.add_argument("--methods", nargs="+", default=["mbis", "lisa"], choices=sorted(METHODS))
     ap.add_argument("--lmax", type=int, default=4)
     ap.add_argument("--grid", default="fine", help="qc-grid angular preset")
     ap.add_argument("--nrad", type=int, default=150, help="radial points per atom")

@@ -25,7 +25,8 @@ from . import harmonics as h
 from .geometry import ATOMIC_NUMBERS
 from .moments import SiteMultipoles
 
-__all__ = ["DensityOnGrid", "load_density", "grid_moments", "partition", "METHODS",
+__all__ = ["DensityOnGrid", "load_density", "grid_moments", "partition", "METHODS", "NON_STOCKHOLDER",
+           "becke_weights_at", "stockholder_weights_from_profiles",
            "proatom_density", "aim_weights_at", "mbis_shells", "proatom_profiles", "PROATOM_R"]
 
 # radial grid (bohr) on which pro-atom profiles are stored with the moments (for plots in precomputed mode)
@@ -38,7 +39,14 @@ METHODS = {
     "lisa": ("LinearISAWPart", "Linear approximation of ISA, local version (Cheng et al. 2025)"),
     "isa": ("ISAWPart", "Iterative Stockholder Analysis on the grid (Lillestolen & Wheatley 2008)"),
     "gisa": ("GaussianISAWPart", "Gaussian ISA (Verstraelen et al. 2012)"),
+    # Not a stockholder method: Becke's fuzzy Voronoi cells, built from the nuclear positions and
+    # Bragg-Slater radii only, the density plays no part in choosing the weights. Included as a
+    # counter-example (NB1, "false alley" 2): it satisfies the sum rule exactly, yet gives poor atoms.
+    "becke": ("BeckeWPart", "Becke fuzzy-cell partitioning, geometric weights (Becke 1988)"),
 }
+
+# methods whose weights are not built from pro-atoms (no pro-atom profiles to store)
+NON_STOCKHOLDER = {"becke"}
 
 
 @dataclass
@@ -141,7 +149,7 @@ def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int 
     Parameters
     ----------
     dens : DensityOnGrid, or an fchk path (then loaded with default grid settings)
-    method : 'mbis', 'lisa', 'isa' or 'gisa'
+    method : 'mbis', 'lisa', 'isa', 'gisa', or 'becke' (geometric weights; a counter-example)
     lmax : highest rank of the atomic multipoles
     threshold, maxiter : convergence controls passed to horton-part
     verbose : show horton-part's own output
@@ -161,7 +169,9 @@ def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int 
         raise ValueError(f"unknown method {method!r}; choose from {sorted(METHODS)}")
     cls = getattr(horton_part, METHODS[key][0])
     args = dict(coordinates=dens.coordinates, numbers=dens.numbers, pseudo_numbers=dens.numbers.astype(float),
-                grid=dens.grid, moldens=dens.rho, lmax=lmax, threshold=threshold, maxiter=maxiter)
+                grid=dens.grid, moldens=dens.rho, lmax=lmax)
+    if key not in NON_STOCKHOLDER:         # Becke is not iterative: it takes no convergence controls
+        args.update(threshold=threshold, maxiter=maxiter)
     args.update(kwargs)
     t0 = time.time()
     sink = contextlib.nullcontext() if verbose else contextlib.redirect_stdout(io.StringIO())
@@ -180,10 +190,11 @@ def partition(dens: DensityOnGrid | str | Path, method: str = "mbis", lmax: int 
             "grid": {"preset": dens.preset, "nrad": dens.nrad, "npoints": int(dens.grid.size)},
             "horton_part_version": getattr(horton_part, "__version__", None),
             "site_Z": dens.numbers.tolist()}
-    try:                                   # pro-atom radial profiles, stored for plotting (a few kB)
-        meta["proatoms"] = proatom_profiles(part)
-    except Exception as exc:  # noqa: BLE001  -- never let a plotting aid break a partitioning
-        meta["proatoms_error"] = f"{type(exc).__name__}: {exc}"
+    if key not in NON_STOCKHOLDER:         # pro-atom radial profiles, stored for plotting (a few kB)
+        try:
+            meta["proatoms"] = proatom_profiles(part)
+        except Exception as exc:  # noqa: BLE001  -- never let a plotting aid break a partitioning
+            meta["proatoms_error"] = f"{type(exc).__name__}: {exc}"
     model = SiteMultipoles(dens.site_labels(), dens.coordinates, Q, lmax, meta)
     return model, part
 
@@ -219,9 +230,72 @@ def proatom_density(part, index: int, r) -> np.ndarray:
     return np.maximum(np.asarray(spline(r), dtype=float), 0.0)
 
 
-def aim_weights_at(part, points) -> np.ndarray:
-    """Stockholder weights w_a(r) = rho0_a / sum_b rho0_b at points (bohr); shape (npts, natom)."""
+# Radii (angstrom) used by horton-part's BeckeWPart: Bragg-Slater radii, with Becke's 0.35 A for H.
+BECKE_RADII_ANGSTROM = {1: 0.35, 2: 0.35, 3: 1.45, 4: 1.05, 5: 0.85, 6: 0.70, 7: 0.65, 8: 0.60, 9: 0.50,
+                        10: 0.58, 11: 1.80, 12: 1.50, 13: 1.25, 14: 1.10, 15: 1.00, 16: 1.00, 17: 1.00, 18: 1.06}
+
+
+def becke_weights_at(coordinates, numbers, points, k: int = 3, cutoff: float = 0.45) -> np.ndarray:
+    """Becke's fuzzy-cell weights w_a(r) at points (bohr); shape (npts, natom).  Needs only numpy.
+
+    Becke, J. Chem. Phys. 88, 2547 (1988), with the atomic-size adjustment of his appendix, as in
+    horton-part's BeckeWPart (and the qc-grid BeckeWeights class it calls):
+      mu_ab  = (|r - R_a| - |r - R_b|) / R_ab                (-1 on atom a, +1 on atom b)
+      nu_ab  = mu_ab + a_ab (1 - mu_ab^2),   a_ab from the radius ratio (clipped at +-cutoff)
+      s(nu)  = (1 - p(p(p(nu)))) / 2,        p(x) = 3x/2 - x^3/2   (k = 3 iterations)
+      P_a    = prod_{b != a} s(nu_ab),       w_a = P_a / sum_b P_b
+    The weights depend only on the nuclear positions and the radii: the density plays no part.
+    """
+    from .units import BOHR_TO_ANGSTROM
+    R = np.asarray(coordinates, dtype=float)
     pts = np.atleast_2d(np.asarray(points, dtype=float))
+    rad = np.array([BECKE_RADII_ANGSTROM[int(z)] for z in numbers]) / BOHR_TO_ANGSTROM
+    n = len(R)
+    dist = np.linalg.norm(pts[:, None, :] - R[None, :, :], axis=2)            # (npts, natom)
+    u = (rad[:, None] - rad[None, :]) / (rad[:, None] + rad[None, :])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        a = np.clip(u / (u**2 - 1.0), -cutoff, cutoff)
+    P = np.ones((len(pts), n))
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                continue
+            mu = (dist[:, i] - dist[:, j]) / np.linalg.norm(R[i] - R[j])
+            nu = mu + a[i, j] * (1.0 - mu**2)
+            for _ in range(k):
+                nu = 1.5 * nu - 0.5 * nu**3
+            P[:, i] *= 0.5 * (1.0 - nu)
+    return P / P.sum(axis=1, keepdims=True)
+
+
+def stockholder_weights_from_profiles(model: SiteMultipoles, points) -> np.ndarray:
+    """Stockholder weights at points (bohr) from the pro-atom profiles stored in model.meta["proatoms"].
+
+    Works without horton-part (precomputed mode). The pro-atom densities are interpolated in
+    log(rho) on the stored radial grid, which is accurate to plotting precision.
+    """
+    prof = model.meta.get("proatoms")
+    if not prof:
+        raise ValueError("this model has no stored pro-atom profiles")
+    r0 = np.asarray(prof["r_bohr"])
+    pts = np.atleast_2d(np.asarray(points, dtype=float))
+    cols = []
+    for a, rho in enumerate(prof["rho"]):
+        lr = np.log(np.maximum(np.asarray(rho), 1e-300))
+        d = np.linalg.norm(pts - model.positions[a], axis=1)
+        cols.append(np.exp(np.interp(np.clip(d, r0[0], r0[-1]), r0, lr)))
+    pro = np.column_stack(cols) + 1e-300
+    return pro / pro.sum(axis=1, keepdims=True)
+
+
+def aim_weights_at(part, points) -> np.ndarray:
+    """AIM weights w_a(r) at points (bohr); shape (npts, natom).
+
+    Stockholder methods: w_a = rho0_a / sum_b rho0_b. Becke: the geometric fuzzy-cell weights.
+    """
+    pts = np.atleast_2d(np.asarray(points, dtype=float))
+    if type(part).__name__ == "BeckeWPart":
+        return becke_weights_at(part.coordinates, part.numbers, pts, k=part.k)
     pro = np.column_stack([proatom_density(part, a, np.linalg.norm(pts - part.coordinates[a], axis=1))
                            for a in range(part.natom)]) + 1e-100
     return pro / pro.sum(axis=1, keepdims=True)

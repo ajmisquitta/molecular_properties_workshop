@@ -361,6 +361,55 @@ for label, kind, L in rows:
     print(line)
 """),
 md(r"""
+### A false alley: is the single-centre model better for formamide?
+
+Look at the formamide column. The single-centre model with $L = 4$ gives $-124.5$ kJ/mol, 18 kJ/mol from SAPT(DFT)
+($-106.7$). The distributed MBIS model with $L = 4$ gives $-79.2$, 27 kJ/mol away. On this evidence the simple
+single-centre model wins, and perhaps a few more ranks would make it excellent.
+
+> **Predict (before you run the next cells).** If we add ranks 5, 6, …, 12 to the single-centre model of formamide,
+> will its energy at $f = 1$ (a) approach SAPT(DFT), (b) approach the distributed value, or (c) do something else?
+"""),
+code(r"""
+my_prediction = None        # "a", "b" or "c"
+"""),
+md(r"""
+**What:** Psi4 gave us molecular moments only up to rank 4. To continue the series we re-expand the distributed MBIS
+model about each COM, to rank 12: `model.extend(12).total(com, 12)` places every atomic multipole at the COM using the
+exact shift formula. Up to rank 4 this reproduces the Psi4 moments (the sum rule of Notebook 1); beyond rank 4 it gives
+the molecular moments implied by the distributed model. `interaction_by_rank` returns the energy split into
+$(l_1, l_2)$ blocks, and the partial sums over $l_1, l_2 \le L$ give the single-centre energy for each $L$.
+
+**Why:** this is the cheapest way to see what the higher ranks of the single-centre series do.
+"""),
+code(r"""
+LSC = 12
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
+for ax, name in zip(axes, ["water", "formamide"]):
+    s = data[name]
+    i = at(s, 1.0); sh = s["sapt"]["shift_bohr"][i]
+    dA, dB = s["models"]["mbis"]
+    cA, cB = s["models"]["total"][0].positions[0], s["models"]["total"][1].positions[0]   # the COMs
+    E = interaction_by_rank(dA.extend(LSC).total(cA, LSC), dB.extend(LSC).total(cB, LSC).translate(sh), lmax=LSC)
+    U_sc = np.array([E[:L + 1, :L + 1].sum() for L in range(LSC + 1)]) * KJ
+    print(f"{name:9s} SC energy, L = 0..{LSC}: " + " ".join(f"{u:7.1f}" for u in U_sc))
+    ax.plot(range(LSC + 1), U_sc, "C0o-", label="single centre, rank $L$")
+    ax.axhline(s["E1"][i] * KJ, color="k", lw=2, label="SAPT(DFT)")
+    ax.axhline(interaction_energy(dA, dB.translate(sh)) * KJ, color="C3", ls="--", label="DM (MBIS), L = 4")
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set(xlabel="single-centre rank L", ylabel=r"$E$ / kJ mol$^{-1}$", title=f"{s['label']}, f = 1")
+axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
+"""),
+md(r"""
+**The puzzle.** For formamide it gets more tempting before it gets worse: at $L = 5$ the single-centre energy is
+$-106.1$ kJ/mol, within 1 kJ/mol of SAPT(DFT). Then it jumps to $-54.5$ ($L = 6$), $-165.7$ ($L = 7$), and on to
+$+189$ ($L = 11$) and $-340$ kJ/mol ($L = 12$). For water, by contrast, the series settles on the distributed value,
+$-25.7$ kJ/mol, and stays there. Not one of the formamide values can be trusted, including the ones that happened to
+agree with SAPT(DFT). How can adding *more* information make a model worse?
+
+Section 6 shows what is going on. (Hint: you have met it in the point-charge notebook.)
+"""),
+md(r"""
 > **Exercise 5.1.** At $f = 1$, which is better: the single-centre model with $L = 4$, or the distributed model with
 > only atomic charges ($L = 0$)? Is the answer the same for water and formamide?
 """),
@@ -448,8 +497,9 @@ print(f"sum = {P.sum():.3f} kJ/mol")
 cells += [md(r"""
 ## 6. When the single-centre expansion breaks down
 
-In the point-charge notebook you saw that a multipole expansion about one centre converges only outside the sphere
-that encloses all the charges. Here is the same lesson for a real molecule, and it is dramatic.
+This section resolves the false alley at the end of Section 5. In the point-charge notebook you saw that a multipole
+expansion about one centre converges only outside the sphere that encloses all the charges. Here is the same lesson
+for a real molecule, and it is dramatic.
 
 **What:** take the distributed MBIS model of each monomer, which is a set of point multipoles at the atoms, and
 re-expand it about the molecule's COM up to a high rank, $L = 12$ (`model.extend(12).total(com, 12)`). Then compute
@@ -502,8 +552,12 @@ Close to the boundary, convergence is slow: the error falls roughly like $\left(
 odd–even oscillations. For water at $f = 0.8$ the ratio is $1.84/2.52 = 0.73$, so even $L = 12$ leaves an error of
 order 1 kJ/mol. The same ratio governed the point charges of Section 2 and of the point-charge notebook.
 
-This is why the single-centre $L = 4$ energy for formamide in Section 5 happened to land near SAPT(DFT): it is one
-term of a divergent series, and the agreement is an accident.
+**The way out of the false alley.** The single-centre $L = 4$ and $L = 5$ energies for formamide in Section 5
+landed near SAPT(DFT) by accident: they are partial sums of a divergent series, which wander over a wide range of
+values as $L$ grows. For water the series converges (Exercise 6.1), and it converges to the *distributed* value, not
+to SAPT(DFT): even a convergent multipole series misses something at this distance (Section 7). Two lessons:
+agreement with a reference is not evidence that a model is right, and a series must be tested for convergence by
+adding terms.
 
 > **Exercise 6.1.** Why does the single-centre series converge for water at all the separations shown, even at
 > $f = 0.8$? What would happen for a larger molecule, for example benzene?
@@ -527,6 +581,90 @@ criterion* $R > r_A + r_B$ depends on the method.
 # =============================================================================
 cells += [md(r"""
 ## 7. The penetration energy
+
+### A false alley: two neon atoms
+
+A neon atom is closed-shell, spherical and neutral, so every one of its multipole moments is zero. Any multipole
+model, at any rank, gives $U_{\rm mult} = 0$ for two neon atoms.
+
+> **Predict.** What is the electrostatic energy $E^{(1)}_{\rm elst}$ of two neon atoms at their equilibrium distance
+> (3.09 Å)? Zero? Attractive? Repulsive? And at shorter distance?
+"""),
+code(r"""
+my_prediction = None        # "zero", "attractive" or "repulsive"
+"""),
+md(r"""
+**What:** the stored neon moments, and the SAPT(DFT) $E^{(1)}_{\rm elst}$ along the Ne$_2$ scan. **Why:** check both
+halves of the argument: are the moments really zero, and is the energy?
+"""),
+code(r"""
+s = data["neon"]
+A, B = s["models"]["mbis"]
+print(f"largest |Q_lk| of the Ne atom (MBIS, l <= 4): {np.abs(A.Q).max():.1e} e a0^l")
+print(" f      R/Å     E1elst (SAPT(DFT)) / kJ/mol     U_mult (L = 4) / kJ/mol")
+for fval in (0.8, 0.9, 1.0, 1.2, 1.5):
+    i = at(s, fval)
+    U = interaction_energy(A, B.translate(s["sapt"]["shift_bohr"][i]))
+    print(f"{fval:4.2f}  {s['R'][i] * BOHR_TO_ANGSTROM:6.3f}   {s['E1'][i] * KJ:14.4f}               {U * KJ:12.1e}")
+"""),
+md(r"""
+**The puzzle.** The moments are zero (to the precision of the integration grid), but the electrostatic energy is not:
+$-0.10$ kJ/mol at equilibrium, attractive, and growing about fivefold for every 0.3 Å closer. Where does an
+electrostatic energy come from when there are no multipoles?
+
+**The way out (Gauss's law).** Outside a spherical charge distribution, the potential is that of a point charge at its
+centre. A neon atom has total charge zero, so its potential would be exactly zero *outside* its electron cloud. But
+the cloud has no edge. At a distance $r$ from nucleus B, only the electrons inside radius $r$ screen the nucleus, so
+the potential of a neutral atom is **positive everywhere**, and grows as one gets closer to the nucleus. Write the
+energy of A in the potential $V_B$ of B as
+$$E^{(1)}_{\rm elst} = Z_A V_B(\mathbf R_A) - \int \rho^e_A(\mathbf r)\, V_B(\mathbf r)\, d^3 r .$$
+The first term (A's nucleus) is repulsive, the second (A's electrons) attractive. When the clouds overlap, A's
+electrons reach into the region near B's nucleus where $V_B$ is large, while A's nucleus is still far away. The
+electron term wins, and the energy is attractive. This is the **penetration energy**: a multipole model cannot
+describe it, because the multipole expansion assumes that the charge distributions do not overlap.
+
+### A second false alley: "so two neutral atoms always attract"
+
+The argument seems general: overlap brings electrons near an incompletely screened nucleus, so the electrostatic
+energy of two neutral, spherical atoms should always be attractive. (We believed this ourselves while writing this
+tutorial.)
+
+> **Predict.** Two ground-state hydrogen atoms: is $E^{(1)}_{\rm elst}$ attractive at every distance?
+
+For hydrogen atoms everything can be done exactly. The potential of an H atom (nucleus plus 1s electron) is
+$V(r) = (1 + 1/r)\,e^{-2r}$, and the integral above gives
+$$E^{(1)}_{\rm elst}(R) = e^{-2R}\left(\frac1R + \frac58 - \frac{3R}{4} - \frac{R^2}{6}\right)$$
+(atomic units). **What:** plot it and find where it changes sign. **Why:** to test the "always attractive" claim on a
+case with no numerical approximation at all.
+"""),
+code(r"""
+from scipy.optimize import brentq
+def E1_HH(R):
+    # exact first-order electrostatic energy of two ground-state H atoms (hartree; R in bohr)
+    return np.exp(-2 * R) * (1 / R + 5 / 8 - 3 * R / 4 - R**2 / 6)
+
+R0 = brentq(E1_HH, 0.5, 3.0)                       # the zero crossing
+R = np.linspace(0.4, 5.0, 400)
+fig, ax = plt.subplots(figsize=(7, 3.8))
+ax.plot(R, E1_HH(R) * KJ); ax.axhline(0, color="k", lw=0.6); ax.axvline(R0, color="C3", ls=":")
+ax.set(xlabel="R / bohr", ylabel=r"$E^{(1)}_{\rm elst}$ / kJ mol$^{-1}$", ylim=(-60, 80), title="two H atoms")
+plt.show()
+k = np.argmin(E1_HH(R))
+print(f"E1elst changes sign at R = {R0:.3f} bohr = {R0 * BOHR_TO_ANGSTROM:.3f} Å; "
+      f"most attractive: {E1_HH(R[k]) * KJ:.1f} kJ/mol at R = {R[k]:.2f} bohr")
+"""),
+md(r"""
+**The puzzle.** Attractive at large $R$, as for neon, but **repulsive** inside $R = 1.38$ bohr (0.73 Å), and strongly
+so as $R \to 0$.
+
+**The way out.** Go back to the two terms. The nuclear term $Z_A V_B(R)$ behaves like $1/R$ as $R \to 0$: the nuclei
+see each other almost unscreened. The electron term stays finite, because A's electrons are spread over a cloud and
+only a small fraction of them are close to B's nucleus. So at very short distance the nuclear repulsion always wins;
+at intermediate distance, where the clouds overlap but the nuclei are far apart, the electron attraction wins. "Always
+attractive" was true only in the range we had looked at. At the separations of molecules in contact, the nuclei are
+far enough apart that the attractive regime applies, which is why the penetration energies below are negative.
+
+### Size and range of the penetration energy
 
 **What:** $E_{\rm pen} = E^{(1)}_{\rm elst} - U^{\rm DM}_{L=4}$ for all three dimers, on a logarithmic scale against
 $R$, with a straight-line (exponential) fit over $1 \le f \le 1.75$.
@@ -577,16 +715,13 @@ What the numbers say:
   prefactor ($\sim(1 + aR + \dots)e^{-aR}$), which flattens the apparent slope, and a Gaussian basis set does not
   reproduce the true asymptotic tail.
 * **Size.** At equilibrium it is about a quarter of $E^{(1)}_{\rm elst}$ for the hydrogen-bonded dimers.
-* **Neon.** Every multipole of a neon atom vanishes, so $U_{\rm mult} = 0$ at every rank: *all* of
-  $E^{(1)}_{\rm elst}$ is penetration.
+* **Neon.** $U_{\rm mult} = 0$ at every rank, so *all* of $E^{(1)}_{\rm elst}$ is penetration (the first false alley above).
 * **Noise floor.** Beyond about 5 Å the points level off: numerical noise for water and neon (about $10^{-4}$ kJ/mol); for
   formamide also the neglected ranks $l > 4$ and the small difference between SAPT's dimer-basis monomer densities and
   our monomer-basis ones.
 
-**Physical picture (Gauss's law).** Outside a spherical charge distribution the field is that of a point charge at its
-centre; a neon atom is neutral, so from outside its potential is zero. A nucleus of the other atom that *enters* the
-electron cloud is no longer outside all of the electrons: it sees part of its partner's nuclear charge unscreened and
-is attracted. The same happens, bond by bond, in water and formamide. Models used in simulations add a damped
+**Physical picture.** The neon argument above applies bond by bond to water and formamide: where the electron
+clouds overlap, electrons of one molecule meet incompletely screened nuclei of the other. Models used in simulations add a damped
 "charge-penetration" term to the multipole electrostatics for this reason [10–12].
 
 > **Exercise 7.1 (Your turn).** Compute $E_{\rm pen}$ at $f = 0.9$, $1.0$ and $1.2$ for **all four** partitioning methods,
@@ -600,15 +735,20 @@ Loop over `METHODS` and over the three values of $f$; for each, `E_pen = s["E1"]
 For the second question, remember that all methods agree at long range, but at short range they cannot all be "right".
 """),
 md(r"""
-> **Exercise 7.2.** A hydrogen atom is the simplest "spherical, neutral atom". Its potential (nucleus plus electron) is
-> $V(r) = (1 + 1/r)\,e^{-2r}$, and the electrostatic energy of two ground-state hydrogen atoms at distance $R$ is
-> $$E^{(1)}_{\rm elst}(R) = e^{-2R}\left(\frac1R + \frac58 - \frac{3R}{4} - \frac{R^2}{6}\right).$$
-> (a) Plot it. Where does it change sign? (b) Why is it attractive at large $R$ and repulsive at very short $R$?
-> (c) What would a multipole model predict?
+> **Exercise 7.2 (Your turn).** Check the H–H formula numerically, from the two terms of
+> $E^{(1)}_{\rm elst} = Z_A V_B(R) - \int \rho^e_A V_B$, with $\rho^e_A(r) = e^{-2r}/\pi$ and $V_B(r) = (1 + 1/r)e^{-2r}$.
+> Use spherical coordinates about nucleus **B**: $d^3r = 2\pi d^2\, dd\, d(\cos\theta)$, where $d$ is the distance from B,
+> and the distance from A is $r_A = \sqrt{d^2 + R^2 - 2dR\cos\theta}$. Plot the two terms separately against $R$:
+> which one wins where? (Why centre the coordinates on B rather than on A? Try both.)
+"""),
+code(r"""
+# Your turn (Exercise 7.2)
 """),
 hint(r"""
-(a) Plot it with numpy on $0.5 \le R \le 6$ bohr. (b) Write $E = Z_A V_B(R) - \int\rho^e_A V_B$: which term dominates when
-the nuclei are close, and which when A's electron cloud reaches into B's? (c) What are the multipole moments of a hydrogen atom?
+Make grids `d = np.linspace(1e-6, 15, 3000)` and `c = np.linspace(-1, 1, 801)` (for $\cos\theta$), use
+`dd, cc = np.meshgrid(d, c, indexing="ij")`, evaluate the integrand $\rho^e_A(r_A)\,V_B(d)\,2\pi d^2$ on the grid, and
+integrate twice with `np.trapezoid` (older numpy: `np.trapz`). $V_B$ has a $1/d$ singularity at nucleus B; the factor
+$d^2$ of the volume element cancels it only if the coordinates are centred on B.
 """),
 md(r"""
 > **Exercise 7.3.** When the stored aug-cc-pVTZ data are available, repeat the fit with `BASIS = "aug-cc-pvtz"`. Does $\beta$
@@ -713,7 +853,8 @@ solution("5.1", r"""
   single-centre model at $L = 4$ ($-23.0$).
 * **Formamide:** the single-centre $L = 4$ value ($-124.5$) *seems* closer to SAPT(DFT) ($-106.7$) than the distributed
   charges ($-70.2$). But the SC series jumps from $-42.1$ ($L = 2$) to $-124.5$ ($L = 4$): it is not converging. Section 6 shows
-  that it diverges at this distance ($-54.5$ at $L = 6$, $-340$ at $L = 12$), so its apparent success at $L = 4$ is an accident.
+  that it diverges at this distance ($-106.1$ at $L = 5$, $-54.5$ at $L = 6$, $-340$ at $L = 12$), so its apparent success at
+  $L = 4$ (and $L = 5$) is an accident.
 """),
 solution("5.2", r"""
 At $L = 4$ the four methods agree to within about 0.2 kJ/mol for water and 1.2 kJ/mol for formamide. At $L = 0$ they differ
@@ -774,16 +915,28 @@ a quarter of $E^{(1)}_{\rm elst}$ at equilibrium.
 """),
 solution("7.2", r"""
 ```python
-R = np.linspace(0.5, 6, 400)
-E = np.exp(-2 * R) * (1 / R + 5 / 8 - 3 * R / 4 - R**2 / 6)
-plt.plot(R, E * KJ); plt.axhline(0, color="k"); plt.xlabel("R / bohr"); plt.ylabel("kJ/mol"); plt.show()
+def V_H(d):
+    return (1 + 1 / d) * np.exp(-2 * d)
+
+d = np.linspace(1e-6, 15, 3000); c = np.linspace(-1, 1, 801)     # coordinates centred on nucleus B
+dd, cc = np.meshgrid(d, c, indexing="ij")
+trap = getattr(np, "trapezoid", None) or np.trapz
+Rs = np.linspace(0.5, 4, 15)
+nuc, ele = [], []
+for R in Rs:
+    rA = np.sqrt(dd**2 + R**2 - 2 * dd * R * cc)                   # distance of each point from nucleus A
+    integrand = (np.exp(-2 * rA) / np.pi) * V_H(dd) * 2 * np.pi * dd**2
+    nuc.append(V_H(R)); ele.append(-trap(trap(integrand, c, axis=1), d))
+nuc, ele = np.array(nuc), np.array(ele)
+print(np.max(np.abs(nuc + ele - E1_HH(Rs))))           # about 5e-6 hartree: the formula is reproduced
+plt.plot(Rs, nuc * KJ, label="nucleus A in V_B"); plt.plot(Rs, ele * KJ, label="electron A in V_B")
+plt.plot(Rs, (nuc + ele) * KJ, "k", label="total"); plt.ylim(-200, 300); plt.legend(); plt.show()
 ```
-(a) $E^{(1)}_{\rm elst}$ changes sign at $R \approx 1.38$ bohr: repulsive inside, attractive outside, and exponentially small
-at large $R$. (b) $E = Z_A V_B(R) - \int \rho^e_A V_B$, with $V_B(r) = (1 + 1/r)e^{-2r} > 0$: the potential of a neutral atom is
-positive everywhere (its nucleus is never completely screened). When the nuclei are very close, the nuclear term $Z_A V_B(R)$
-dominates (repulsion). At larger $R$, A's electron cloud extends further into the region near B's nucleus where $V_B$ is large, and
-the attractive electron term wins. (c) A hydrogen atom has no multipole moments at all ($q = 0$, and a spherical density has no
-higher moments), so any multipole model gives zero: all of $E^{(1)}_{\rm elst}$ is penetration, exactly as for neon.
+The numerical sum agrees with the formula to about $5\times10^{-6}$ hartree. Centred on A instead, the $1/d$ singularity
+of $V_B$ is not cancelled and the same grid gives errors of about $5\times10^{-3}$ hartree: the choice of coordinates matters.
+The nuclear term is positive and grows like $1/R$ at short range; the electron term is negative and stays finite (it tends
+to $-\langle (1 + 1/r)e^{-2r}\rangle$ of the 1s density as the nuclei merge). Their sum changes sign at 1.38 bohr. A multipole
+model gives zero at every $R$: a hydrogen atom has no moments, so all of $E^{(1)}_{\rm elst}$ is penetration, as for neon.
 """),
 solution("7.3", r"""
 One expects $\beta$ to move towards $2\sqrt{2I}$ as the basis set improves, since the density tail becomes more accurate. Neon is
