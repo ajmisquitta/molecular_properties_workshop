@@ -24,6 +24,7 @@ distributed_multipoles_tutorial/
 │   ├── surfaces.py           isodensity surfaces (marching cubes) and van der Waals shells
 │   ├── workflow.py           the step-by-step workflow behind Notebooks 7a/7b: Psi4 and horton-part input files,
 │   │                         runs, multipoles, surface tests, penetration model, SAPT(DFT) comparison
+│   ├── records.py            the JSON data record of a molecule (dmtools-molecule-record/1): write, read, rebuild
 │   ├── viz.py                molecular structures (py3Dmol) and properties on surfaces (plotly; mayavi optional)
 │   ├── geometry.py           Geometry (bohr), XYZ I/O, centre of mass, dimer scans (S22x5 convention)
 │   ├── units.py              CODATA constants and conversions; atomic masses
@@ -77,14 +78,30 @@ The code has four layers. Each layer uses only the layers below it.
 moments `Q` (one row per site, `(lmax+1)^2` columns in Stone's order), `lmax`, and a free-form `meta`
 dict for provenance. A single-centre model is simply a `SiteMultipoles` with one site.
 
-**The workflow module** (`workflow.py`, Notebooks 7a/7b) sits on top of all four layers. Each step is a function
-that reads files written by an earlier step and writes its own, in `data/workflow/<system>/<monomer>/`:
-`psi4_input.dat` (written by `psi4_input_text`, run with the `psi4` program by `run_psi4`; it writes the fchk file and
-`psi4_results.json` with Psi4's Cartesian moments, converted by `total_moments` with
-`psi4_driver.raw_from_oeprop_arrays`), `horton_input.yaml` (`horton_input_text`, run by `run_horton_part`), the models
-`<method>.json`, and `surface_<level>.npz` (`reference_potential_on_surfaces`). Input files edited by hand are never
-overwritten unless asked (`write_input(..., overwrite=True)`). `workflow.json` records the settings of a system.
-Without Psi4, `use_stored_psi4_results` and `stored_sapt_energy` use the stored data. Tests: `tests/test_workflow.py`.
+**The workflow module** (`workflow.py`, Notebooks 7a/7b) sits on top of all four layers. All its files live in a
+container directory chosen by the user (`work_root`, default `data/workflow`), as
+`<container>/<system>/{workflow.json, <label>/{input/, output/, <name>_record.json}, sapt/}`; paths stored inside
+are relative, so a container can be moved. Each step is a function that reads files written by an earlier step and
+writes its own: `psi4_input_text` → `input/psi4_input.dat`, run by `run_psi4` in `output/` (the input writes the fchk
+file and `psi4_results.json` with Psi4's Cartesian moments, converted by `total_moments` with
+`psi4_driver.raw_from_oeprop_arrays`); `horton_input_text` → `input/horton_input.yaml`, run by `run_horton_part`
+(models `output/<method>.json`, with the KL divergence at convergence); `reference_potential_on_surfaces` →
+`output/surface_<level>.npz`. Input files edited by hand are never overwritten unless asked
+(`write_input(..., overwrite=True)`). Without Psi4, `use_stored_psi4_results` and `stored_sapt_energy` use the
+stored data.
+
+**The data record** (`records.py`): `write_molecule_record` collects the results of one molecule into
+`<name>_record.json`, with these sections:
+* `molecule`, `structure`;
+* `wavefunction` (functional, basis, energy, GRAC data, number of basis functions, HOMO/LUMO from the fchk file via
+  iodata);
+* `code_versions`;
+* `aim` (per method: settings, iterations, convergence, KL divergence; per atom: charge, population, tail exponent ζ
+  fitted over a density window, local ionisation energy ζ²/8);
+* `multipoles` (single-centre with origin; distributed per method, with the path of the full model file).
+
+`read_record` checks the schema; `record_geometry` and `record_models` rebuild `Geometry` and `SiteMultipoles`.
+Pro-atom densities are not copied into the record; they stay in the model files. Tests: `tests/test_workflow.py`.
 
 ## 3. Data flow, end to end
 

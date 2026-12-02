@@ -16,7 +16,7 @@ cells += [md(r"""
 # Notebook 7b: A workflow, part 2. Testing the multipoles and building a penetration model
 
 Notebook 7a took one or more molecules from an XYZ file to their total and distributed multipoles (steps 1–6). This
-notebook reads its results from the work folder `data/workflow/<system>/` and carries on:
+notebook reads its results from the container directory, `<CONTAINER>/<SYSTEM>/`, and carries on:
 
 | step | what | why |
 |---|---|---|
@@ -38,7 +38,7 @@ md(r"""
 **What:** the choices of this notebook. **Why:** as in Notebook 7a, change them here and rerun; nothing below needs
 to change.
 
-* `SYSTEM`: the work folder written by Notebook 7a.
+* `CONTAINER` and `SYSTEM`: the container directory and the calculation of Notebook 7a (the same values as there).
 * `DM_METHODS`: the distributed models to analyse (each must have been computed in Notebook 7a), with a colour for each
   in `STYLE`.
 * `SURFACE_LEVELS`: the isodensity surfaces $\rho = $ level (a.u.). $10^{-3}$ is the usual molecular surface;
@@ -72,6 +72,7 @@ from dmtools.units import BOHR_TO_ANGSTROM, HARTREE_TO_KJMOL as KJ
 from dmtools.viz import plotly_surface_figure
 
 # ---- choices you can change ------------------------------------------------
+CONTAINER = ROOT / "data/workflow"                    # the container directory of Notebook 7a
 SYSTEM = "water_dimer"
 DM_METHODS = ("mbis", "lisa")                         # distributed models (computed in Notebook 7a)
 STYLE = {"total": ("black", "single centre"), "mbis": ("tab:red", "MBIS"), "lisa": ("tab:purple", "L-ISA"),
@@ -89,7 +90,7 @@ DIMER_FACTORS = (0.9, 1.0, 1.2, 1.5, 2.0)     # f = 1 is the input geometry
 RUN_SAPT = "auto"                 # "auto", True or False
 # ------------------------------------------------------------------------------
 
-monomers, manifest = wf.load_manifest(SYSTEM)        # label -> Monomer, and the record written by Notebook 7a
+monomers, manifest = wf.load_manifest(SYSTEM, CONTAINER)   # label -> Monomer, and the settings of Notebook 7a
 BASIS = manifest["psi4"]["basis"]
 print(f"system {SYSTEM}: monomers {', '.join(f'{k} = {m.name}' for k, m in monomers.items())}; basis {BASIS}")
 """),
@@ -124,7 +125,7 @@ the reference for steps 8 and 9. The isodensity surface is a natural place for t
 molecule, and $\rho = 10^{-3}$ a.u. is roughly where the atoms of a neighbouring molecule sit at contact
 (Notebook 2, Section 5).
 
-The surfaces are written to `surface_<level>.npz` in each monomer's folder and read back on later runs.
+The surfaces are written to `output/surface_<level>.npz` in each molecule's folder and read back on later runs.
 """),
 code(r"""
 surfaces = {}                                          # label -> {level: surface data}
@@ -301,7 +302,7 @@ one exponential per tail.
 contact, which is scaled by $f$), three energies:
 
 * $E^{(1)}_{\rm elst}$ from SAPT(DFT), the exact first-order electrostatic energy of the two monomer densities: the
-  reference. It is computed with Psi4, from an input written to `data/workflow/<SYSTEM>/sapt/` (which you may edit like
+  reference. It is computed with Psi4, from an input written to `<CONTAINER>/<SYSTEM>/sapt/` (which you may edit like
   the inputs of Notebook 7a), or taken from a stored SAPT(DFT) scan of the same dimer if one exists.
 * $U_L$, the multipole energy of the single-centre and the distributed models, with rank $L$ on every site
   (Notebook 3).
@@ -330,7 +331,7 @@ if missing and RUN_SAPT is not False and wf.psi4_executable() is not None:
     grac = {label: json.loads(m.path("psi4_results").read_text())["grac"]["shift"] for label, m in monomers.items()}
     settings = wf.SaptSettings(functional=manifest["psi4"]["functional"], basis=BASIS)
     print(f"running SAPT(DFT) for {len(missing)} geometries ...", flush=True)
-    reference.update(wf.run_sapt(wf.WORK_ROOT / SYSTEM / "sapt", A.geometry, B.geometry, missing,
+    reference.update(wf.run_sapt(Path(CONTAINER) / SYSTEM / "sapt", A.geometry, B.geometry, missing,
                                  grac[label_A], grac[label_B], settings))
 elif missing:
     print(f"no E1elst for f = {sorted(missing)} (no stored result, and Psi4 is not run here)")
@@ -398,10 +399,10 @@ of this: its error at contact is a failure of convergence, not penetration (Note
 
 | step | result | where it is |
 |---|---|---|
-| 7 | the exact potential on isodensity surfaces | `surface_<level>.npz` in each monomer folder |
+| 7 | the exact potential on isodensity surfaces | `output/surface_<level>.npz` in each molecule folder |
 | 8 | the errors of the multipole models there | the tables and figures above |
 | 9 | tail exponents and a penetration model | `dmtools.penetration.tail_fitted_atoms` |
-| 10 | $E^{(1)}_{\rm elst}$ and the model energies | `data/workflow/<SYSTEM>/sapt/` (if run) and the table above |
+| 10 | $E^{(1)}_{\rm elst}$ and the model energies | `<CONTAINER>/<SYSTEM>/sapt/` (if run) and the table above |
 
 With Notebook 7a this is the whole path from a structure to a tested electrostatic model. Each step is one or two
 calls of `dmtools.workflow`, so the path can be scripted: for a series of molecules, for a scan of geometries, or as

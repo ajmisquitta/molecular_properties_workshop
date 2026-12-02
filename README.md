@@ -23,7 +23,9 @@ charge distributions**:
    `dmtools/workflow.py`. 7a: XYZ → structure → editable Psi4 and horton-part inputs → Psi4 → horton-part → total and
    distributed multipoles. 7b: the exact potential on isodensity surfaces, the errors of the models there, a
    penetration model from the AIM density tails, and $E^{(1)}_{\rm elst}$ from SAPT(DFT) compared with the models.
-   Without Psi4, the stored results of the S22 water and formamide dimers stand in for the Psi4 steps.
+   All inputs and outputs go into a container directory of your choice, with a fixed layout, and the important
+   results of each molecule into one JSON data record (`dmtools/records.py`). Without Psi4, the stored results of
+   the S22 water and formamide dimers stand in for the Psi4 steps.
 
 Each notebook contains "false alleys": short episodes in which students predict a result, meet an apparent
 contradiction, and are led out of it (see `docs/plans/08_false_alleys.md`).

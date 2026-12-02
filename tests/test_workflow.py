@@ -111,3 +111,44 @@ def test_sapt_input_contains_grac_and_frame(monomers):
     assert "sapt_dft_grac_shift_a" in text and "0.1300000000" in text and "--" in text
     assert 'energy("sapt(dft)", molecule=dimer)' in text and "sapt_f1.000.json" in text
     json.dumps(wf.Psi4Settings().options)                           # settings are plain data
+
+
+def test_container_layout_and_manifest(tmp_path):
+    container = tmp_path / "my calculations"
+    monomers = wf.setup_monomers("water_dimer", XYZ, work_root=container)
+    A = monomers["A"]
+    assert A.path("xyz").exists() and A.path("xyz").parent.name == "input"
+    assert A.path("fchk").parent.name == "output" and A.path("record").parent == A.folder
+    wf.save_manifest("water_dimer", monomers, wf.Psi4Settings(), wf.HortonSettings(), work_root=container)
+    moved = tmp_path / "moved"
+    (container).rename(moved)                                          # a container can be moved
+    again, doc = wf.load_manifest("water_dimer", moved)
+    assert np.allclose(again["B"].geometry.coords, monomers["B"].geometry.coords)
+    assert "water_dimer" in wf.directory_tree(moved / "water_dimer")
+
+
+def test_molecule_record_round_trip(monomers):
+    pytest.importorskip("horton_part")
+    pytest.importorskip("gbasis")
+    from dmtools import records
+
+    A = monomers["A"]
+    wf.use_stored_psi4_results(A, "aug-cc-pvtz")
+    wf.write_input(A.path("horton_input"), wf.horton_input_text(A, wf.HortonSettings(methods=("mbis",), preset="coarse",
+                                                                                         nrad=60)))
+    wf.run_horton_part(A)
+    record = records.read_record(wf.write_molecule_record(A))
+    assert record["schema"] == records.SCHEMA and record["molecule"]["formula"] == "H2O"
+    assert record["wavefunction"]["n_basis_functions"] == 92 and record["wavefunction"]["homo_hartree"] < 0
+    aim = record["aim"]["mbis"]
+    assert aim["converged"] and aim["kl_divergence"] > 0 and isinstance(aim["settings"]["threshold"], float)
+    oxygen = aim["sites"][0]
+    assert abs(oxygen["local_IP_hartree"] - oxygen["tail_exponent_per_bohr"] ** 2 / 8) < 1e-12
+    models = records.record_models(record)
+    original = wf.load_models(A)
+    for name in ("total", "mbis"):
+        assert np.allclose(models[name].Q, original[name].Q) and np.allclose(models[name].positions,
+                                                                              original[name].positions)
+    assert np.allclose(records.record_geometry(record).coords, A.geometry.coords, atol=1e-9)
+    with pytest.raises(ValueError):
+        records.read_record(A.path("total"))                           # not a record

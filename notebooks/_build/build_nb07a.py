@@ -32,11 +32,38 @@ your own:
 | 10 | $E^{(1)}_{\rm elst}$ from SAPT(DFT), compared with the models | 7b |
 
 **How it is organised.** The work is done by the functions of `dmtools/workflow.py`; this notebook calls them and
-shows what they do. Every step reads its input from files written by an earlier step, and writes its own results to
-files, all in one work folder, `data/workflow/<system>/`, with a subfolder per molecule. So any step can be rerun on its own,
-every input file can be opened and changed, and the same functions can be called from a script when you want to
-automate the workflow (Notebook 4 shows how such scripts look). Notebook 7a generates the data; Notebook 7b reads
-them and builds and tests the models.
+shows what they do. Every step reads its input from files written by an earlier step and writes its own results to
+files. So any step can be rerun on its own, every input file can be opened and changed, and the same functions can be
+called from a script when you want to automate the workflow (Notebook 4 shows how such scripts look). Notebook 7a
+generates the data; Notebook 7b reads them and builds and tests the models.
+
+**Where the files go.** All inputs and outputs live in one **container directory**, which you choose (`CONTAINER` in
+the settings; by default `data/workflow` in the repository). Inside it, each calculation (a *system*) has its own
+folder, and each molecule of the system its own subfolder, always with the same layout:
+
+```
+<CONTAINER>/
+└── <SYSTEM>/                       e.g. water_dimer
+    ├── workflow.json               the settings of the calculation
+    ├── A/                          one folder per molecule
+    │   ├── input/                  what goes in: <name>.xyz (a copy), psi4_input.dat, horton_input.yaml
+    │   ├── output/                 what comes out: psi4_output.dat, <name>.fchk, psi4_results.json, total.json,
+    │   │                           <method>.json and <method>.mom (distributed multipoles), surface_*.npz (7b)
+    │   └── <name>_record.json      the data record: everything important about the molecule, in one file
+    ├── B/ ...
+    └── sapt/                       SAPT(DFT) inputs and outputs (Notebook 7b)
+```
+
+A fixed layout means that a script, a colleague or you in six months can find any result without reading the code
+that made it. The container holds a copy of every structure it uses, and all paths inside it are relative, so it can be
+moved, copied or archived as a whole.
+
+**The data record.** The many files of a calculation are needed to rerun or check it, but most uses need only a
+few numbers from each. The last step of this notebook collects these into one JSON file per molecule,
+`<name>_record.json`: the molecule, its structure, the wavefunction, the versions of the codes, the AIM information
+(convergence, atomic charges and populations, the decay of each atom's density tail and the local ionisation energy
+derived from it), and the single-centre and distributed multipoles with the settings that produced them. JSON is plain
+text that any language can read; `dmtools/records.py` writes and reads it.
 
 **Without Psi4.** If Psi4 is not installed (an analysis-only environment), step 4 uses the stored results of
 `data/precomputed` instead, which exist for the S22 water and formamide monomers. Everything else, horton-part
@@ -52,7 +79,8 @@ md(r"""
 **What:** every choice the workflow makes, in one cell. **Why:** to make a new calculation, change this cell and rerun
 the notebook; nothing below needs to change.
 
-* `SYSTEM` names the work folder, `data/workflow/<SYSTEM>/`.
+* `CONTAINER` is the container directory (any folder; it is created if needed), and `SYSTEM` names the folder of this
+  calculation inside it, `<CONTAINER>/<SYSTEM>/`.
 * `XYZ_FILES` maps a label (`"A"`, `"B"`) to an XYZ file (ångström). For a dimer the two files must be in the same frame,
   that of the dimer. `CHARGES` and `MULTIPLICITIES` default to 0 and 1.
 * `PSI4` holds the choices for the Psi4 input (step 2): functional, basis set, memory, threads, the GRAC shift
@@ -83,6 +111,7 @@ from dmtools.units import BOHR_TO_ANGSTROM, EA0_TO_DEBYE, HARTREE_TO_KJMOL as KJ
 from dmtools.viz import show_structure
 
 # ---- choices you can change ------------------------------------------------
+CONTAINER = ROOT / "data/workflow"      # the container directory, e.g. Path.home() / "calculations/multipoles"
 SYSTEM = "water_dimer"
 XYZ_FILES = {"A": ROOT / "data/xyz/h2o_A_s22_2.xyz",      # monomer A, in the frame of the dimer
              "B": ROOT / "data/xyz/h2o_B_s22_2.xyz"}      # monomer B
@@ -98,7 +127,15 @@ RERUN = False                # recompute steps 4 and 5 even if their results exi
 OVERWRITE_INPUTS = False     # replace input files that were edited by hand
 # ------------------------------------------------------------------------------
 
-print("work folder:", (wf.WORK_ROOT / SYSTEM).relative_to(ROOT))
+CONTAINER = Path(CONTAINER).expanduser().resolve()
+CONTAINER.mkdir(parents=True, exist_ok=True)
+
+def shown(path):
+    # a path written relative to the container directory, for printing
+    return Path(path).relative_to(CONTAINER)
+
+print("container:", CONTAINER)
+print("this calculation:", shown(CONTAINER / SYSTEM))
 print("Psi4 program:", wf.psi4_executable() or "not found (step 4 will use stored results)")
 """),
 md(r"""
@@ -106,17 +143,18 @@ md(r"""
 
 **What:** read each XYZ file into a `Geometry` object (coordinates converted to bohr) and draw the molecules, first
 together, then one at a time. **Why:** to check the input before any calculation: the right atoms, a sensible geometry,
-and, for a dimer, the two molecules where you expect them. `setup_monomers` also creates the work folder of each
-molecule, and `save_manifest` records the settings in `data/workflow/<SYSTEM>/workflow.json` for Notebook 7b.
+and, for a dimer, the two molecules where you expect them. `setup_monomers` also creates the folders of each molecule
+(`input/` and `output/`) and copies the XYZ file into `input/`; `save_manifest` records the settings in
+`<SYSTEM>/workflow.json` for Notebook 7b.
 """),
 code(r"""
-monomers = wf.setup_monomers(SYSTEM, XYZ_FILES, CHARGES, MULTIPLICITIES)   # label -> Monomer (geometry + folder)
-wf.save_manifest(SYSTEM, monomers, PSI4, HORTON)
+monomers = wf.setup_monomers(SYSTEM, XYZ_FILES, CHARGES, MULTIPLICITIES, work_root=CONTAINER)  # label -> Monomer
+wf.save_manifest(SYSTEM, monomers, PSI4, HORTON, work_root=CONTAINER)
 
 for label, monomer in monomers.items():
     g = monomer.geometry
     print(f"monomer {label}: {g.name}, {g.natom} atoms, charge {g.charge}, multiplicity {g.multiplicity}, "
-          f"{g.nelectrons} electrons;  folder {monomer.folder.relative_to(ROOT)}")
+          f"{g.nelectrons} electrons;  folder {shown(monomer.folder)}")
     table = pd.DataFrame(g.coords_angstrom, columns=["x / Å", "y / Å", "z / Å"], index=g.site_labels())
     display(table.round(4))
 
@@ -157,7 +195,7 @@ for label, monomer in monomers.items():
     text = wf.psi4_input_text(monomer, PSI4)                       # the input built from the settings
     written = wf.write_input(monomer.path("psi4_input"), text, overwrite=OVERWRITE_INPUTS)
     status = "written" if written else "kept (it was edited by hand; OVERWRITE_INPUTS = True replaces it)"
-    print(f"===== monomer {label}: {monomer.path('psi4_input').relative_to(ROOT)}  [{status}] =====")
+    print(f"===== monomer {label}: {shown(monomer.path('psi4_input'))}  [{status}] =====")
     print(monomer.path("psi4_input").read_text())
 """),
 md(r"""
@@ -182,14 +220,15 @@ for label, monomer in monomers.items():
     text = wf.horton_input_text(monomer, HORTON)
     written = wf.write_input(monomer.path("horton_input"), text, overwrite=OVERWRITE_INPUTS)
     status = "written" if written else "kept (it was edited by hand)"
-    print(f"===== monomer {label}: {monomer.path('horton_input').relative_to(ROOT)}  [{status}] =====")
+    print(f"===== monomer {label}: {shown(monomer.path('horton_input'))}  [{status}] =====")
     print(monomer.path("horton_input").read_text())
 """),
 md(r"""
 ## 4. Running Psi4
 
-**What:** run each monomer's input with the `psi4` program, `psi4 -n <threads> psi4_input.dat psi4_output.dat`, in
-the monomer's folder, exactly as you would at the command line. **Why:** this makes the density (the fchk file) and the
+**What:** run each monomer's input with the `psi4` program, `psi4 -n <threads> ../input/psi4_input.dat
+psi4_output.dat`, in the monomer's `output/` folder, exactly as you would at the command line, so that everything Psi4
+writes lands in `output/`. **Why:** this makes the density (the fchk file) and the
 total multipoles. With the aug-cc-pVTZ basis this takes a few minutes for water and longer for larger molecules; the
 results are kept, and the step is skipped next time unless `RERUN = True`.
 
@@ -334,34 +373,106 @@ for label, monomer in monomers.items():
 display(pd.DataFrame(rows).set_index(["monomer", "method"]).map(lambda x: f"{x:.1e}"))
 """),
 md(r"""
+## 6b. The data record
+
+**What:** for each molecule, collect the important results into one JSON file, `<name>_record.json`, in the
+molecule's folder (`write_molecule_record`), and print a summary of it. **Why:** the files in `output/` are what you need
+to rerun or check a calculation; the record is what you need to *use* it: in Notebook 7b, in a script, in a table of
+many molecules, or in another program. It holds:
+
+| section | contents |
+|---|---|
+| `molecule` | name, label, formula, charge, multiplicity, number of electrons |
+| `structure` | symbols, site labels, coordinates (Å and bohr), centre of mass |
+| `wavefunction` | program, functional, basis set, energy, the GRAC data (IP, $\varepsilon_{\rm HOMO}$, shift), number of basis functions, HOMO and LUMO energies, the fchk file |
+| `code_versions` | Python, numpy, scipy, dmtools (and its git commit), Psi4, horton-part, qc-iodata, qc-grid, qc-gbasis |
+| `aim` | for each method: the settings, iterations, convergence, the Kullback–Leibler divergence at convergence, and per atom the charge, population, tail exponent $\zeta_a$ and local ionisation energy $I_a$ |
+| `multipoles` | the single-centre moments with their centre, and the distributed moments of each method (positions and $Q_{l\kappa}$ of every site), with the component labels and units |
+
+**Two AIM quantities, briefly.**
+
+* The **Kullback–Leibler divergence** $\sum_a \int \rho_a \ln(\rho_a / \rho^0_a)$ measures how far the atoms in the
+  molecule are from their pro-atoms. Stockholder methods minimise it, each within the pro-atoms it allows, so its value
+  at convergence says how well a method's pro-atom shapes can match the atoms (smaller is closer).
+* Far from an atom its density decays as $e^{-2\sqrt{2I}\,r}$, with $I$ an ionisation energy (atomic units). Fitting
+  $e^{-\zeta_a r}$ to the tail of each pro-atom therefore defines a **local ionisation energy**,
+  $I_a = \zeta_a^2/8$. The fit is made over the densities where molecules overlap (`TAIL_WINDOW`, default
+  $10^{-3}$–$10^{-5}$ a.u.), not in the far asymptotic tail, so $I_a$ describes the atom where it matters for
+  penetration (Notebook 7b, step 9). It depends on the window (Notebook 6), and the record keeps the window with it.
+"""),
+code(r"""
+from dmtools import records
+
+TAIL_WINDOW = (1e-3, 1e-5)       # density range (a.u.) of the tail fits behind the local ionisation energies
+
+record_files = {}
+for label, monomer in monomers.items():
+    record_files[label] = wf.write_molecule_record(monomer, HORTON.methods, TAIL_WINDOW,
+                                                   notes=f"system {SYSTEM}, monomer {label}")
+    print(f"written {shown(record_files[label])}")
+    print(records.record_summary(records.read_record(record_files[label])), "\n")
+"""),
+md(r"""
+**Reading a record.** **What:** read the record of the first molecule back, show its sections as tables, and rebuild
+the structure and the multipole models from it alone. **Why:** a record is only useful if it can be read: this is how
+a script, or Notebook 7b, gets at the results without touching the rest of the folder. The rebuilt models are compared
+with the ones made above; the difference should be zero.
+"""),
+code(r"""
+first = next(iter(monomers))
+record = records.read_record(record_files[first])             # a plain dictionary, checked against the schema
+print("sections:", list(record))
+print("code versions:", {k: v for k, v in record["code_versions"].items() if v is not None})
+
+wavefunction = {k: v for k, v in record["wavefunction"].items() if k != "grac"}
+display(pd.DataFrame([wavefunction]).T.rename(columns={0: "wavefunction"}))
+
+rows = [{"method": method, **{k: v for k, v in site.items() if k != "tail_fit_range_bohr"},
+         "iterations": aim["iterations"], "KL divergence": aim["kl_divergence"]}
+        for method, aim in record["aim"].items() for site in aim["sites"]]
+display(pd.DataFrame(rows).set_index(["method", "label"]).round(4))
+
+geometry = records.record_geometry(record)                     # Geometry (bohr)
+rebuilt = records.record_models(record)                        # {"total": ..., "mbis": ..., ...}
+original = wf.load_models(monomers[first], HORTON.methods)
+for name, model in rebuilt.items():
+    print(f"{name:6s}: {model.nsite} site(s), lmax {model.lmax}; largest difference from the files above: "
+          f"{np.abs(model.Q - original[name].Q).max():.1e}")
+"""),
+md(r"""
+**What to look for.** The local ionisation energies are atomic properties, not the molecule's ionisation energy
+(12.6 eV for water). They are larger, because over the window the density falls faster than its asymptotic rate
+$2\sqrt{2I}$: the far tail, set by the most loosely bound electron, takes over only further out (Notebook 5,
+Section 9). They also differ between methods, because each method gives the atoms differently shaped tails. MBIS tails are single exponentials, so for MBIS $\zeta_a$ is the outermost
+MBIS exponent; L-ISA tails bend, and their $\zeta_a$ depends more on the window.
+
 ## Summary, and the files for part 2
 
-The work folder now holds, for each monomer:
+**What:** the container directory as it now stands. **Why:** everything Notebook 7b needs is in it, and nothing is
+anywhere else.
+"""),
+code(r"""
+print(wf.directory_tree(CONTAINER / SYSTEM))
+"""),
+md(r"""
+Notebook 7b reads these files (set `CONTAINER` and `SYSTEM` there to the same values). It computes the exact potential
+on isodensity surfaces, measures the errors of the models there, builds a penetration model from the pro-atom density
+tails, and compares the interaction energies with SAPT(DFT).
 
-| file | made by | contents |
-|---|---|---|
-| `psi4_input.dat`, `psi4_output.dat` | steps 2, 4 | the Psi4 input and output |
-| `<name>.fchk` | step 4 | the density (basis set, density matrix), for horton-part and the exact potential |
-| `psi4_results.json`, `total.json` | steps 4, 6 | energy, GRAC shift, total multipoles |
-| `horton_input.yaml` | step 3 | the partitioning settings |
-| `<method>.json`, `<method>.mom` | step 5 | the distributed multipoles, with the pro-atom densities (for step 9) |
-
-and `data/workflow/<SYSTEM>/workflow.json` records the settings. **Notebook 7b** reads these files: it computes the
-exact potential on isodensity surfaces, measures the errors of the models there, builds a penetration model from the
-pro-atom density tails, and compares the interaction energies with SAPT(DFT).
-
-To run the workflow for your own molecule, change the settings cell (an XYZ file, a name) and rerun the notebook.
-The same steps as a script:
+To run the workflow for your own molecule, change the settings cell (a container, a name, an XYZ file) and rerun the
+notebook. The same steps as a script:
 
 ```python
 from dmtools import workflow as wf
-monomers = wf.setup_monomers("my_system", {"A": "my_molecule.xyz"})
+container = "/path/to/my/calculations"
+monomers = wf.setup_monomers("my_system", {"A": "my_molecule.xyz"}, work_root=container)
 for m in monomers.values():
     wf.write_input(m.path("psi4_input"), wf.psi4_input_text(m, wf.Psi4Settings()))
     wf.write_input(m.path("horton_input"), wf.horton_input_text(m, wf.HortonSettings()))
     wf.run_psi4(m.path("psi4_input"), m.path("psi4_output"))
-    wf.run_horton_part(m)
     wf.total_moments(m)
+    wf.run_horton_part(m)
+    wf.write_molecule_record(m)
 ```
 """),
 ]

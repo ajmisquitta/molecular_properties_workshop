@@ -1,6 +1,18 @@
 """A small, explicit workflow from an XYZ file to multipole and penetration models (Notebooks 7a and 7b).
 
-The steps, and the files each one reads and writes in the work folder ``data/workflow/<system>/<monomer>/``:
+The steps, and the files each one reads and writes. Everything lives in one **container directory** chosen by the user
+(default ``data/workflow``), with one folder per system and, inside it, one per molecule::
+
+    <container>/<system>/
+        workflow.json                 the settings of the system (save_manifest / load_manifest)
+        <label>/                      one folder per molecule ("A", "B", ...)
+            input/                    everything that goes in: <name>.xyz, psi4_input.dat, horton_input.yaml
+            output/                   everything that comes out: psi4_output.dat, <name>.fchk, psi4_results.json,
+                                      total.json, <method>.json, <method>.mom, surface_<level>.npz
+            <name>_record.json        the data record of the molecule (dmtools.records)
+        sapt/                         SAPT(DFT) inputs and outputs (step 10)
+
+The step table (file names relative to the molecule folder):
 
 ====  ==============================================  =========================================================
 step  what                                            files
@@ -60,7 +72,8 @@ __all__ = ["Monomer", "Psi4Settings", "HortonSettings", "SaptSettings", "setup_m
            "write_input", "psi4_executable", "run_psi4", "use_stored_psi4_results", "total_moments",
            "horton_input_text", "read_horton_input", "run_horton_part", "load_models", "multipole_magnitudes",
            "reference_potential_on_surfaces", "load_surfaces", "potential_errors", "dimer_shifts",
-           "multipole_energies", "penetration_energies", "sapt_input_text", "run_sapt", "stored_sapt_energy"]
+           "multipole_energies", "penetration_energies", "sapt_input_text", "run_sapt", "stored_sapt_energy",
+           "directory_tree", "write_molecule_record"]
 
 
 # =============================================================================
@@ -73,26 +86,48 @@ class Monomer:
 
     label: str                       # "A", "B", ...
     geometry: Geometry               # coordinates in bohr, in the frame of the dimer
-    folder: Path                     # data/workflow/<system>/<label>/
+    folder: Path                     # <container>/<system>/<label>/
 
     @property
     def name(self) -> str:
         """The molecule's name (the XYZ file stem, e.g. h2o_A_s22_2)."""
         return self.geometry.name
 
+    @property
+    def input_dir(self) -> Path:
+        """<molecule folder>/input: the files that go into the calculations."""
+        return self.folder / "input"
+
+    @property
+    def output_dir(self) -> Path:
+        """<molecule folder>/output: the files the calculations produce."""
+        return self.folder / "output"
+
     def path(self, kind: str) -> Path:
-        """Path of one of the workflow files: 'psi4_input', 'psi4_output', 'fchk', 'psi4_results', 'total',
-        'horton_input', or a partitioning method name ('mbis', 'lisa', ...) for its model."""
-        fixed = {"psi4_input": "psi4_input.dat", "psi4_output": "psi4_output.dat", "fchk": f"{self.name}.fchk",
-                 "psi4_results": "psi4_results.json", "total": "total.json", "horton_input": "horton_input.yaml"}
-        return self.folder / fixed.get(kind, f"{kind}.json")
+        """Path of one of the workflow files.
+
+        inputs : 'xyz', 'psi4_input', 'horton_input'
+        outputs: 'psi4_output', 'fchk', 'psi4_results', 'total', or a partitioning method ('mbis', 'lisa', ...)
+        record : 'record' (the data record, <name>_record.json, in the molecule folder itself)
+        """
+        inputs = {"xyz": f"{self.name}.xyz", "psi4_input": "psi4_input.dat", "horton_input": "horton_input.yaml"}
+        outputs = {"psi4_output": "psi4_output.dat", "fchk": f"{self.name}.fchk", "psi4_results": "psi4_results.json",
+                   "total": "total.json"}
+        if kind in inputs:
+            return self.input_dir / inputs[kind]
+        if kind == "record":
+            return self.folder / f"{self.name}_record.json"
+        return self.output_dir / outputs.get(kind, f"{kind}.json")
 
 
 def setup_monomers(system: str, xyz_files: dict, charges: dict | None = None,
                    multiplicities: dict | None = None, work_root: Path = WORK_ROOT) -> dict[str, Monomer]:
-    """Read the XYZ files (step 1) and create one work folder per monomer.
+    """Read the XYZ files (step 1) and create the folders of each monomer: <work_root>/<system>/<label>/{input,output}.
 
-    system : a name for the whole calculation, e.g. "water_dimer" (the folder data/workflow/<system>/)
+    A copy of each XYZ file is kept in input/, so that the container directory holds everything it needs.
+
+    system : a name for the whole calculation, e.g. "water_dimer" (the folder <work_root>/<system>/)
+    work_root : the container directory (any folder; created if it does not exist)
     xyz_files : {label: path of the XYZ file}, e.g. {"A": ".../h2o_A_s22_2.xyz", "B": ".../h2o_B_s22_2.xyz"}.
                 For a dimer, both files must be in the same frame (the dimer geometry).
     charges, multiplicities : {label: value}; default 0 and 1
@@ -100,10 +135,16 @@ def setup_monomers(system: str, xyz_files: dict, charges: dict | None = None,
     charges, multiplicities = charges or {}, multiplicities or {}
     monomers = {}
     for label, xyz in xyz_files.items():
-        geometry = Geometry.from_xyz(Path(xyz).resolve(), charges.get(label, 0), multiplicities.get(label, 1))
-        folder = Path(work_root) / system / label
-        folder.mkdir(parents=True, exist_ok=True)
-        monomers[label] = Monomer(label, geometry, folder)
+        xyz = Path(xyz).expanduser().resolve()
+        geometry = Geometry.from_xyz(xyz, charges.get(label, 0), multiplicities.get(label, 1))
+        monomer = Monomer(label, geometry, Path(work_root).expanduser().resolve() / system / label)
+        monomer.input_dir.mkdir(parents=True, exist_ok=True)
+        monomer.output_dir.mkdir(parents=True, exist_ok=True)
+        copy = monomer.path("xyz")
+        if copy.resolve() != xyz:
+            shutil.copyfile(xyz, copy)                     # the container keeps its own copy of the structure
+        monomer.geometry.meta["source"] = str(copy)
+        monomers[label] = monomer
     return monomers
 
 
@@ -113,7 +154,7 @@ def save_manifest(system: str, monomers: dict[str, Monomer], psi4_settings=None,
     from dataclasses import asdict  # noqa: PLC0415
 
     doc = {"system": system, "created": _dt.datetime.now().isoformat(timespec="seconds"),
-           "monomers": {label: {"xyz": m.geometry.meta.get("source"), "charge": m.geometry.charge,
+           "monomers": {label: {"xyz": str(m.path("xyz").relative_to(m.folder.parent)), "charge": m.geometry.charge,
                                 "multiplicity": m.geometry.multiplicity, "name": m.name}
                         for label, m in monomers.items()},
            "psi4": asdict(psi4_settings) if psi4_settings is not None else None,
@@ -124,13 +165,17 @@ def save_manifest(system: str, monomers: dict[str, Monomer], psi4_settings=None,
 
 
 def load_manifest(system: str, work_root: Path = WORK_ROOT) -> tuple[dict[str, Monomer], dict]:
-    """The monomers of a system set up by Notebook 7a, and the whole record of workflow.json."""
-    path = Path(work_root) / system / "workflow.json"
+    """The monomers of a system set up by Notebook 7a, and the whole record of workflow.json.
+
+    The XYZ paths in workflow.json are relative to the system folder, so a container can be moved or copied.
+    """
+    system_dir = Path(work_root).expanduser().resolve() / system
+    path = system_dir / "workflow.json"
     if not path.exists():
         raise FileNotFoundError(f"{path} not found: run Notebook 7a (or setup_monomers + save_manifest) first")
     doc = json.loads(path.read_text())
     entries = doc["monomers"]
-    monomers = setup_monomers(system, {k: v["xyz"] for k, v in entries.items()},
+    monomers = setup_monomers(system, {k: system_dir / v["xyz"] for k, v in entries.items()},
                               {k: v["charge"] for k, v in entries.items()},
                               {k: v["multiplicity"] for k, v in entries.items()}, work_root)
     return monomers, doc
@@ -233,7 +278,8 @@ if grac_shift is None:
 #   * the molecule block in bohr with symmetry c1, no_com and no_reorient: Psi4, horton-part and dmtools
 #     must share one Cartesian frame;
 #   * the last section, which writes {monomer.path("fchk").name} and psi4_results.json for the next steps.
-# To run it by hand:   psi4 -n {settings.threads} psi4_input.dat psi4_output.dat
+# It is run in the output folder of the molecule, so that everything it writes lands there. By hand:
+#   cd {monomer.label}/output;  psi4 -n {settings.threads} ../input/psi4_input.dat psi4_output.dat
 
 memory {settings.memory}
 
@@ -288,15 +334,17 @@ def psi4_executable() -> str | None:
 
 
 def run_psi4(input_file: Path, output_file: Path | None = None, threads: int = 4, timeout: float | None = None):
-    """Run `psi4 -n threads input output` in the input file's folder. Raises RuntimeError with the end of the output
-    file if Psi4 fails. Returns the elapsed time in seconds."""
+    """Run `psi4 -n threads input output` in the folder of the output file (the files Psi4 writes, such as the fchk
+    file, land there). Raises RuntimeError with the end of the output file if Psi4 fails. Returns the elapsed time
+    in seconds."""
     exe = psi4_executable()
     if exe is None:
         raise RuntimeError("the psi4 program was not found; use use_stored_psi4_results(...) or install Psi4")
     input_file = Path(input_file).resolve()
     output_file = Path(output_file).resolve() if output_file else input_file.with_suffix(".out")
+    output_file.parent.mkdir(parents=True, exist_ok=True)
     start = _dt.datetime.now()
-    proc = subprocess.run([exe, "-n", str(threads), input_file.name, str(output_file)], cwd=input_file.parent,
+    proc = subprocess.run([exe, "-n", str(threads), str(input_file), str(output_file)], cwd=output_file.parent,
                           capture_output=True, text=True, timeout=timeout)
     elapsed = (_dt.datetime.now() - start).total_seconds()
     if proc.returncode != 0:
@@ -372,7 +420,7 @@ def horton_input_text(monomer: Monomer, settings: HortonSettings) -> str:
 # You may edit this file before step 5; the workflow reads whatever is here. The keys follow horton-part's own
 # part-gen / part-dens configuration files where they overlap (nrad, type, lmax, threshold, maxiter, basis_func).
 
-fchk: {monomer.path("fchk").name}      # the density from Psi4 (step 4)
+fchk: output/{monomer.path("fchk").name}      # the density from Psi4 (step 4), relative to the molecule folder
 
 grid:                         # molecular integration grid (qc-grid): Becke-partitioned atomic grids
   preset: {settings.preset}  # angular grid: coarse, medium, fine, veryfine, ultrafine, insane
@@ -380,7 +428,7 @@ grid:                         # molecular integration grid (qc-grid): Becke-part
 
 methods: [{methods}]       # one partitioning per entry: mbis, lisa, isa, gisa (becke: geometric, for comparison)
 lmax: {settings.lmax}                       # highest rank of the atomic multipoles (Stone's real spherical moments)
-threshold: {settings.threshold:g}             # convergence threshold of the iterative (stockholder) methods
+threshold: {settings.threshold:.1e}          # convergence threshold of the iterative (stockholder) methods
 maxiter: {settings.maxiter}
 
 lisa:                         # extra settings for L-ISA only
@@ -414,15 +462,25 @@ def run_horton_part(monomer: Monomer, verbose: bool = False) -> dict[str, SiteMu
             basis = str(lisa.get("basis_func", "set2"))
             local = ROOT / "data" / "lisa_bases" / f"{basis}.json"
             extra = {"basis_func": str(local) if local.exists() else basis, "solver": lisa.get("solver", "sc")}
-        model, _ = hd.partition(density, method, lmax=int(settings["lmax"]), threshold=float(settings["threshold"]),
-                                maxiter=int(settings["maxiter"]), verbose=verbose, **extra)
-        model.meta.update({"molecule": monomer.name, "workflow_input": settings})
+        model, part = hd.partition(density, method, lmax=int(settings["lmax"]),
+                                   threshold=float(settings["threshold"]), maxiter=int(settings["maxiter"]),
+                                   verbose=verbose, **extra)
+        model.meta.update({"molecule": monomer.name, "workflow_input": settings,
+                           "kl_divergence": _final_entropy(part), "maxiter": int(settings["maxiter"])})
         to_json(model, monomer.path(method))
         write_punch(model, monomer.path(method).with_suffix(".mom"), title=f"{monomer.name} {method.upper()}")
         models[method] = model
         if verbose:
             print(f"{monomer.name}: {method} done in {model.meta['time_s']:.1f} s")
     return models
+
+
+def _final_entropy(part):
+    """The Kullback-Leibler divergence of the AIM densities from the pro-atoms at convergence (None if not kept)."""
+    try:
+        return float(np.asarray(part.cache["history_entropies"])[-1])
+    except Exception:  # noqa: BLE001  (Becke and some methods keep no history)
+        return None
 
 
 def load_models(monomer: Monomer, methods=None) -> dict[str, SiteMultipoles]:
@@ -442,6 +500,31 @@ def multipole_magnitudes(model: SiteMultipoles, lmax: int | None = None) -> np.n
     from .moments import rank_magnitudes  # noqa: PLC0415
 
     return rank_magnitudes(model.Q, lmax if lmax is not None else model.lmax)
+
+
+# =============================================================================
+# The data record of a molecule (after step 6)
+# =============================================================================
+
+def write_molecule_record(monomer: Monomer, methods=None, tail_window=(1e-3, 1e-5), notes: str = "") -> Path:
+    """Collect the results of steps 1-6 of one molecule into its data record, <name>_record.json (dmtools.records).
+
+    Reads psi4_results.json, the fchk file, total.json and the <method>.json files of the output folder.
+    Returns the path of the record.
+    """
+    from . import records  # noqa: PLC0415
+
+    results = json.loads(monomer.path("psi4_results").read_text())
+    stored_total = from_json(monomer.path("total")) if monomer.path("total").exists() else None
+    total = stored_total if stored_total is not None else total_moments(monomer)
+    psi4_version = results.get("psi4_version") or total.meta.get("psi4_version")
+    models = {m: model for m, model in load_models(monomer, methods).items() if m != "total"}
+    relative = {m: str(monomer.path(m).relative_to(monomer.folder)) for m in models}
+    wavefunction = records.wavefunction_info(monomer.path("fchk"), results,
+                                             str(monomer.path("fchk").relative_to(monomer.folder)))
+    record = records.build_record(monomer.name, monomer.label, monomer.geometry, wavefunction, total, models,
+                                  psi4_version, tail_window, relative, notes)
+    return records.write_record(record, monomer.path("record"))
 
 
 # =============================================================================
@@ -470,7 +553,7 @@ def reference_potential_on_surfaces(monomer: Monomer, levels=(1e-3,), spacing: f
             index = np.sort(rng.choice(len(verts), max_points, replace=False))
         V = density.esp_at(verts[index])
         data = {"level": level, "verts": verts, "faces": faces, "index": index, "points": verts[index], "V": V}
-        np.savez_compressed(monomer.folder / f"surface_{level:.0e}.npz", **data)
+        np.savez_compressed(monomer.output_dir / f"surface_{level:.0e}.npz", **data)
         out[level] = data
     return out
 
@@ -478,7 +561,7 @@ def reference_potential_on_surfaces(monomer: Monomer, levels=(1e-3,), spacing: f
 def load_surfaces(monomer: Monomer) -> dict:
     """The surfaces written by step 7: {level: dict with verts, faces, index, points, V}."""
     out = {}
-    for path in sorted(monomer.folder.glob("surface_*.npz")):
+    for path in sorted(monomer.output_dir.glob("surface_*.npz")):
         data = dict(np.load(path))
         out[float(data["level"])] = data
     return out
@@ -613,6 +696,25 @@ def stored_sapt_energy(A: Geometry, B: Geometry, shifts: dict, basis: str) -> di
             if len(match):
                 out[f] = float(scan["elst1"][match[0]]) * HARTREE_TO_KJMOL
     return out
+
+
+def directory_tree(path: Path, max_files: int = 12) -> str:
+    """A plain-text tree of a folder (like the `tree` command), for showing the container directory."""
+    path = Path(path)
+    lines = [f"{path.name}/"]
+
+    def walk(folder, prefix):
+        entries = sorted(folder.iterdir(), key=lambda p: (p.is_file(), p.name))
+        for i, entry in enumerate(entries[:max_files]):
+            last = i == len(entries[:max_files]) - 1 and len(entries) <= max_files
+            lines.append(prefix + ("└── " if last else "├── ") + entry.name + ("/" if entry.is_dir() else ""))
+            if entry.is_dir():
+                walk(entry, prefix + ("    " if last else "│   "))
+        if len(entries) > max_files:
+            lines.append(prefix + f"└── ... ({len(entries) - max_files} more)")
+
+    walk(path, "")
+    return "\n".join(lines)
 
 
 def angstrom(x):
