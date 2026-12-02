@@ -45,6 +45,7 @@ def test_write_input_keeps_edited_files(tmp_path):
 
 def test_moments_from_cartesian_arrays_match_psi4():
     """Cartesian moments integrated on a grid, converted as the workflow converts Psi4's, give Psi4's moments."""
+    pytest.importorskip("gbasis")
     hd = pytest.importorskip("dmtools.horton_driver")
     density = hd.load_density(FCHK, preset="fine", nrad=150)
     pts, Z, X = density.grid.points, density.numbers, density.coordinates
