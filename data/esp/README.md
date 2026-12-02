@@ -19,3 +19,8 @@ For Ne the potential beyond about 4.5 Å is below the precision of the integrals
 Command used (about 5 minutes, most of it formamide):
 
     python scripts/esp_data.py data/precomputed/{ne,h2o_A_s22_2,formamide_A_s22_4}_avtz.fchk
+
+Sphere data (Notebook 2, Section 5.1): `sphere_centre` (centre of mass, bohr), `sphere_radii` (1.5–12 Å, in bohr),
+`sphere_dirs` (200 unit vectors), `sphere_V` (exact V, shape (nradii, 200)); water and formamide. Added with
+
+    python scripts/esp_data.py data/precomputed/{h2o_A_s22_2,formamide_A_s22_4}_avtz.fchk --spheres-only

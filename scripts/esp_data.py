@@ -11,7 +11,11 @@ no multipole expansion) and the electron density are evaluated on
 * ``shells``: points on the surface of overlapping spheres of k x (van der Waals radius) around the atoms,
               k = 1.4, 1.6, 1.8, 2.0, 2.5 (about three points per square angstrom; the classic fitting shells);
 * ``line``:   outwards from the centroid of the nuclei through the heaviest atom, 0.3-8 angstrom beyond it
-              (for an atom: along z from the nucleus).
+              (for an atom: along z from the nucleus);
+* ``sphere``: 200 nearly uniform directions on spheres of radius 1.5-12 angstrom about the centre of mass
+              (keys sphere_centre, sphere_radii, sphere_dirs, sphere_V with shape (nradii, 200)).
+
+``--spheres-only`` adds the spheres to an existing file without recomputing the rest.
 
 Output: one compressed NumPy file per molecule, ``<out>/<stem>.npz`` (all coordinates in bohr, V in hartree/e,
 rho in e/bohr^3). The ESP is the expensive part (about 20 ms per point for formamide/aug-cc-pVTZ).
@@ -84,12 +88,29 @@ def isodensity_surface(dens, level=1e-3, spacing=0.2, margin=3.5):
     return verts + lo, faces
 
 
+SPHERE_RADII_ANGSTROM = (1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0)
+
+
+def sphere_data(dens, n=200):
+    """Exact V on spheres about the centre of mass: (centre, radii in bohr, unit directions, V of shape (nr, n))."""
+    from dmtools.geometry import Geometry, ATOMIC_NUMBERS  # noqa: PLC0415
+
+    symbols = {z: s for s, z in ATOMIC_NUMBERS.items()}
+    g = Geometry([symbols[int(z)] for z in dens.numbers], dens.coordinates)
+    centre = g.center_of_mass()
+    dirs = fibonacci_sphere(n)
+    radii = np.array(SPHERE_RADII_ANGSTROM) * A
+    V = np.array([dens.esp_at(centre + r * dirs) for r in radii])
+    return {"sphere_centre": centre, "sphere_radii": radii, "sphere_dirs": dirs, "sphere_V": V}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fchk", nargs="+", type=Path)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--half-width", type=float, default=6.0, help="plane half-width, angstrom")
     ap.add_argument("--step", type=float, default=0.15, help="plane spacing, angstrom")
+    ap.add_argument("--spheres-only", action="store_true", help="add the sphere data to existing .npz files")
     ap.add_argument("--iso-levels", type=float, nargs="+", default=[1e-2, 1e-3, 1e-4],
                     help="isodensity levels (e/bohr^3) for the molecular surfaces")
     args = ap.parse_args(argv)
@@ -100,6 +121,13 @@ def main(argv=None):
     for fchk in args.fchk:
         t0 = time.time()
         dens = load_density(fchk, preset="coarse", nrad=50)     # the grid is not used: rho and V come from the basis
+        if args.spheres_only:
+            path = args.out / f"{fchk.stem}.npz"
+            out = dict(np.load(path))
+            out.update(sphere_data(dens))
+            np.savez_compressed(path, **out)
+            print(f"{fchk.stem}: spheres added in {time.time() - t0:.0f} s -> {path}", flush=True)
+            continue
         X, Z = dens.coordinates, dens.numbers
         centre, e1, e2, e3 = molecular_frame(X)
         out = {"numbers": Z, "coordinates": X, "centre": centre, "e1": e1, "e2": e2, "e3": e3}
@@ -133,6 +161,8 @@ def main(argv=None):
         L = X[a] + s[:, None] * d
         out.update(line_atom=a, line_direction=d, line_s=s, line_points=L, line_V=dens.esp_at(L),
                    line_rho=dens.density_at(L))
+        if len(Z) > 1:
+            out.update(sphere_data(dens))
         np.savez_compressed(args.out / f"{fchk.stem}.npz", **out)
         print(f"{fchk.stem}: done in {time.time() - t0:.0f} s -> {args.out / (fchk.stem + '.npz')}", flush=True)
 

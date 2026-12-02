@@ -434,11 +434,24 @@ about 2 kJ/mol at 2 Å, comparable to a hydrogen-bond energy at the distances wh
 
 This explains all three observations. Every atom in a molecule carries such a potential on top of its multipoles: it
 comes from the charge that lies beyond the point considered, so it decays like the atomic density tails
-(**exponentially**), and it is not part of any multipole term (**independent of $L$**). When two molecules overlap,
+(**exponentially**), and it is not part of any multipole term (**nearly independent of $L$**). When two molecules overlap,
 each one's electrons feel it, and the interaction is more attractive than the multipole model predicts. The residual
 is the **penetration energy**. The rest of this notebook looks for it in the potential: Sections 5–7 find it close to
 the molecular surface, and Section 10 adds it back. Notebook 3 analyses the penetration energy itself (its sign, its
 decay constant and the exact result for two hydrogen atoms).
+
+**A working definition, and why it depends on $L_{\max}$.** In practice penetration is defined relative to a truncated
+model:
+$$V_{\rm pen}(\mathbf r; L_{\max}) = V(\mathbf r) - V_{\rm mult}(\mathbf r; L_{\max}), \qquad
+E_{\rm pen}(L_{\max}) = E^{(1)}_{\rm elst} - U_{L_{\max}} .$$
+Defined this way it contains two things: the true penetration, the exponential term of the hydrogen atom, and whatever
+is left of the multipole expansion beyond $L_{\max}$, a truncation residual that falls off as a power of the distance.
+So it depends on $L_{\max}$. For the hydrogen atom the multipole series is zero at every rank, and $V_{\rm pen} = V_{\rm H}$
+for any $L_{\max}$. For molecules the truncation residual is small at contact once the expansion has converged:
+for water the residual energy changes by only 0.2 kJ/mol from $L = 2$ to 4. When it has not converged, as for formamide
+at $L = 2$, the residual is visibly larger (33.7 against 28.1 kJ/mol at $L = 4$). Far away the exponential part dies
+out and only the truncation residual is left. Section 5.1 shows the two parts side by side. How weakly
+$E_{\rm pen}(L_{\max})$ depends on $L_{\max}$ is itself a test of a partitioning (Notebook 5, criterion C).
 
 > **Exercise 4.1.** Fit $\ln|E^{(1)}_{\rm elst} - U_4|$ against $R$ (in bohr) for the water and formamide dimers over
 > $1 \le f \le 1.5$, and for neon fit $\ln|E^{(1)}_{\rm elst}|$. Compare the decay constants with $2\sqrt{2I}$, the decay
@@ -461,45 +474,65 @@ Every distributed model gives the same one.
 md(r"""
 ## 5. Where is the potential wrong?
 
-Section 4 found an error in the energy that is exponential and independent of the rank. Its source must be in the
+Section 4 found an error in the energy that is exponential and nearly independent of the rank. Its source must be in the
 potential close to the molecule, where the charge distributions of two molecules in contact overlap. This section
 looks for it: first along a line, where power laws and exponentials can be told apart, then on the molecular surface.
 
-### 5.1 Along a line: power laws and penetration
+### 5.1 Truncation and penetration: the error on spheres around the molecule
 
-**What:** $|\Delta V_L|$ against the distance from the oxygen along the line outwards through it, on log–log axes, for
-the single-centre model and each distributed model. **Why:** far away, the error of a model truncated at rank $L$ is dominated by the
-first neglected term, of rank $L + 1$, so it should fall off as $s^{-(L+2)}$: a straight line of slope $-(L+2)$.
-Close in, the error is penetration, which falls off exponentially and does not depend on $L$.
+**What:** the error $\Delta V_L = V_L - V$ of each model, as a root-mean-square over 200 points on spheres of radius
+$r$ = 1.5–12 Å about the centre of mass, against $r$ on log–log axes, for $L = 0 \dots 4$. Dotted lines have slope
+$-(L+2)$. **Why:** by the working definition of Section 4, $-\Delta V_L$ is $V_{\rm pen}(L)$, and it has two parts. The
+truncation residual comes from the first neglected rank, $L + 1$, and falls as $r^{-(L+2)}$: a straight line of slope
+$-(L+2)$ on these axes. The penetration part falls exponentially (curving down steeply on these axes) and hardly
+depends on $L$. Averaging over a sphere removes the sign changes that the error has along any single direction
+(along a line, $|\Delta V_L|$ dips to zero wherever two contributions cancel), and with them any accident of direction.
+`SPHERE_MOLECULES` and `LINE_MODELS` choose what is shown.
 """),
 code(r"""
-s = water["line_s"] * BOHR_TO_ANGSTROM
-LINE_MODELS = ["SC"] + DISTRIBUTED           # one panel per model
-fig, axes = plt.subplots(1, len(LINE_MODELS), figsize=(5.3 * len(LINE_MODELS), 4), sharey=True)
-for ax, name in zip(axes, LINE_MODELS):
-    e = errors(models[name], water["line_points"], water["line_V"])
-    for L in range(LMAX + 1):
-        ax.loglog(s, np.abs(e[:, L]), color=plt.cm.viridis(L / LMAX), label=f"L = {L}")
-    i5 = np.argmin(np.abs(s - 5.0))
-    for L in range(LMAX + 1):                       # guide lines of slope -(L+2), drawn through the point at 5 Å
-        ax.loglog(s[s > 3], np.abs(e[i5, L]) * (s[s > 3] / s[i5])**(-(L + 2)), ":", color=plt.cm.viridis(L / LMAX), lw=0.8)
-    ax.set(title=f"water, outwards through O: {name}", xlabel="distance from O / Å", ylim=(1e-5, 1e3))
-    ax.set_xticks([0.3, 0.5, 1, 2, 3, 5, 8], labels=["0.3", "0.5", "1", "2", "3", "5", "8"])
-    ax.minorticks_off()
-axes[0].set_ylabel(r"$|\Delta V_L|$ / kJ mol$^{-1}$ e$^{-1}$"); axes[1].legend()
-plt.tight_layout(); plt.show()
+SPHERE_MOLECULES = {"water": (water, models)}           # add formamide below, once it has been loaded (Section 6)
+LINE_MODELS = ["SC"] + DISTRIBUTED                      # one panel per model
+
+def sphere_rms(d, model):
+    # rms of Delta V_L over each sphere, kJ/mol/e: shape (number of radii, LMAX + 1); radii in angstrom
+    out = []
+    for r, V in zip(d["sphere_radii"], d["sphere_V"]):
+        pts = d["sphere_centre"] + r * d["sphere_dirs"]
+        out.append(rms(errors(model, pts, V)))
+    return d["sphere_radii"] * BOHR_TO_ANGSTROM, np.array(out)
+
+def sphere_plots(molecules=SPHERE_MOLECULES, names=LINE_MODELS, r_guide=8.0):
+    for mol, (d, mods) in molecules.items():
+        fig, axes = plt.subplots(1, len(names), figsize=(5.0 * len(names), 4), sharey=True, squeeze=False)
+        for ax, name in zip(axes[0], names):
+            r, e = sphere_rms(d, mods[name])
+            ig = int(np.argmin(np.abs(r - r_guide)))
+            for L in range(LMAX + 1):
+                c = plt.cm.viridis(L / LMAX)
+                ax.loglog(r, e[:, L], "o-", ms=3, color=c, label=f"L = {L}")
+                ax.loglog(r, e[ig, L] * (r / r[ig]) ** (-(L + 2)), ":", color=c, lw=0.8)   # slope -(L+2) guide
+            ax.set(title=f"{mol}: {name}", xlabel="sphere radius r / Å", ylim=(1e-5, 1e3))
+            ax.set_xticks([1.5, 2, 3, 5, 8, 12], labels=["1.5", "2", "3", "5", "8", "12"]); ax.minorticks_off()
+        axes[0, 0].set_ylabel(r"rms $\Delta V_L$ over the sphere / kJ mol$^{-1}$ e$^{-1}$"); axes[0, -1].legend(fontsize=8)
+        plt.tight_layout(); plt.show()
+
+sphere_plots()
 """),
 md(r"""
 **Analysis.**
 
-* Beyond about 3 Å the single-centre errors follow the dotted lines of slope $-(L+2)$, with one exception: for $L = 1$
-  the error falls like $s^{-4}$, not $s^{-3}$, because the quadrupole term along this axis is very small (Section 2),
-  so the first neglected term that matters is the octupole. Near 7 Å the two terms cancel, hence the dip.
-* For the distributed models, the curves for $L \ge 1$ merge inside about 2 Å: there the error is penetration, which does not depend
-  on $L$. For the single-centre model they do not merge: close in, the series behaves erratically, and a higher rank
-  may be better or worse.
-* The distributed curves (MBIS and L-ISA alike) reach a given accuracy at shorter distances, and they are less regular: several sites contribute,
-  with different distances and signs. (The sharp dips are changes of sign.)
+* **Single centre:** every curve follows its guide of slope $-(L+2)$ from about 3 Å outwards. The error is pure
+  truncation, and each extra rank lowers it by a factor that grows with $r$. Inside about 2.5 Å the curves bunch together
+  and grow steeply: there the series no longer converges.
+* **Distributed (MBIS and L-ISA alike):** far away they too follow power laws, far below the single-centre ones at the
+  same $L$. Inside about 2.5 Å the curves for $L \ge 2$ merge into one steep line, the same for both partitionings: that
+  is the exponential penetration part, which does not care about $L$. In between, the error of the working definition
+  is the sum of the two parts, penetration close in and truncation further out, and the crossover moves inwards as $L$
+  grows.
+* The smallest spheres cut through the electron density itself (the $10^{-3}$ isodensity surface of water lies
+  1.7–1.9 Å from the centre), which is where penetration is largest.
+* At $L = 3$ and 4 the distributed curves level off at about $10^{-4}$ kJ/mol/$e$ beyond 8 Å. This is not physics: it
+  is the numerical precision of the atomic moments, which are integrated on a grid (Notebook 5, Section 2).
 
 **Neon: nothing but penetration.** A neon atom is neutral and spherical, so all its moments vanish and every multipole
 model gives $V = 0$. **What:** the exact potential of neon along a line from the nucleus, on a logarithmic scale.
@@ -520,8 +553,10 @@ md(r"""
 exponentially, roughly parallel to the density. No multipole model can describe it. (Beyond about 4.5 Å it falls
 below $10^{-6}$ kJ/mol/$e$, where the analytic integrals lose their precision, so the plot stops at 4 Å.)
 
-> **Exercise 5.1.** Fit straight lines to $\ln|\Delta V_L|$ against $\ln s$ for the single-centre model between 4 and
-> 8 Å. Do the slopes agree with $-(L+2)$? Which one does not, and why?
+> **Exercise 5.1.** Fit straight lines to $\ln(\mathrm{rms}\,\Delta V_L)$ against $\ln r$ between 5 and 10 Å, for the
+> single-centre model and for one distributed model. Do the slopes agree with $-(L+2)$? Then fit
+> $\ln(\mathrm{rms}\,\Delta V_L)$ against $r$ (not $\ln r$) between 1.5 and 2.5 Å for the distributed model at $L = 4$.
+> Which description, power law or exponential, fits each range better?
 
 > **Exercise 5.2.** Fit $\ln V$ of neon against $s$ between 2 and 4 Å. The density far from an atom decays as
 > $e^{-2\kappa r}$ with $\kappa = \sqrt{2I}$ (atomic units; $I$ the ionization energy, 0.789 hartree from
@@ -532,12 +567,15 @@ code(r"""
 # Your turn (Exercises 5.1-5.2)
 """),
 hint(r"""
-`np.polyfit(np.log(s[sel]), np.log(np.abs(e[sel, L])), 1)[0]` is the slope. For neon,
+`r, e = sphere_rms(water, models[name])`, `sel = (r >= 5) & (r <= 10)`, and
+`np.polyfit(np.log(r[sel]), np.log(e[sel, L]), 1)[0]` is the slope; `np.polyfit(r[sel], np.log(e[sel, L]), 1)` fits an
+exponential instead. Compare the scatter of the points about each fit. For neon,
 `-np.polyfit(neon["line_s"][sel], np.log(neon["line_V"][sel]), 1)[0]` is the decay constant in bohr$^{-1}$.
 """),
 hint(r"""
-Power laws identify truncation. The slope tells you which term was left out, and an unexpected slope tells you that
-a moment is small (here water's quadrupole along its axis). Exponential decay identifies penetration. For neon the
+Power laws identify truncation: the slope tells you which rank was left out. Exponential decay identifies penetration.
+The working definition $V - V_{\rm mult}(L)$ mixes the two, and which one dominates depends on the distance; a fit over
+a range where both contribute fits neither well. For neon the
 potential follows the density, as Gauss's law says it must. Over 2–4 Å both decay more slowly than $2\kappa$: that
 region is not yet asymptotic.
 """, label="Analysis (open after you have tried the exercise)"),
@@ -597,7 +635,7 @@ already do better than the single-centre model at any rank.
 md(r"""
 ## 6. Formamide: where the single-centre expansion fails
 
-**What:** the same maps and surface statistics for formamide, which is larger and less compact. **Why:** the distance
+**What:** the same maps, sphere plots and surface statistics for formamide, which is larger and less compact. **Why:** the distance
 from the centre of mass to the outermost atoms is larger, and so is the region where the single-centre expansion
 cannot converge.
 """),
@@ -605,6 +643,7 @@ code(r"""
 form = esp_data(FORMAMIDE)
 fmodels = {name: load_model(FORMAMIDE, name) for name in MODELS}
 plane_maps(form, fmodels)
+sphere_plots({"formamide": (form, fmodels)})              # the spheres of Section 5.1
 print("formamide, isodensity surface 1e-3 a.u.:")
 surface_table(form, fmodels)
 shell_plot(form, fmodels, "formamide: error on the vdW shells")
@@ -619,9 +658,14 @@ md(r"""
 * On the shells, the single-centre $L = 4$ model at $k = 2.5$ is about as accurate as the distributed $L = 4$ models
   at $k = 1.7$, and its error falls off much more slowly.
 
-So for molecules of any size the distributed expansion is the one to use at the distances where molecules interact.
-Notebook 3 asks the same question for interaction energies, where the penetration seen here becomes the
-**penetration energy**.
+* On the spheres, the single-centre curves of formamide bunch together and cross inside about 3 Å, and reach their
+  power laws only beyond 4–5 Å. The distributed curves for every $L$ merge into one steep (penetration) line inside
+  about 3 Å, and follow power laws beyond. At $L = 3$–4 they level off at about $10^{-3}$ kJ/mol/$e$ beyond 8 Å: the
+  numerical floor of the grid-integrated moments, higher than for water because formamide has more atoms and larger
+  moments.
+
+So for molecules of any size the distributed expansion is the one to use at the distances where molecules interact,
+and what it misses there is penetration, the source of the residual energy of Section 4.
 
 > **Exercise 6.1 (harder).** The single-centre expansion of formamide is about the centre of mass. Move it to the
 > carbon atom with `models_sc.total(origin)` (the moments are re-expanded about the new origin; Notebook 1), and
@@ -783,7 +827,8 @@ md(r"""
 * A potential that is right outside the molecule does not give the right interaction energy: at contact the
   distributed models miss about a quarter of $E^{(1)}_{\rm elst}$ for water and formamide, and all of it for neon.
 * Close to and inside the molecular surface no model is exact: the remaining error is **penetration**, which decays
-  exponentially with distance and does not depend on the rank. On the molecular surface it has the same sign
+  exponentially with distance and depends only weakly on the rank (through the truncation residual contained in the
+  working definition $V - V_{\rm mult}(L_{\max})$). On the molecular surface it has the same sign
   everywhere (Section 7).
 * MBIS and L-ISA give the same picture for the potential. Notebook 5 asks how to tell them apart.
 * The missing penetration can be added explicitly from the atoms' own densities (Section 10).
@@ -955,14 +1000,24 @@ neighbouring molecules sit.
 """),
 solution("5.1", r"""
 ```python
-e = errors(models["SC"], water["line_points"], water["line_V"])
-sel = (s > 4) & (s < 8)
-print([round(np.polyfit(np.log(s[sel]), np.log(np.abs(e[sel, L])), 1)[0], 2) for L in range(LMAX + 1)])
+for name in LINE_MODELS:
+    r, e = sphere_rms(water, models[name])
+    sel = (r >= 5) & (r <= 10)
+    print(name, [round(np.polyfit(np.log(r[sel]), np.log(e[sel, L]), 1)[0], 2) for L in range(LMAX + 1)])
+r, e = sphere_rms(water, models["L-ISA"])
+sel = (r >= 1.5) & (r <= 2.5)
+for kind, x in (("power law", np.log(r[sel])), ("exponential", r[sel])):
+    c = np.polyfit(x, np.log(e[sel, 4]), 1)
+    print(kind, "scatter", np.std(np.log(e[sel, 4]) - np.polyval(c, x)))
 ```
-The slopes are about $-1.96, -6.4, -3.8, -4.9, -6.3$ for $L = 0 \dots 4$, against $-2, -3, -4, -5, -6$. All agree
-except $L = 1$. Its error is dominated by the octupole term (the axial quadrupole is small), which on its own would give
-$-4$; but near 7 Å the quadrupole and octupole contributions cancel, the error changes sign, and the fit through that dip
-is meaningless. Check by fitting over 3–6 Å instead.
+For the single-centre model of water the slopes between 5 and 10 Å are $-2.03, -3.02, -4.01, -5.01, -6.03$ for
+$L = 0 \dots 4$: exactly $-(L+2)$. The distributed models give $-2.0, -3.0, -4.0$ for $L = 0 \dots 2$. At $L = 3$ and 4
+the slopes are smaller in magnitude ($-4.6$ to $-4.8$ and $-3.2$ to $-3.8$) because the curves reach the numerical floor
+of about $10^{-4}$ kJ/mol/$e$ within the fit range. Fit over 3–6 Å, or note that the floor is not physics.
+Between 1.5 and 2.5 Å the distributed $L = 4$ error of water decays with a constant of about 4.1 Å$^{-1}$. For water
+an exponential and a power law fit this short range about equally well (scatter 0.03 in $\ln$ for both). For formamide
+the exponential is clearly better (0.06 against 0.12). Close in, the working definition is dominated by
+penetration; far out, by truncation.
 """),
 solution("5.2", r"""
 ```python

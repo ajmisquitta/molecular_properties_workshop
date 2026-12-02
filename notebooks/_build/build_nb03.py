@@ -195,6 +195,12 @@ have exponentially decaying electron densities with no edge, so strictly their s
 We define the **penetration energy** as what the multipole model misses:
 
 $$E_{\rm pen}(R) = E^{(1)}_{\rm elst}(R) - U_{\rm elst}^{\rm mult}(R).$$
+
+This is a working definition. In practice the multipole energy is truncated at some rank $L_{\max}$, so
+$E_{\rm pen}(R; L_{\max}) = E^{(1)}_{\rm elst}(R) - U_{L_{\max}}(R)$ contains two parts: the true penetration (exponential
+in $R$), and whatever the multipole series beyond $L_{\max}$ would still add (a power law in $R$). It therefore
+depends on $L_{\max}$, weakly once the series has converged. We use $L_{\max} = 4$ unless stated otherwise. Notebook 2,
+Section 5.1 shows the two parts in the potential, and Notebook 5 uses the $L_{\max}$ dependence to judge partitionings.
 """)]
 
 # =============================================================================
