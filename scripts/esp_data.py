@@ -9,13 +9,15 @@ no multipole expansion) and the electron density are evaluated on
               stored as vertices and triangular faces (keys iso_<level>_*, e.g. iso_1e-03_verts; the 1e-3 surface
               also under the plain keys iso_verts, iso_faces, iso_V);
 * ``shells``: points on the surface of overlapping spheres of k x (van der Waals radius) around the atoms,
-              k = 1.4, 1.6, 1.8, 2.0, 2.5 (about three points per square angstrom; the classic fitting shells);
+              k = 1.2 ... 8 (about three points per square angstrom, at most 800 points per shell). k = 1.4-2.0
+              are the classic charge-fitting shells; the larger k follow the shape of the molecule out to where it
+              looks like a point. Keys shell_<k>_points, shell_<k>_V (e.g. shell_1.4_points), shell_factors;
 * ``line``:   outwards from the centroid of the nuclei through the heaviest atom, 0.3-8 angstrom beyond it
               (for an atom: along z from the nucleus);
 * ``sphere``: 200 nearly uniform directions on spheres of radius 1.5-12 angstrom about the centre of mass
               (keys sphere_centre, sphere_radii, sphere_dirs, sphere_V with shape (nradii, 200)).
 
-``--spheres-only`` adds the spheres to an existing file without recomputing the rest.
+``--spheres-only`` and ``--shells-only`` add the spheres or the shells to an existing file without recomputing the rest.
 
 Output: one compressed NumPy file per molecule, ``<out>/<stem>.npz`` (all coordinates in bohr, V in hartree/e,
 rho in e/bohr^3). The ESP is the expensive part (about 20 ms per point for formamide/aug-cc-pVTZ).
@@ -40,7 +42,8 @@ from dmtools.units import BOHR_TO_ANGSTROM  # noqa: E402
 DEFAULT_OUT = ROOT / "data" / "esp"
 A = 1.0 / BOHR_TO_ANGSTROM                        # one angstrom in bohr
 VDW_ANGSTROM = {1: 1.20, 6: 1.70, 7: 1.55, 8: 1.52, 9: 1.47, 10: 1.54, 16: 1.80, 17: 1.75}   # Bondi radii
-SHELL_FACTORS = (1.4, 1.6, 1.8, 2.0, 2.5)
+SHELL_FACTORS = (1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0)
+MAX_SHELL_POINTS = 800
 
 
 def molecular_frame(coords):
@@ -60,8 +63,19 @@ def fibonacci_sphere(n):
     return np.column_stack([np.cos(theta) * np.sin(phi), np.sin(theta) * np.sin(phi), np.cos(phi)])
 
 
-def vdw_shell(coords, numbers, factor, density=3.0):
-    """Points (bohr) on the outer surface of the union of spheres of radius factor x vdW around the atoms."""
+def vdw_shell(coords, numbers, factor, density=3.0, max_points=None):
+    """Points (bohr) on the outer surface of the union of spheres of radius factor x vdW around the atoms.
+
+    density: points per square angstrom of each atom's sphere. If max_points is given and the shell would have more
+    points, the density is lowered so that it has about max_points (the points stay evenly spread).
+    """
+    pts = _vdw_shell(coords, numbers, factor, density)
+    if max_points is not None and len(pts) > max_points:
+        pts = _vdw_shell(coords, numbers, factor, density * max_points / len(pts))
+    return pts
+
+
+def _vdw_shell(coords, numbers, factor, density):
     radii = np.array([VDW_ANGSTROM.get(int(z), 1.8) for z in numbers]) * factor * A
     pts = []
     for a, (x, r) in enumerate(zip(coords, radii)):
@@ -104,6 +118,16 @@ def sphere_data(dens, n=200):
     return {"sphere_centre": centre, "sphere_radii": radii, "sphere_dirs": dirs, "sphere_V": V}
 
 
+def shell_data(dens, factors=SHELL_FACTORS):
+    """Exact V on the vdW shells: keys shell_<k>_points (bohr), shell_<k>_V (hartree/e) and shell_factors."""
+    out = {"shell_factors": np.array(factors)}
+    for k in factors:
+        S = vdw_shell(dens.coordinates, dens.numbers, k, max_points=MAX_SHELL_POINTS)
+        out[f"shell_{k:.1f}_points"] = S
+        out[f"shell_{k:.1f}_V"] = dens.esp_at(S)
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fchk", nargs="+", type=Path)
@@ -111,6 +135,7 @@ def main(argv=None):
     ap.add_argument("--half-width", type=float, default=6.0, help="plane half-width, angstrom")
     ap.add_argument("--step", type=float, default=0.15, help="plane spacing, angstrom")
     ap.add_argument("--spheres-only", action="store_true", help="add the sphere data to existing .npz files")
+    ap.add_argument("--shells-only", action="store_true", help="add (or replace) the vdW shells in existing .npz files")
     ap.add_argument("--iso-levels", type=float, nargs="+", default=[1e-2, 1e-3, 1e-4],
                     help="isodensity levels (e/bohr^3) for the molecular surfaces")
     args = ap.parse_args(argv)
@@ -127,6 +152,13 @@ def main(argv=None):
             out.update(sphere_data(dens))
             np.savez_compressed(path, **out)
             print(f"{fchk.stem}: spheres added in {time.time() - t0:.0f} s -> {path}", flush=True)
+            continue
+        if args.shells_only:
+            path = args.out / f"{fchk.stem}.npz"
+            out = {k: v for k, v in np.load(path).items() if not k.startswith("shell_")}
+            out.update(shell_data(dens))
+            np.savez_compressed(path, **out)
+            print(f"{fchk.stem}: shells added in {time.time() - t0:.0f} s -> {path}", flush=True)
             continue
         X, Z = dens.coordinates, dens.numbers
         centre, e1, e2, e3 = molecular_frame(X)
@@ -147,11 +179,7 @@ def main(argv=None):
             print(f"{fchk.stem}: isodensity surface {level:.0e}: {len(verts)} vertices, {time.time() - t0:.0f} s", flush=True)
         out["iso_levels"] = np.array(args.iso_levels)
 
-        for k in SHELL_FACTORS:
-            S = vdw_shell(X, Z, k)
-            out[f"shell_{k:.1f}_points"] = S
-            out[f"shell_{k:.1f}_V"] = dens.esp_at(S)
-        out["shell_factors"] = np.array(SHELL_FACTORS)
+        out.update(shell_data(dens))
         print(f"{fchk.stem}: shells, {time.time() - t0:.0f} s", flush=True)
 
         a = int(np.argmax(Z))
