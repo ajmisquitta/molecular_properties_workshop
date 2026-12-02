@@ -56,7 +56,7 @@ while not (ROOT / "pyproject.toml").exists() and ROOT != ROOT.parent:
     ROOT = ROOT.parent
 
 import dmtools
-from dmtools import harmonics as h
+from dmtools import harmonics
 from dmtools.geometry import Geometry, contact_pair, dimer_psi4_string, nuclear_repulsion, scan_shift
 from dmtools.interaction import (T_matrix, interaction_by_rank, interaction_by_site_pair, interaction_energy,
                                  point_charge_energy)
@@ -73,10 +73,10 @@ REF = ROOT / "data/reference"                    # stored SAPT(DFT) scans (read-
 MINE = ROOT / "data/moments"                     # your own output
 MINE.mkdir(parents=True, exist_ok=True)
 
-def _have(*mods):
+def _have(*modules):
     try:
-        for m in mods:
-            __import__(m)
+        for module in modules:
+            __import__(module)
         return True
     except ImportError:
         return False
@@ -120,8 +120,8 @@ objects and a handful of functions.
 **Why:** the labels tell you where each component lives in `Q`; reading docstrings is the habit to get into.
 """),
 code(r"""
-print("components up to rank 2:", h.labels(2))
-print("index of '21s':", h.index(2, 1, "s"), "   number of components up to rank 4:", h.ncomp(4))
+print("components up to rank 2:", harmonics.labels(2))
+print("index of '21s':", harmonics.index(2, 1, "s"), "   number of components up to rank 4:", harmonics.ncomp(4))
 help(interaction_energy)
 """)]
 
@@ -136,11 +136,11 @@ $q_{\rm H} = +0.417\,e$) as a `SiteMultipoles`, and print it. **Why:** point cha
 model, and building one shows exactly what the object holds. Simulation force fields are made of such models.
 """),
 code(r"""
-r_OH, hoh = 0.9572 / BOHR_TO_ANGSTROM, np.radians(104.52)
-pos = np.array([[0.0, 0.0, 0.0],                                         # O at the origin, molecule in the xz plane
-                [ r_OH * np.sin(hoh / 2), 0.0, r_OH * np.cos(hoh / 2)],  # H1
-                [-r_OH * np.sin(hoh / 2), 0.0, r_OH * np.cos(hoh / 2)]]) # H2
-tip3p = SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], pos, lmax=4, labels=["O", "H1", "H2"],
+oh_length, hoh_angle = 0.9572 / BOHR_TO_ANGSTROM, np.radians(104.52)
+water_positions = np.array([[0.0, 0.0, 0.0],                                         # O at the origin, molecule in the xz plane
+                [ oh_length * np.sin(hoh_angle / 2), 0.0, oh_length * np.cos(hoh_angle / 2)],  # H1
+                [-oh_length * np.sin(hoh_angle / 2), 0.0, oh_length * np.cos(hoh_angle / 2)]]) # H2
+tip3p = SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], water_positions, lmax=4, labels=["O", "H1", "H2"],
                                           meta={"model": "TIP3P"})
 print(tip3p.table(lmax=1))
 print("total charge:", tip3p.charge)
@@ -157,10 +157,10 @@ TIP3P was fitted to the liquid, where the dipole is enhanced by polarisation.
 """),
 code(r"""
 masses = np.array([15.9949, 1.00783, 1.00783])
-com = (masses[:, None] * pos).sum(axis=0) / masses.sum()
-t = tip3p.total(com, lmax=2)
-print(f"TIP3P dipole: {np.linalg.norm(t.Q[0, 1:4]) * EA0_TO_DEBYE:.3f} D")
-print(t.table())
+tip3p_com = (masses[:, None] * water_positions).sum(axis=0) / masses.sum()
+tip3p_total = tip3p.total(tip3p_com, lmax=2)
+print(f"TIP3P dipole: {np.linalg.norm(tip3p_total.Q[0, 1:4]) * EA0_TO_DEBYE:.3f} D")
+print(tip3p_total.table())
 """),
 md(r"""
 **Analysis.** A set of point charges has non-zero molecular moments at every rank: charges at different positions make a dipole
@@ -177,9 +177,28 @@ code(r"""
 # Your turn (Exercise 2.1)
 """),
 hint(r"""
-Start from `Q = np.zeros((1, h.ncomp(1)))`, set `Q[0, h.index(1, 0)] = 1.0`, and build
-`SiteMultipoles(["d"], np.zeros((1, 3)), Q, 1)`. On the $z$ axis $\cos\theta = 1$; on the $x$ axis it is 0.
-"""),
+**What to do.** Make the moments array of a single site with all components up to rank 1, set only the $Q_{10}$
+component to 1, and wrap it in a `SiteMultipoles` object at the origin. Then compute its potential at a few points on
+the $z$ axis (where $\cos\theta = 1$) and on the $x$ axis ($\cos\theta = 0$), and compare with $\cos\theta/r^2$.
+
+**Useful objects.**
+
+* `harmonics.ncomp(1)` is the number of components up to rank 1 (four), and `harmonics.index(1, 0)` the position of
+  $Q_{10}$ among them.
+* `SiteMultipoles(labels, positions, Q, lmax)` builds a model: a list of site names, an array of positions (bohr, one
+  row per site), the moments (one row per site) and the highest rank.
+* `multipole_potential(model, points)` gives the potential (hartree/$e$) at an array of points (bohr, one row each).
+""", label="Hint: what to do"),
+hint(r"""
+```python
+Q = np.zeros((1, harmonics.ncomp(1)))
+Q[0, harmonics.index(1, 0)] = 1.0                          # mu_z = 1 e a0
+point_dipole = SiteMultipoles(["dipole"], np.zeros((1, 3)), Q, 1)
+for r in (2.0, 5.0, 10.0):
+    points = np.array([[0.0, 0.0, r], [r, 0.0, 0.0]])       # on the z axis, on the x axis
+    print(r, multipole_potential(point_dipole, points), "formula:", [1 / r**2, 0.0])
+```
+""", label="Hint: code"),
 hint(r"""
 The potential of a point dipole is anisotropic: largest along its axis, zero in the plane perpendicular to it, and
 falling off as $1/r^2$. Every rank-$l$ term has the same structure, an angular pattern times $r^{-(l+1)}$.
@@ -197,12 +216,12 @@ code(r"""
 to_json(tip3p, MINE / "tip3p.json")
 write_punch(tip3p, MINE / "tip3p.mom", title="TIP3P water", comments=["built in Notebook 4"])
 print((MINE / "tip3p.mom").read_text())
-back = from_json(MINE / "tip3p.json")
-print("round trip exact:", np.array_equal(back.Q, tip3p.Q), "  meta:", back.meta)
+tip3p_reloaded = from_json(MINE / "tip3p.json")
+print("round trip exact:", np.array_equal(tip3p_reloaded.Q, tip3p.Q), "  meta:", tip3p_reloaded.meta)
 
-gdma = read_punch(ROOT / "data/examples/h2o_gdma_Z4_L5.mom")
-print(f"\nGDMA file: sites {gdma.labels}, lmax = {gdma.lmax}; O charge {gdma.moment(0, '00'):+.4f}, "
-      f"O Q20 {gdma.moment(0, '20'):+.4f} e a0^2")
+water_gdma = read_punch(ROOT / "data/examples/h2o_gdma_Z4_L5.mom")
+print(f"\nGDMA file: sites {water_gdma.labels}, lmax = {water_gdma.lmax}; O charge {water_gdma.moment(0, '00'):+.4f}, "
+      f"O Q20 {water_gdma.moment(0, '20'):+.4f} e a0^2")
 """),
 md(r"""
 **Analysis.** The same model in two formats. The JSON file (dmtools) keeps everything, including the metadata. The punch format of
@@ -229,41 +248,59 @@ The stored MBIS model of water molecule A of the S22 water dimer, and its Psi4 t
 **Why:** rotations and translations are how molecules are placed and moved in every workflow below.
 """),
 code(r"""
-wA = from_json(STORED / f"h2o_A_s22_2_{CODE}_mbis.json")
-wA_tot = from_json(STORED / f"h2o_A_s22_2_{CODE}_total.json")         # Psi4 moments about the COM
-com_A = wA_tot.positions[0]
-err = np.abs(wA.total(com_A, 4).Q[0] - wA_tot.Q[0]).max()
-print(f"sum rule: max |sum of MBIS sites - Psi4| = {err:.1e}")
+water_A_mbis = from_json(STORED / f"h2o_A_s22_2_{CODE}_mbis.json")
+water_A_total = from_json(STORED / f"h2o_A_s22_2_{CODE}_total.json")         # Psi4 moments about the COM
+com_water_A = water_A_total.positions[0]
+sum_rule_error = np.abs(water_A_mbis.total(com_water_A, 4).Q[0] - water_A_total.Q[0]).max()
+print(f"sum rule: max |sum of MBIS sites - Psi4| = {sum_rule_error:.1e}")
 
-def axis_angle(axis, angle):
+def axis_angle(rotation_axis, angle):
     # Rotation matrix for a rotation by `angle` (radians) about `axis` (Rodrigues' formula).
-    a = np.asarray(axis, dtype=float); a = a / np.linalg.norm(a)
-    K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
-    return np.eye(3) + np.sin(angle) * K + (1 - np.cos(angle)) * K @ K
+    unit_axis = np.asarray(rotation_axis, dtype=float); unit_axis = unit_axis / np.linalg.norm(unit_axis)
+    cross_matrix = np.array([[0, -unit_axis[2], unit_axis[1]], [unit_axis[2], 0, -unit_axis[0]], [-unit_axis[1], unit_axis[0], 0]])
+    return np.eye(3) + np.sin(angle) * cross_matrix + (1 - np.cos(angle)) * cross_matrix @ cross_matrix
 
-Rz = axis_angle([0, 0, 1], np.radians(90))
-wA_rot = wA.rotate(Rz, center=com_A)
+rotation_z90 = axis_angle([0, 0, 1], np.radians(90))
+water_A_mbis_rotated = water_A_mbis.rotate(rotation_z90, center=com_water_A)
 print("\nO site, rank 1 and 2 components, before and after a 90 degree rotation about z:")
-print("  before:", np.round(wA.Q[0, 1:9], 4))
-print("  after: ", np.round(wA_rot.Q[0, 1:9], 4))
-print("|Q_l| before:", np.round(rank_magnitudes(wA.Q[0]), 4))
-print("|Q_l| after: ", np.round(rank_magnitudes(wA_rot.Q[0]), 4))
+print("  before:", np.round(water_A_mbis.Q[0, 1:9], 4))
+print("  after: ", np.round(water_A_mbis_rotated.Q[0, 1:9], 4))
+print("|Q_l| before:", np.round(rank_magnitudes(water_A_mbis.Q[0]), 4))
+print("|Q_l| after: ", np.round(rank_magnitudes(water_A_mbis_rotated.Q[0]), 4))
 """),
 md(r"""
 **Analysis.** The components change, the rank magnitudes do not: the components describe the molecule *in a frame*, the
 magnitudes describe the molecule. A dipole that "changed" on rotation has only turned.
 
 > **Exercise 3.1.** The total charge of a model does not depend on the origin, and for a neutral molecule nor
-> does the dipole. Check both numerically for `wA` with a few random origins. Then show that the quadrupole *does*
+> does the dipole. Check both numerically for `water_A_mbis` with a few random origins. Then show that the quadrupole *does*
 > depend on the origin, and explain why from the shift formula.
 """),
 code(r"""
 # Your turn (Exercise 3.1)
 """),
 hint(r"""
-`wA.total(com_A + d, 2)` for a few random vectors `d = np.random.normal(size=3)`. The shift formula for rank 2 contains
-products of the displacement with the rank-1 moments: they vanish only if the dipole vanishes.
-"""),
+**What to do.** Re-expand the MBIS model of water A about a few different origins near the centre of mass, and print the
+rank-0, rank-1 and rank-2 components of the total moments for each. Which change? Then look at the shift formula
+(Section 3): which lower moments appear in the shifted rank-2 moments?
+
+**Useful objects.**
+
+* `water_A_mbis.total(origin, lmax)` returns a one-site model with the total moments about `origin` (bohr), up to rank
+  `lmax`; its `.Q[0]` is the array of moments, in the order $Q_{00}$; $Q_{10}, Q_{11c}, Q_{11s}$; then the five rank-2
+  components.
+* `com_water_A` is the centre of mass of water A (bohr).
+* `np.random.default_rng(1).normal(size=3)` gives a random displacement.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+rng = np.random.default_rng(1)
+for _ in range(3):
+    displacement = rng.normal(size=3)                                   # bohr
+    moments = water_A_mbis.total(com_water_A + displacement, 2).Q[0]
+    print("charge and dipole:", np.round(moments[:4], 6), "  quadrupole:", np.round(moments[4:9], 4))
+```
+""", label="Hint: code"),
 hint(r"""
 Only the first non-vanishing moment is independent of the origin. For a neutral polar molecule that is the dipole, so
 quoting water's quadrupole without its origin is meaningless.
@@ -287,12 +324,12 @@ $\boldsymbol\mu$ at B is $U = -q\,\boldsymbol\mu\cdot\mathbf R / R^3$ with $\mat
 understand is the quickest way to trust (or distrust) a code.
 """),
 code(r"""
-Rvec = np.array([0.3, -0.4, 2.0])
-q, mu = 1.0, np.array([0.2, 0.5, -0.7])                        # mu in Cartesian order x, y, z
-T = T_matrix(Rvec, 0, 1)                                        # rows: rank 0 at A; columns: ranks 0, 1 at B
-mu_stone = np.array([mu[2], mu[0], mu[1]])                       # Stone's order: 10 = z, 11c = x, 11s = y
-U_T = q * T[0, 1:4] @ mu_stone
-U_formula = -q * mu @ Rvec / np.linalg.norm(Rvec)**3
+R_vector = np.array([0.3, -0.4, 2.0])
+charge, dipole = 1.0, np.array([0.2, 0.5, -0.7])                        # mu in Cartesian order x, y, z
+T_block = T_matrix(R_vector, 0, 1)                                        # rows: rank 0 at A; columns: ranks 0, 1 at B
+dipole_stone_order = np.array([dipole[2], dipole[0], dipole[1]])                       # Stone's order: 10 = z, 11c = x, 11s = y
+U_T = charge * T_block[0, 1:4] @ dipole_stone_order
+U_formula = -charge * dipole @ R_vector / np.linalg.norm(R_vector)**3
 print(f"from T_matrix: {U_T:.10f}   from the formula: {U_formula:.10f}")
 """),
 md(r"""
@@ -305,17 +342,17 @@ with TIP3P placed on the same nuclei. **Why:** the by-rank split shows which ato
 distance; it is what Notebook 2 builds on.
 """),
 code(r"""
-O, H1, H2 = wA.positions
-u = O - 0.5 * (H1 + H2); u /= np.linalg.norm(u)                 # from the H-H midpoint through O, outwards
-t_line = np.linspace(1.0, 6.0, 120) / BOHR_TO_ANGSTROM          # distance from O
-pts = O + t_line[:, None] * u
-V_rank = multipole_potential(wA, pts, by_rank=True)              # shape (npts, lmax+1)
-tip3p_here = SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], wA.positions)
+oxygen, hydrogen_1, hydrogen_2 = water_A_mbis.positions
+c2_direction = oxygen - 0.5 * (hydrogen_1 + hydrogen_2); c2_direction /= np.linalg.norm(c2_direction)                 # from the H-H midpoint through O, outwards
+distance_from_O = np.linspace(1.0, 6.0, 120) / BOHR_TO_ANGSTROM          # distance from O
+line_points = oxygen + distance_from_O[:, None] * c2_direction
+V_by_rank = multipole_potential(water_A_mbis, line_points, by_rank=True)              # shape (npts, lmax+1)
+tip3p_on_water_A = SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], water_A_mbis.positions)
 fig, ax = plt.subplots(figsize=(7.5, 4))
-for l in range(wA.lmax + 1):
-    ax.plot(t_line * BOHR_TO_ANGSTROM, V_rank[:, l], label=f"MBIS, rank {l} terms")
-ax.plot(t_line * BOHR_TO_ANGSTROM, V_rank.sum(axis=1), "k", lw=2, label="MBIS, total")
-ax.plot(t_line * BOHR_TO_ANGSTROM, multipole_potential(tip3p_here, pts), "k--", label="TIP3P charges")
+for l in range(water_A_mbis.lmax + 1):
+    ax.plot(distance_from_O * BOHR_TO_ANGSTROM, V_by_rank[:, l], label=f"MBIS, rank {l} terms")
+ax.plot(distance_from_O * BOHR_TO_ANGSTROM, V_by_rank.sum(axis=1), "k", lw=2, label="MBIS, total")
+ax.plot(distance_from_O * BOHR_TO_ANGSTROM, multipole_potential(tip3p_on_water_A, line_points), "k--", label="TIP3P charges")
 ax.axhline(0, color="grey", lw=0.5)
 ax.set(xlabel="distance from O along the lone-pair side of the C$_2$ axis / Å", ylabel="V / hartree $e^{-1}$")
 ax.legend(fontsize=8); plt.tight_layout(); plt.show()
@@ -332,16 +369,16 @@ md(r"""
 **Why:** these decompositions turn one number into an explanation.
 """),
 code(r"""
-sapt_w = load_sapt(REF / f"sapt_water_dimer_{CODE}.json")
-i_eq = list(sapt_w["R_factor"]).index(1.0)
-wB = from_json(STORED / f"h2o_B_s22_2_{CODE}_mbis.json").translate(sapt_w["shift_bohr"][i_eq])  # B at the S22 geometry
-print(f"U(MBIS, L = 4) = {interaction_energy(wA, wB) * KJ:.2f} kJ/mol;  SAPT(DFT) E1elst = {sapt_w['elst1'][i_eq] * KJ:.2f}")
-E_rank = interaction_by_rank(wA, wB) * KJ
-print("by rank (rows l1 of A, columns l2 of B), kJ/mol:\n", np.round(E_rank, 2))
-P = interaction_by_site_pair(wA, wB) * KJ
-print("by site pair, kJ/mol:  B sites", wB.labels)
-for a, row in zip(wA.labels, P):
-    print(f"   A {a:3s}", np.round(row, 2))
+sapt_water = load_sapt(REF / f"sapt_water_dimer_{CODE}.json")
+i_equilibrium = list(sapt_water["R_factor"]).index(1.0)
+water_B_mbis = from_json(STORED / f"h2o_B_s22_2_{CODE}_mbis.json").translate(sapt_water["shift_bohr"][i_equilibrium])  # B at the S22 geometry
+print(f"U(MBIS, L = 4) = {interaction_energy(water_A_mbis, water_B_mbis) * KJ:.2f} kJ/mol;  SAPT(DFT) E1elst = {sapt_water['elst1'][i_equilibrium] * KJ:.2f}")
+energy_by_rank = interaction_by_rank(water_A_mbis, water_B_mbis) * KJ
+print("by rank (rows l1 of A, columns l2 of B), kJ/mol:\n", np.round(energy_by_rank, 2))
+energy_by_site_pair = interaction_by_site_pair(water_A_mbis, water_B_mbis) * KJ
+print("by site pair, kJ/mol:  B sites", water_B_mbis.labels)
+for site_label, row in zip(water_A_mbis.labels, energy_by_site_pair):
+    print(f"   A {site_label:3s}", np.round(row, 2))
 """),
 md(r"""
 **Analysis.** By rank, the charge–charge term ($-29.6$ kJ/mol) dominates. It is corrected by the charge–dipole terms ($+6.1$ and $+3.4$)
@@ -365,22 +402,22 @@ The S22 set [4] is in `data/xyz/s22/`, with an index of names, types and referen
 """),
 code(r"""
 import json
-s22 = json.loads((ROOT / "data/xyz/s22/index.json").read_text())
-for e in s22:
-    print(f"{e['n']:2d}  {e['name']:42s} {e['type']:5s}  E_int(S22B) = {e['E_int_S22B_kJmol']:7.2f} kJ/mol")
+s22_index = json.loads((ROOT / "data/xyz/s22/index.json").read_text())
+for entry in s22_index:
+    print(f"{entry['n']:2d}  {entry['name']:42s} {entry['type']:5s}  E_int(S22B) = {entry['E_int_S22B_kJmol']:7.2f} kJ/mol")
 
 stem = "s22_08_methane_dimer"
-mA = Geometry.from_xyz(ROOT / f"data/xyz/s22/{stem}_A.xyz")
-mB = Geometry.from_xyz(ROOT / f"data/xyz/s22/{stem}_B.xyz")
-i, j, d0 = contact_pair(mA, mB)
-print(f"\n{stem}: closest contact atom {i} of A ... atom {j} of B, {d0 * BOHR_TO_ANGSTROM:.3f} Å")
+methane_A = Geometry.from_xyz(ROOT / f"data/xyz/s22/{stem}_A.xyz")
+methane_B = Geometry.from_xyz(ROOT / f"data/xyz/s22/{stem}_B.xyz")
+atom_A, atom_B, contact_distance = contact_pair(methane_A, methane_B)
+print(f"\n{stem}: closest contact atom {atom_A} of A ... atom {atom_B} of B, {contact_distance * BOHR_TO_ANGSTROM:.3f} Å")
 for f in (0.9, 1.0, 1.5, 2.0):
-    sh, info = scan_shift(mA, mB, f)
-    Bf = mB.translate(sh)
-    print(f"f = {f:3.1f}: COM-COM {np.linalg.norm(Bf.center_of_mass() - mA.center_of_mass()) * BOHR_TO_ANGSTROM:.3f} Å, "
-          f"nuclear repulsion {nuclear_repulsion(mA, Bf):.4f} E_h")
+    shift, info = scan_shift(methane_A, methane_B, f)
+    methane_B_shifted = methane_B.translate(shift)
+    print(f"f = {f:3.1f}: COM-COM {np.linalg.norm(methane_B_shifted.center_of_mass() - methane_A.center_of_mass()) * BOHR_TO_ANGSTROM:.3f} Å, "
+          f"nuclear repulsion {nuclear_repulsion(methane_A, methane_B_shifted):.4f} E_h")
 print("\nPsi4 input for the dimer at f = 1 (first lines):")
-print("\n".join(dimer_psi4_string(mA, mB).splitlines()[:8]))
+print("\n".join(dimer_psi4_string(methane_A, methane_B).splitlines()[:8]))
 """),
 md(r"""
 **Analysis.** The S22 set covers hydrogen-bonded (HB), dispersion-dominated (DD) and mixed (MX) complexes, from $-2.2$ kJ/mol (methane
@@ -419,9 +456,9 @@ def monomer_moments(xyz, method="mbis", basis=None, functional="pbe0", lmax=4, g
     basis = basis or BASIS                                               # the notebook default
     tag = f"{geom.name}_{basis_code(basis)}"                              # e.g. h2o_A_s22_2_avtz
     for folder in (STORED, MINE):
-        fd, ft = folder / f"{tag}_{method}.json", folder / f"{tag}_total.json"
-        if fd.exists() and ft.exists():
-            return from_json(fd), from_json(ft)
+        distributed_file, total_file = folder / f"{tag}_{method}.json", folder / f"{tag}_total.json"
+        if distributed_file.exists() and total_file.exists():
+            return from_json(distributed_file), from_json(total_file)
     if not COMPUTE:
         raise RuntimeError(f"no stored moments for {tag}, and Psi4/horton-part are not available")
     from dmtools import horton_driver as hd
@@ -433,13 +470,13 @@ def monomer_moments(xyz, method="mbis", basis=None, functional="pbe0", lmax=4, g
     fchk = pd.write_fchk(wfn, MINE / f"{tag}.fchk")                        # 4. density -> horton-part
     dens = hd.load_density(fchk, preset=grid, nrad=nrad)
     model, _ = hd.partition(dens, method, lmax=lmax)                       # 5. partitioning
-    for m in (model, total):
-        m.meta.update({"functional": functional, "basis": basis, "grac_shift": shift})
+    for result in (model, total):
+        result.meta.update({"functional": functional, "basis": basis, "grac_shift": shift})
     to_json(model, MINE / f"{tag}_{method}.json"); to_json(total, MINE / f"{tag}_total.json")
     return model, total
 
-dA, tA = monomer_moments(ROOT / "data/xyz/h2o_A_s22_2.xyz")              # stored: returns at once
-print(dA.labels, dA.meta.get("method"), dA.meta.get("basis"))
+water_A_distributed, water_A_single_centre = monomer_moments(ROOT / "data/xyz/h2o_A_s22_2.xyz")              # stored: returns at once
+print(water_A_distributed.labels, water_A_distributed.meta.get("method"), water_A_distributed.meta.get("basis"))
 """)]
 
 # =============================================================================
@@ -459,25 +496,25 @@ single-centre Psi4 moments to rank 4. We do this at $f = 1.3$, where penetration
 """),
 code(r"""
 F_SCAN = 1.3
-i = list(sapt_w["R_factor"]).index(F_SCAN)
-sh = sapt_w["shift_bohr"][i]
-A_dm, B_dm = wA, from_json(STORED / f"h2o_B_s22_2_{CODE}_mbis.json").translate(sh)
-A_sc, B_sc = wA_tot, from_json(STORED / f"h2o_B_s22_2_{CODE}_total.json").translate(sh)
-A_li, B_li = (from_json(STORED / f"h2o_{x}_s22_2_{CODE}_lisa.json") for x in "AB")
-B_li = B_li.translate(sh)
-A_q3, B_q3 = (SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], m.positions) for m in (A_dm, B_dm))
-com_B = B_sc.positions[0]                                   # the single-centre site sits at B's COM
-axis = B_dm.positions[0] - A_dm.positions[0]                # the O...O direction
+i_scan = list(sapt_water["R_factor"]).index(F_SCAN)
+shift = sapt_water["shift_bohr"][i_scan]
+A_mbis, B_mbis = water_A_mbis, from_json(STORED / f"h2o_B_s22_2_{CODE}_mbis.json").translate(shift)
+A_single_centre, B_single_centre = water_A_total, from_json(STORED / f"h2o_B_s22_2_{CODE}_total.json").translate(shift)
+A_lisa, B_lisa = (from_json(STORED / f"h2o_{x}_s22_2_{CODE}_lisa.json") for x in "AB")
+B_lisa = B_lisa.translate(shift)
+A_tip3p, B_tip3p = (SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], model.positions) for model in (A_mbis, B_mbis))
+com_B = B_single_centre.positions[0]                                   # the single-centre site sits at B's COM
+rotation_axis = B_mbis.positions[0] - A_mbis.positions[0]                # the O...O direction
 
 angles = np.arange(0, 361, 15)
 curves = {"MBIS, L = 4": [], "L-ISA, L = 4": [], "MBIS charges": [], "TIP3P charges": [], "single centre, L = 4": []}
-for ang in angles:
-    R = axis_angle(axis, np.radians(ang))
-    curves["MBIS, L = 4"].append(interaction_energy(A_dm, B_dm.rotate(R, com_B)))
-    curves["L-ISA, L = 4"].append(interaction_energy(A_li, B_li.rotate(R, com_B)))
-    curves["MBIS charges"].append(interaction_energy(A_dm, B_dm.rotate(R, com_B), lmax=0))
-    curves["TIP3P charges"].append(interaction_energy(A_q3, B_q3.rotate(R, com_B), lmax=0))
-    curves["single centre, L = 4"].append(interaction_energy(A_sc, B_sc.rotate(R, com_B)))
+for angle in angles:
+    rotation = axis_angle(rotation_axis, np.radians(angle))
+    curves["MBIS, L = 4"].append(interaction_energy(A_mbis, B_mbis.rotate(rotation, com_B)))
+    curves["L-ISA, L = 4"].append(interaction_energy(A_lisa, B_lisa.rotate(rotation, com_B)))
+    curves["MBIS charges"].append(interaction_energy(A_mbis, B_mbis.rotate(rotation, com_B), lmax=0))
+    curves["TIP3P charges"].append(interaction_energy(A_tip3p, B_tip3p.rotate(rotation, com_B), lmax=0))
+    curves["single centre, L = 4"].append(interaction_energy(A_single_centre, B_single_centre.rotate(rotation, com_B)))
 
 fig, ax = plt.subplots(figsize=(7.5, 4))
 for name, E in curves.items():
@@ -503,10 +540,22 @@ code(r"""
 # Your turn (Exercise 7.1)
 """),
 hint(r"""
-Copy the scan cell and replace `axis = B_dm.positions[0] - A_dm.positions[0]` by `axis = [0, 0, 1]` (molecule A lies in
-the $xy$ plane). Large rotations about this axis can bring the molecules into contact: watch for unphysical values
-and compare with the distance between the closest atoms.
-"""),
+**What to do.** Repeat the rotation scan of this section with a different rotation axis: the normal to the plane of
+molecule A instead of the O···O direction. Then repeat at $f = 1.0$ and $f = 2.0$. Compare the shapes and the ranges of
+the curves of the different models.
+
+**Useful objects.** In the scan cell, `rotation_axis` is the axis of the rotation and `F_SCAN` the scan point. Molecule A
+lies in the $xy$ plane, so its normal is `[0, 0, 1]`. Large rotations about this axis can bring the molecules into
+contact: watch for unphysical values.
+""", label="Hint: what to do"),
+hint(r"""
+Copy the scan cell into the cell above and change two lines:
+
+```python
+F_SCAN = 1.0                       # then 2.0
+rotation_axis = [0, 0, 1]          # instead of the O...O direction
+```
+""", label="Hint: code"),
 hint(r"""
 How directional the hydrogen bond looks depends on the axis of rotation and on the model. Charge-only models exaggerate
 the in-plane dependence and can get the shape of the curve wrong out of plane. Far away, all models with the right
@@ -533,24 +582,24 @@ STORED_NAMES = {"s22_02_water_dimer": "h2o_{}_s22_2", "s22_04_formamide_dimer": 
 def dimer_curve(stem, factors=(0.9, 1.0, 1.2, 1.5, 2.0), method="mbis", lmax=4):
     # Distributed and single-centre multipole energies (kJ/mol) along the S22x5 scan of an S22 dimer.
     xyz = {}
-    for m in "AB":
-        name = STORED_NAMES.get(stem, "").format(m)
-        xyz[m] = ROOT / f"data/xyz/{name}.xyz" if name else ROOT / f"data/xyz/s22/{stem}_{m}.xyz"
-    (dmA, scA), (dmB, scB) = monomer_moments(xyz["A"], method), monomer_moments(xyz["B"], method)
-    gA, gB = Geometry.from_xyz(xyz["A"]), Geometry.from_xyz(xyz["B"])
+    for monomer in "AB":
+        name = STORED_NAMES.get(stem, "").format(monomer)
+        xyz[monomer] = ROOT / f"data/xyz/{name}.xyz" if name else ROOT / f"data/xyz/s22/{stem}_{monomer}.xyz"
+    (distributed_A, single_centre_A), (distributed_B, single_centre_B) = monomer_moments(xyz["A"], method), monomer_moments(xyz["B"], method)
+    geometry_A, geometry_B = Geometry.from_xyz(xyz["A"]), Geometry.from_xyz(xyz["B"])
     rows = []
     for f in factors:
-        sh, _ = scan_shift(gA, gB, f)
-        rows.append((f, interaction_energy(dmA, dmB.translate(sh), lmax=lmax) * KJ,
-                     interaction_energy(scA, scB.translate(sh), lmax=lmax) * KJ))
+        shift, _ = scan_shift(geometry_A, geometry_B, f)
+        rows.append((f, interaction_energy(distributed_A, distributed_B.translate(shift), lmax=lmax) * KJ,
+                     interaction_energy(single_centre_A, single_centre_B.translate(shift), lmax=lmax) * KJ))
     return np.array(rows)
 
 for stem in ["s22_04_formamide_dimer"] + (["s22_08_methane_dimer"] if COMPUTE else []):
-    curves_b = {m: dimer_curve(stem, method=m) for m in ("mbis", "lisa")}
+    scan_curves = {method: dimer_curve(stem, method=method) for method in ("mbis", "lisa")}
     print(stem)
-    for k, f in enumerate(curves_b["mbis"][:, 0]):
-        print(f"   f = {f:4.2f}:  DM MBIS {curves_b['mbis'][k, 1]:9.2f}   DM L-ISA {curves_b['lisa'][k, 1]:9.2f}   "
-              f"SC {curves_b['mbis'][k, 2]:9.2f}  kJ/mol")
+    for row, f in enumerate(scan_curves["mbis"][:, 0]):
+        print(f"   f = {f:4.2f}:  DM MBIS {scan_curves['mbis'][row, 1]:9.2f}   DM L-ISA {scan_curves['lisa'][row, 1]:9.2f}   "
+              f"SC {scan_curves['mbis'][row, 2]:9.2f}  kJ/mol")
 """),
 md(r"""
 **Analysis.** The formamide numbers at $f = 1$ are those of Notebook 3 ($-78.3$ (MBIS), $-78.5$ (L-ISA) and $-123.7$ kJ/mol): `scan_shift` reproduces the
@@ -561,9 +610,19 @@ displacements used in the stored SAPT(DFT) scan, so these energies can be compar
 > distributed one? Compare with what you learned about neon in Notebook 3. (Without Psi4: what do you *expect*?)
 """),
 hint(r"""
+**What to do.** Without Psi4, reason it out. Which molecular moments of methane vanish by symmetry (a tetrahedron has no
+dipole and no quadrupole)? How does the single-centre interaction energy then fall off with distance? Are the atoms of
+methane neutral? What does that mean for a distributed model? With Psi4, run the line in the exercise and compare the
+two columns.
+
+**Useful objects.** `dimer_curve(stem)` returns one row per scan point: $f$, the distributed energy and the
+single-centre energy (kJ/mol).
+""", label="Hint: what to do"),
+hint(r"""
 For a tetrahedral molecule the first non-vanishing moment is the octupole ($l = 3$), so the leading single-centre term is
-octupole–octupole, $\propto R^{-7}$. The C–H bonds are polar, so the *atomic* charges are not zero.
-""")]
+octupole–octupole, $\propto R^{-7}$, and tiny at contact. The C–H bonds are polar, so the *atomic* charges are not zero,
+and the distributed model gives a larger energy. Like neon, what really matters at contact is penetration.
+""", label="Analysis (open after you have tried the exercise)")]
 
 cells += [md(r"""
 ### (c) Where would a cation sit?
@@ -580,30 +639,30 @@ code(r"""
 VDW_ANGSTROM = {"H": 1.20, "C": 1.70, "N": 1.55, "O": 1.52}            # Bondi radii [6]
 def outside_vdw(model, points, scale=1.0):
     # True for points outside the scaled van der Waals spheres of all sites.
-    rad = np.array([VDW_ANGSTROM[l.rstrip("0123456789")] for l in model.labels]) / BOHR_TO_ANGSTROM
-    d = np.linalg.norm(points[:, None, :] - model.positions[None, :, :], axis=2)
-    return (d > scale * rad[None, :]).all(axis=1)
+    radii = np.array([VDW_ANGSTROM[label.rstrip("0123456789")] for label in model.labels]) / BOHR_TO_ANGSTROM
+    distances = np.linalg.norm(points[:, None, :] - model.positions[None, :, :], axis=2)
+    return (distances > scale * radii[None, :]).all(axis=1)
 
-O, H1, H2 = wA.positions
-e1 = O - 0.5 * (H1 + H2); e1 /= np.linalg.norm(e1)             # in-plane: along the C2 axis, away from the H atoms
-e2 = np.cross(H1 - O, H2 - O); e2 /= np.linalg.norm(e2)        # perpendicular to the molecular plane
-s = np.linspace(-4.0, 4.0, 161) / BOHR_TO_ANGSTROM + 1e-3      # (offset: never exactly on a site)
-S1, S2 = np.meshgrid(s, s)
-plane_pts = O + S1.ravel()[:, None] * e1 + S2.ravel()[:, None] * e2
-mask = outside_vdw(wA, plane_pts)
-wA_lisa = from_json(STORED / f"h2o_A_s22_2_{CODE}_lisa.json")
-models_c = {"MBIS, L = 4": wA, "MBIS charges": wA.truncate(0), "single centre, L = 4": wA_tot}
+oxygen, hydrogen_1, hydrogen_2 = water_A_mbis.positions
+c2_axis = oxygen - 0.5 * (hydrogen_1 + hydrogen_2); c2_axis /= np.linalg.norm(c2_axis)             # in-plane: along the C2 axis, away from the H atoms
+normal_axis = np.cross(hydrogen_1 - oxygen, hydrogen_2 - oxygen); normal_axis /= np.linalg.norm(normal_axis)        # perpendicular to the molecular plane
+plane_coords = np.linspace(-4.0, 4.0, 161) / BOHR_TO_ANGSTROM + 1e-3      # (offset: never exactly on a site)
+grid_c2, grid_normal = np.meshgrid(plane_coords, plane_coords)
+plane_points = oxygen + grid_c2.ravel()[:, None] * c2_axis + grid_normal.ravel()[:, None] * normal_axis
+outside_mask = outside_vdw(water_A_mbis, plane_points)
+water_A_lisa = from_json(STORED / f"h2o_A_s22_2_{CODE}_lisa.json")
+compared_models = {"MBIS, L = 4": water_A_mbis, "MBIS charges": water_A_mbis.truncate(0), "single centre, L = 4": water_A_total}
 fig, axes = plt.subplots(1, 3, figsize=(13, 4.2), sharey=True)
-for ax, (name, m) in zip(axes, models_c.items()):
-    V = np.where(mask, multipole_potential(m, plane_pts), np.nan).reshape(S1.shape)
-    cs = ax.contourf(S1 * BOHR_TO_ANGSTROM, S2 * BOHR_TO_ANGSTROM, V, levels=np.linspace(-0.08, 0.08, 17),
+for ax, (name, model) in zip(axes, compared_models.items()):
+    V = np.where(outside_mask, multipole_potential(model, plane_points), np.nan).reshape(grid_c2.shape)
+    cs = ax.contourf(grid_c2 * BOHR_TO_ANGSTROM, grid_normal * BOHR_TO_ANGSTROM, V, levels=np.linspace(-0.08, 0.08, 17),
                      cmap="RdBu_r", extend="both")
-    k = np.nanargmin(V)
-    ax.plot(S1.ravel()[k] * BOHR_TO_ANGSTROM, S2.ravel()[k] * BOHR_TO_ANGSTROM, "k*", ms=12)
+    i_min = np.nanargmin(V)
+    ax.plot(grid_c2.ravel()[i_min] * BOHR_TO_ANGSTROM, grid_normal.ravel()[i_min] * BOHR_TO_ANGSTROM, "k*", ms=12)
     ax.plot(0, 0, "ko")
     ax.set(title=name, xlabel="along the C$_2$ axis, from O / Å"); ax.set_aspect("equal")
     print(f"{name:22s}: most negative V = {np.nanmin(V):+.4f} E_h/e at "
-          f"({S1.ravel()[k] * BOHR_TO_ANGSTROM:+.2f}, {S2.ravel()[k] * BOHR_TO_ANGSTROM:+.2f}) Å")
+          f"({grid_c2.ravel()[i_min] * BOHR_TO_ANGSTROM:+.2f}, {grid_normal.ravel()[i_min] * BOHR_TO_ANGSTROM:+.2f}) Å")
 axes[0].set_ylabel("out of the molecular plane / Å")
 fig.colorbar(cs, ax=axes, shrink=0.8, label="V / hartree $e^{-1}$"); plt.show()
 """),
@@ -617,9 +676,9 @@ code(r"""
 theta = np.radians(np.arange(-90, 91, 5))
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharex=True)
 for ax, r in zip(axes, (1.6, 2.2)):
-    circle = O + (r / BOHR_TO_ANGSTROM) * (np.cos(theta)[:, None] * e1 + np.sin(theta)[:, None] * e2)
-    for name, m in {**models_c, "L-ISA, L = 4": wA_lisa}.items():
-        ax.plot(np.degrees(theta), multipole_potential(m, circle), "--" if "L-ISA" in name else "-", label=name)
+    circle = oxygen + (r / BOHR_TO_ANGSTROM) * (np.cos(theta)[:, None] * c2_axis + np.sin(theta)[:, None] * normal_axis)
+    for name, model in {**compared_models, "L-ISA, L = 4": water_A_lisa}.items():
+        ax.plot(np.degrees(theta), multipole_potential(model, circle), "--" if "L-ISA" in name else "-", label=name)
     ax.set(title=f"r = {r} Å from O", xlabel="angle from the C$_2$ axis, out of the molecular plane / degrees",
            ylabel="V / hartree $e^{-1}$"); ax.set_xticks(range(-90, 91, 30))
 axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
@@ -641,9 +700,31 @@ code(r"""
 # Your turn (Exercise 7.3)
 """),
 hint(r"""
-For each Cartesian direction $k$: `E_k = -(V(plane_pts + h e_k) - V(plane_pts - h e_k)) / (2 h)` with `h = 1e-3` bohr and `e_k` a unit
-vector. Then `np.linalg.norm` of the three components. Keep the van der Waals mask.
-"""),
+**What to do.** The field is minus the gradient of the potential. For each of the three Cartesian directions, move all
+the plane points a small step $h$ forwards and backwards along that direction, evaluate the potential at both, and take
+the central difference. This gives the three components of $\mathbf E$ at every point. Then compute
+$-|\boldsymbol\mu||\mathbf E|$, hide the points inside the van der Waals spheres, and draw a contour map as in this
+section.
+
+**Useful objects.** `plane_points` (bohr) are the points of the map, `outside_mask` is `True` for the points outside the
+van der Waals spheres, and `grid_c2`, `grid_normal` are the two plane coordinates as 2D arrays (for `contourf`).
+`multipole_potential(water_A_mbis, points)` is the potential. Use a step of about $10^{-3}$ bohr.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+step = 1e-3                                              # bohr
+field = np.zeros((len(plane_points), 3))                 # E_x, E_y, E_z at each point (atomic units)
+for k in range(3):
+    displacement = np.zeros(3); displacement[k] = step
+    V_forward = multipole_potential(water_A_mbis, plane_points + displacement)
+    V_backward = multipole_potential(water_A_mbis, plane_points - displacement)
+    field[:, k] = -(V_forward - V_backward) / (2 * step)
+probe_energy = -0.7 * np.linalg.norm(field, axis=1)       # hartree, best-oriented probe of 0.7 e a0
+probe_energy = np.where(outside_mask, probe_energy, np.nan).reshape(grid_c2.shape)
+plt.contourf(grid_c2 * BOHR_TO_ANGSTROM, grid_normal * BOHR_TO_ANGSTROM, probe_energy * KJ, 20)
+plt.colorbar(label="kJ/mol"); plt.gca().set_aspect("equal"); plt.show()
+```
+""", label="Hint: code"),
 hint(r"""
 A dipolar probe responds to the field, not to the potential. The regions of strong field, near the lone pairs and the H
 atoms, are where directional interactions such as hydrogen bonds are strongest.
@@ -660,15 +741,15 @@ geometry's orientation, so files from different programs can be compared directl
 ORIENT style. **Why:** a toolbox is useful only if it can exchange data with other people's programs.
 """),
 code(r"""
-gdma = read_punch(ROOT / "data/examples/h2o_gdma_Z4_L5.mom")
-bsisa = read_punch(ROOT / "data/examples/h2o_bsisa_L4.mom")
+water_gdma = read_punch(ROOT / "data/examples/h2o_gdma_Z4_L5.mom")
+water_bsisa = read_punch(ROOT / "data/examples/h2o_bsisa_L4.mom")
 print("site   method    |Q_0|    |Q_1|    |Q_2|    |Q_3|    |Q_4|")
-for name, m in (("GDMA", gdma), ("BS-ISA", bsisa), ("MBIS", wA), ("L-ISA", wA_lisa)):
-    for a in (0, 1):
-        mags = rank_magnitudes(m.Q[a], 4)
-        print(f"{m.labels[a]:5s}  {name:7s} " + " ".join(f"{x:8.3f}" for x in mags))
+for name, model in (("GDMA", water_gdma), ("BS-ISA", water_bsisa), ("MBIS", water_A_mbis), ("L-ISA", water_A_lisa)):
+    for site in (0, 1):
+        magnitudes = rank_magnitudes(model.Q[site], 4)
+        print(f"{model.labels[site]:5s}  {name:7s} " + " ".join(f"{x:8.3f}" for x in magnitudes))
 print("\nNote: the GDMA and BS-ISA files are for a different water geometry and basis set (see data/examples/README.md).")
-text = write_punch(wA, MINE / "h2o_A_mbis_orient.mom", style="orient", title=f"water A, MBIS, PBE0/{BASIS}")
+text = write_punch(water_A_mbis, MINE / "h2o_A_mbis_orient.mom", style="orient", title=f"water A, MBIS, PBE0/{BASIS}")
 print("\n".join(text.splitlines()[:12]))
 """),
 md(r"""
@@ -705,17 +786,17 @@ def fibonacci_sphere(n):
 
 def esp_points(model, scales=(1.4, 1.6, 1.8, 2.0), n=200):
     # Points on shells at `scales` x van der Waals radius around each site, outside all the other shells.
-    rad = np.array([VDW_ANGSTROM[l.rstrip("0123456789")] for l in model.labels]) / BOHR_TO_ANGSTROM
+    radii = np.array([VDW_ANGSTROM[label.rstrip("0123456789")] for label in model.labels]) / BOHR_TO_ANGSTROM
     out = []
-    for sc in scales:
-        for a in range(model.nsite):
-            p = model.positions[a] + sc * rad[a] * fibonacci_sphere(n)
-            out.append(p[outside_vdw(model, p, scale=sc - 1e-9)])
+    for scale in scales:
+        for site in range(model.nsite):
+            sphere_points = model.positions[site] + scale * radii[site] * fibonacci_sphere(n)
+            out.append(sphere_points[outside_vdw(model, sphere_points, scale=scale - 1e-9)])
     return np.vstack(out)
 
-fit_pts = esp_points(wA)
-V_ref = multipole_potential(wA, fit_pts)
-print(f"{len(fit_pts)} fitting points; rms reference potential {np.sqrt(np.mean(V_ref**2)):.4f} E_h/e")
+fit_points = esp_points(water_A_mbis)
+V_reference = multipole_potential(water_A_mbis, fit_points)
+print(f"{len(fit_points)} fitting points; rms reference potential {np.sqrt(np.mean(V_reference**2)):.4f} E_h/e")
 """),
 md(r"""
 **Analysis.** The fitting points lie on shells at 1.4–2.0 times the van der Waals radii, where a neighbouring molecule would be:
@@ -741,28 +822,69 @@ def fit_charges(model, points, V, total=0.0):
 
 """),
 hint(r"""
-`charges_only`: `model.truncate(0)`. For `fit_charges`: `d = np.linalg.norm(points[:, None, :] - model.positions[None, :, :],
-axis=2)`, `M = 1 / d`; build `K = np.zeros((n + 1, n + 1))`, fill `K[:n, :n] = M.T @ M`, `K[:n, n] = K[n, :n] = 1`, and solve
-`np.linalg.solve(K, np.r_[M.T @ V, total])`. The first `n` entries are the charges. Return
-`SiteMultipoles.from_point_charges(q, model.positions, labels=model.labels)`.
-"""),
+**What to do.**
+
+* `charges_only`: keep only rank 0 of the model; the models have a method that truncates them (Section 3).
+* `fit_charges`: build the matrix $M$ with $M_{ia} = 1/|\mathbf r_i - \mathbf R_a|$ (one row per point, one column per
+  site); build the $(n+1)\times(n+1)$ matrix of the linear system above, with $M^{\mathsf T}M$ in the top-left block and
+  ones in the last row and column; solve it for the charges and $\lambda$; return the charges as a new model.
+* Then compute the rms of `multipole_potential(model, fit_points) - V_reference` for both sets of charges.
+
+**Useful objects.** `fit_points` (bohr) and `V_reference` (hartree/$e$) are the points and the potential to fit (from the
+cell above). `model.positions` are the sites, `model.nsite` their number, `model.truncate(0)` keeps only the charges.
+`np.linalg.solve(K, b)` solves $K x = b$. `SiteMultipoles.from_point_charges(charges, positions, labels=...)` turns a
+list of charges into a model.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+def charges_only(model):
+    return model.truncate(0)
+
+def fit_charges(model, points, V, total=0.0):
+    n = model.nsite
+    M = 1.0 / np.linalg.norm(points[:, None, :] - model.positions[None, :, :], axis=2)   # (points, sites)
+    K = np.zeros((n + 1, n + 1))
+    K[:n, :n] = M.T @ M
+    K[:n, n] = K[n, :n] = 1.0                                       # the total-charge constraint
+    solution = np.linalg.solve(K, np.r_[M.T @ V, total])
+    return SiteMultipoles.from_point_charges(solution[:n], model.positions, labels=model.labels)
+```
+""", label="Hint: code"),
 hint(r"""
 Charges fitted to the potential reproduce it better at their fitting points than the AIM charges alone, by
 construction. But they are a compromise: they absorb the atomic higher moments, and they change with the choice of points
 (Exercise 8.2). AIM charges describe atoms; fitted charges describe a potential.
 """, label="Analysis (open after you have tried the exercise)"),
 md(r"""
-> **Exercise 8.2.** ESP-fitted charges depend on the choice of points, and on the reference potential. Repeat the fit
-> with the L-ISA model (`wA_lisa`) as the reference: do the fitted charges change?
-> ESP-fitted charges also depend on the choice of points. Refit with `scales=(1.2, 1.4)` and with
-> `scales=(2.5, 3.0, 3.5)`. How much do the charges change? Why are the charges of buried atoms in larger molecules
-> notoriously ill-determined by such fits [10]?
+> **Exercise 8.2.** ESP-fitted charges depend on the reference potential and on the choice of points. (a) Repeat the
+> fit with the L-ISA model (`water_A_lisa`) as the reference: do the fitted charges change? (b) Refit to the MBIS
+> potential with the points on the shells `scales=(1.2, 1.4)` and on `scales=(2.5, 3.0, 3.5)`. How much do the charges
+> change? Why are the charges of buried atoms in larger molecules notoriously ill-determined by such fits [10]?
 """),
+hint(r"""
+**What to do.** (a) Compute the L-ISA potential at the same fitting points and fit charges to it with your `fit_charges`.
+(b) Make new sets of fitting points with other shells, compute the MBIS potential on each, fit, and compare the charges
+with those of Exercise 8.1.
+
+**Useful objects.** `esp_points(model, scales=...)` makes fitting points on the shells `scales` × van der Waals radius.
+`fit_charges` from Exercise 8.1; `.Q[:, 0]` of the result are the fitted charges.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+# (a)
+print(fit_charges(water_A_mbis, fit_points, multipole_potential(water_A_lisa, fit_points)).Q[:, 0])
+# (b)
+for scales in [(1.2, 1.4), (1.4, 1.6, 1.8, 2.0), (2.5, 3.0, 3.5)]:
+    points = esp_points(water_A_mbis, scales=scales)
+    fitted = fit_charges(water_A_mbis, points, multipole_potential(water_A_mbis, points))
+    print(scales, np.round(fitted.Q[:, 0], 3))
+```
+""", label="Hint: code"),
 hint(r"""
 The potential far away is dominated by the low molecular moments (here the dipole): many different charge sets give the
 same dipole, so far-away points do not pin down individual charges. An atom deep inside a molecule is far from every
-fitting point.
-""")]
+fitting point, and its charge is barely determined by the fit.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -771,7 +893,7 @@ cells += [md(r"""
 Every function in `dmtools` is tested against results that are known exactly, in `tests/`. For example,
 `tests/test_interaction.py` checks that the multipole energy of two sets of point charges converges to the Coulomb sum,
 and `tests/test_moments.py` checks the shift formula against brute-force moments of point charges. Run them all from a
-terminal in the repository with `pytest -q tests` (a few seconds).
+terminal in the repository with `pytest -charge tests` (a few seconds).
 
 A test is a function whose name starts with `test_` and which uses `assert` to state something that must be true. Good
 tests compare with a result obtained in a *different* way: an exact formula, a simpler calculation, an invariant.
@@ -784,14 +906,14 @@ def test_charges_only_matches_rank_zero_energy():
     # The energy of two charges-only models equals the lmax = 0 energy of the full models,
     # and equals the plain Coulomb sum of the charges.
     try:
-        cA, cB = charges_only(wA), charges_only(wB)
+        charges_A, charges_B = charges_only(water_A_mbis), charges_only(water_B_mbis)
     except Exception:
         print("write charges_only in Exercise 8.1 first"); return
-    if cA is None:
+    if charges_A is None:
         print("write charges_only in Exercise 8.1 first"); return
-    U = interaction_energy(cA, cB)
-    assert np.isclose(U, interaction_energy(wA, wB, lmax=0))
-    assert np.isclose(U, point_charge_energy(wA.Q[:, 0], wA.positions, wB.Q[:, 0], wB.positions))
+    U = interaction_energy(charges_A, charges_B)
+    assert np.isclose(U, interaction_energy(water_A_mbis, water_B_mbis, lmax=0))
+    assert np.isclose(U, point_charge_energy(water_A_mbis.Q[:, 0], water_A_mbis.positions, water_B_mbis.Q[:, 0], water_B_mbis.positions))
     print("test passed")
 
 test_charges_only_matches_rank_zero_energy()
@@ -805,9 +927,25 @@ code(r"""
 # Your turn (Exercise 9.1)
 """),
 hint(r"""
-If the "true" potential is generated by charges at the fitting sites, the least-squares problem has an exact solution
-(zero residual), so a correct `fit_charges` must find it to rounding error. Use `np.allclose(..., atol=1e-8)`.
-"""),
+**What to do.** Write a function whose name starts with `test_`. Inside it: (1) build the TIP3P charges on the nuclei of
+water A; (2) compute their potential at the fitting points; (3) fit charges to that potential with `fit_charges`;
+(4) `assert` that the fitted charges equal the TIP3P charges to within rounding error. Then call it.
+
+**Useful objects.** `SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], water_A_mbis.positions)` is the TIP3P model
+on water A; `esp_points(water_A_mbis)` the fitting points; `np.allclose(a, b, atol=1e-8)` compares two arrays.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+def test_fit_charges_recovers_point_charges():
+    tip3p_charges = SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], water_A_mbis.positions)
+    points = esp_points(water_A_mbis)
+    fitted = fit_charges(water_A_mbis, points, multipole_potential(tip3p_charges, points))
+    assert np.allclose(fitted.Q[:, 0], tip3p_charges.Q[:, 0], atol=1e-8)
+    print("test passed")
+
+test_fit_charges_recovers_point_charges()
+```
+""", label="Hint: code"),
 hint(r"""
 A test with a known answer, here charges that can be recovered exactly, checks the whole fitting function at once. If it
 fails, the error is in the code, not in the physics.
@@ -818,7 +956,7 @@ md(r"""
 * Put your functions in a file (for example `my_tools.py` next to the notebooks) and import them.
 * Turn a workflow into a script with `argparse`, like those in `scripts/`, to run it for many molecules.
 * Add tests for anything you would be embarrassed to get wrong.
-* Read `docs/code_guide.md` before changing `dmtools` itself; run `pytest -q tests` after every change.
+* Read `docs/code_guide.md` before changing `dmtools` itself; run `pytest -charge tests` after every change.
 """)]
 
 # =============================================================================
@@ -829,11 +967,11 @@ Try the exercises first. Each solution is collapsed; click to expand. Numbers ar
 """),
 solution("2.1", r"""
 ```python
-Q = np.zeros((1, h.ncomp(1))); Q[0, h.index(1, 0)] = 1.0
-dip = SiteMultipoles(["d"], np.zeros((1, 3)), Q, 1)
+Q = np.zeros((1, harmonics.ncomp(1))); Q[0, harmonics.index(1, 0)] = 1.0
+point_dipole = SiteMultipoles(["dipole"], np.zeros((1, 3)), Q, 1)
 for r in (2.0, 5.0, 10.0):
-    pts = np.array([[0, 0, r], [r, 0, 0]])
-    print(r, multipole_potential(dip, pts), [1 / r**2, 0.0])
+    points = np.array([[0, 0, r], [r, 0, 0]])
+    print(r, multipole_potential(point_dipole, points), [1 / r**2, 0.0])
 ```
 On the axis $V = 1/r^2$; in the equatorial plane $V = 0$. In Stone's convention $Q_{10} = \mu_z$ and
 $I_{10}(\mathbf r) = z/r^3 = \cos\theta/r^2$.
@@ -842,9 +980,9 @@ solution("3.1", r"""
 ```python
 rng = np.random.default_rng(1)
 for _ in range(3):
-    d = rng.normal(size=3)
-    t = wA.total(com_A + d, 2).Q[0]
-    print(np.round(t[:4], 6), np.round(t[4:9], 4))
+    displacement = rng.normal(size=3)
+    moments = water_A_mbis.total(com_water_A + displacement, 2).Q[0]
+    print(np.round(moments[:4], 6), np.round(moments[4:9], 4))
 ```
 $Q_{00}$ and $Q_{1\kappa}$ are the same for every origin; the rank-2 components change. The shift formula gives
 $Q_{2}(\text{new}) = Q_2 + (\text{terms in } \mathbf d \otimes \mathbf Q_1) + (\text{terms in } d^2 Q_0)$: with $Q_0 = 0$
@@ -866,13 +1004,14 @@ no multipole model contains; the S22 reference interaction energy ($-2.2$ kJ/mol
 """),
 solution("7.3", r"""
 ```python
-hstep = 1e-3
-E = np.zeros((len(plane_pts), 3))
+step = 1e-3
+field = np.zeros((len(plane_points), 3))
 for k in range(3):
-    ek = np.zeros(3); ek[k] = hstep
-    E[:, k] = -(multipole_potential(wA, plane_pts + ek) - multipole_potential(wA, plane_pts - ek)) / (2 * hstep)
-U = np.where(mask, -0.7 * np.linalg.norm(E, axis=1), np.nan).reshape(S1.shape)
-plt.contourf(S1 * BOHR_TO_ANGSTROM, S2 * BOHR_TO_ANGSTROM, U * KJ, 20); plt.colorbar(label="kJ/mol")
+    displacement = np.zeros(3); displacement[k] = step
+    field[:, k] = -(multipole_potential(water_A_mbis, plane_points + displacement)
+                    - multipole_potential(water_A_mbis, plane_points - displacement)) / (2 * step)
+probe_energy = np.where(outside_mask, -0.7 * np.linalg.norm(field, axis=1), np.nan).reshape(grid_c2.shape)
+plt.contourf(grid_c2 * BOHR_TO_ANGSTROM, grid_normal * BOHR_TO_ANGSTROM, probe_energy * KJ, 20); plt.colorbar(label="kJ/mol")
 plt.gca().set_aspect("equal"); plt.show()
 ```
 The field is strongest close to the van der Waals surface; the best-oriented probe energy is lowest in the lone-pair
@@ -888,13 +1027,13 @@ def fit_charges(model, points, V, total=0.0):
     M = 1.0 / np.linalg.norm(points[:, None, :] - model.positions[None, :, :], axis=2)
     n = model.nsite
     K = np.zeros((n + 1, n + 1)); K[:n, :n] = M.T @ M; K[:n, n] = K[n, :n] = 1.0
-    q = np.linalg.solve(K, np.r_[M.T @ V, total])[:n]
-    return SiteMultipoles.from_point_charges(q, model.positions, labels=model.labels)
+    charges = np.linalg.solve(K, np.r_[M.T @ V, total])[:n]
+    return SiteMultipoles.from_point_charges(charges, model.positions, labels=model.labels)
 
-fit = fit_charges(wA, fit_pts, V_ref)
-for name, m in (("MBIS charges", charges_only(wA)), ("fitted", fit)):
-    rms = np.sqrt(np.mean((multipole_potential(m, fit_pts) - V_ref)**2))
-    print(f"{name:13s} q = {np.round(m.Q[:, 0], 3)}   rms error {rms:.4f} E_h/e")
+fitted = fit_charges(water_A_mbis, fit_points, V_reference)
+for name, model in (("MBIS charges", charges_only(water_A_mbis)), ("fitted", fitted)):
+    rms = np.sqrt(np.mean((multipole_potential(model, fit_points) - V_reference)**2))
+    print(f"{name:13s} q = {np.round(model.Q[:, 0], 3)}   rms error {rms:.4f} E_h/e")
 ```
 MBIS charges: $q_{\rm O} = -0.874$, rms error 0.0065; fitted: $q_{\rm O} = -0.691$, rms error 0.0038 $E_h/e$ (the rms
 reference potential is 0.020). The fitted charges reproduce the potential better *at these points*, because that is
@@ -903,11 +1042,15 @@ Neither set is "right": charges are not observables, and a charges-only model is
 """),
 solution("8.2", r"""
 ```python
-for sc in [(1.2, 1.4), (1.4, 1.6, 1.8, 2.0), (2.5, 3.0, 3.5)]:
-    p = esp_points(wA, scales=sc)
-    print(sc, np.round(fit_charges(wA, p, multipole_potential(wA, p)).Q[:, 0], 3))
+print("L-ISA reference:", np.round(fit_charges(water_A_mbis, fit_points,
+                                                multipole_potential(water_A_lisa, fit_points)).Q[:, 0], 3))
+for scales in [(1.2, 1.4), (1.4, 1.6, 1.8, 2.0), (2.5, 3.0, 3.5)]:
+    points = esp_points(water_A_mbis, scales=scales)
+    print(scales, np.round(fit_charges(water_A_mbis, points, multipole_potential(water_A_mbis, points)).Q[:, 0], 3))
 ```
-The fitted O charge moves from $-0.698$ (close points) to $-0.675\,e$ (far points): small for water, but water has
+(a) With the L-ISA potential as the reference the fitted charges are the same to three decimals ($-0.691$, 0.346,
+0.345): outside the molecule the two models give almost the same potential (Notebook 2), so the fit cannot tell them
+apart. (b) The fitted O charge moves from $-0.698$ (close points) to $-0.675\,e$ (far points): small for water, but water has
 no buried atoms. Close points emphasise the
 atomic higher moments (which charges try to mimic); far points see mostly the molecular dipole, which many charge sets
 reproduce equally well. For buried atoms the fit is nearly singular: this is why RESP adds restraints that pull such
@@ -916,10 +1059,11 @@ charges towards zero [10].
 solution("9.1", r"""
 ```python
 def test_fit_charges_recovers_point_charges():
-    q3 = SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], wA.positions, labels=wA.labels)
-    p = esp_points(wA)
-    fit = fit_charges(wA, p, multipole_potential(q3, p))
-    assert np.allclose(fit.Q[:, 0], q3.Q[:, 0], atol=1e-8)
+    tip3p_charges = SiteMultipoles.from_point_charges([-0.834, 0.417, 0.417], water_A_mbis.positions,
+                                                      labels=water_A_mbis.labels)
+    points = esp_points(water_A_mbis)
+    fitted = fit_charges(water_A_mbis, points, multipole_potential(tip3p_charges, points))
+    assert np.allclose(fitted.Q[:, 0], tip3p_charges.Q[:, 0], atol=1e-8)
     print("test passed")
 
 test_fit_charges_recovers_point_charges()

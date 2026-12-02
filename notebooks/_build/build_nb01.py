@@ -68,7 +68,7 @@ ROOT = Path.cwd().resolve()                      # find the repository root
 while not (ROOT / "pyproject.toml").exists() and ROOT != ROOT.parent:
     ROOT = ROOT.parent
 
-from dmtools import harmonics as h
+from dmtools import harmonics
 from dmtools.geometry import Geometry
 from dmtools.io_formats import from_json, read_punch, to_json, write_punch
 from dmtools.moments import rank_magnitudes, shift
@@ -84,10 +84,10 @@ LMAX = 4                                         # highest rank of the multipole
 METHODS = ["mbis", "lisa", "isa", "gisa"]        # horton-part partitioning methods
 # ------------------------------------------------------------------------------
 
-def _have(*mods):
+def _have(*modules):
     try:
-        for m in mods:
-            __import__(m)
+        for module in modules:
+            __import__(module)
         return True
     except ImportError:
         return False
@@ -103,12 +103,12 @@ if BASIS == "auto":                              # aug-cc-pVTZ, unless only aug-
 CODE = basis_code(BASIS)                         # short tag used in file names, e.g. "avtz"
 
 # Read in the data for this system into the Geometry object:
-geom = Geometry.from_xyz(XYZ)
+molecule = Geometry.from_xyz(XYZ)
 
-TAG = f"{geom.name}_{CODE}"
+TAG = f"{molecule.name}_{CODE}"
 STORED = ROOT / "data/precomputed"               # stored results (read-only)
 MINE = ROOT / "data/moments"                     # your own results
-OUT = MINE if COMPUTE else STORED
+RESULTS = MINE if COMPUTE else STORED
 MINE.mkdir(parents=True, exist_ok=True)
 if COMPUTE:
     from dmtools import horton_driver as hd
@@ -117,7 +117,7 @@ if COMPUTE:
 elif not (STORED / f"{TAG}_total.json").exists():
     raise FileNotFoundError(f"no stored results for {TAG}; try BASIS = 'auto'")
 print(f"RUN_MODE = {RUN_MODE}  (Psi4: {HAVE_PSI4}, horton-part: {HAVE_HORTON}, grid tools: {HAVE_GRID})")
-print(f"molecule {geom.name}: {FUNCTIONAL}/{BASIS}; results in {OUT.relative_to(ROOT)}/{TAG}_*")
+print(f"molecule {molecule.name}: {FUNCTIONAL}/{BASIS}; results in {RESULTS.relative_to(ROOT)}/{TAG}_*")
 """),
 hint(r"""
 The set-up cell handles files and folders with Python's standard `pathlib` module. A `Path` object stands for a
@@ -180,15 +180,15 @@ $$V(\mathbf r) = \sum_{l\kappa} Q_{l\kappa}\, I_{l\kappa}(\mathbf r - \mathbf O)
 charge density times one of them. Seeing them makes the link to the Cartesian moments below concrete.
 """),
 code(r"""
-def poly_str(l, m=0, cs=""):
+def polynomial_string(l, order=0, cos_sin=""):
     terms = []
-    for (i, j, k), c in sorted(h.solid_harmonic_coeffs(l, m, cs).items(), reverse=True):
-        mono = "".join(v + (f"^{p}" if p > 1 else "") for v, p in zip("xyz", (i, j, k)) if p)
-        terms.append(f"{c:+.4f} {mono or '1'}")
+    for (i, j, k), coefficient in sorted(harmonics.solid_harmonic_coeffs(l, order, cos_sin).items(), reverse=True):
+        monomial = "".join(axis + (f"^{power}" if power > 1 else "") for axis, power in zip("xyz", (i, j, k)) if power)
+        terms.append(f"{coefficient:+.4f} {monomial or '1'}")
     return "  ".join(terms)
 
-for lab in h.labels(2):
-    print(f"R_{lab:<4s} = {poly_str(*h.parse_label(lab))}")
+for label in harmonics.labels(2):
+    print(f"R_{label:<4s} = {polynomial_string(*harmonics.parse_label(label))}")
 """),
 md(r"""
 **Analysis.** Each $R_{l\kappa}$ is a polynomial of degree $l$ in $x, y, z$. $R_{00} = 1$ gives the charge. The three
@@ -211,10 +211,12 @@ Q_{22c}=\tfrac{1}{\sqrt3}(\Theta_{xx}-\Theta_{yy}),\; Q_{22s}=\tfrac{2}{\sqrt3}\
 > $\Theta_{xz}$, to derive the factor $2/\sqrt3$ in $Q_{21c}=\tfrac{2}{\sqrt3}\Theta_{xz}$.
 """),
 hint(r"""
+**What to do.** A pencil-and-paper derivation; no code.
+
 Write both quantities as integrals over $\rho$: $Q_{21c} = \int\rho\,R_{21c}$, and evaluate
 $\Theta_{xz}$ from its definition. The $r^2\delta_{\alpha\beta}$ term does not contribute to an
 off-diagonal element. Then eliminate $\int\rho\,xz$.
-"""),
+""", label="Hint: what to do"),
 md(r"""
 **Origin dependence.** Moving the origin mixes lower ranks into higher ones
 ($\mathbf{Q}'_1 = \boldsymbol\mu + q\,\mathbf d$, and so on). Only the *first non-vanishing* moment is
@@ -239,16 +241,16 @@ code(r"""
 print(XYZ.read_text())
 
 # The geometry is stored in bohr, so convert to angstrom.
-# Here geom is a Geometry object (dmtools.geometry), defined from XYZ in the set-up cell above.
-c = geom.coords_angstrom
+# Here molecule is a Geometry object (dmtools.geometry), defined from XYZ in the set-up cell above.
+coords = molecule.coords_angstrom
 
 # Now some calculations to determine internal geometry parameters:
-r1, r2 = np.linalg.norm(c[1] - c[0]), np.linalg.norm(c[2] - c[0])
-ang = np.degrees(np.arccos((c[1] - c[0]) @ (c[2] - c[0]) / (r1 * r2)))
-print(f"O-H = {r1:.4f}, {r2:.4f} A;  H-O-H = {ang:.2f} deg;  COM = {geom.center_of_mass() * BOHR_TO_ANGSTROM} A")
+r_OH1, r_OH2 = np.linalg.norm(coords[1] - coords[0]), np.linalg.norm(coords[2] - coords[0])
+angle_HOH = np.degrees(np.arccos((coords[1] - coords[0]) @ (coords[2] - coords[0]) / (r_OH1 * r_OH2)))
+print(f"O-H = {r_OH1:.4f}, {r_OH2:.4f} A;  H-O-H = {angle_HOH:.2f} deg;  COM = {molecule.center_of_mass() * BOHR_TO_ANGSTROM} A")
 
-# Finally, print the Psi4 molecule specification from geom:
-print("\nPsi4 molecule block:\n" + geom.psi4_string())
+# Finally, print the Psi4 molecule specification from molecule:
+print("\nPsi4 molecule block:\n" + molecule.psi4_string())
 """),
 md(r"""
 **Analysis.** The two O–H bonds are equal (0.959 Å) and the angle is 104.6°, close to the experimental gas-phase
@@ -277,9 +279,11 @@ orbitals and the density written to the fchk file are in one block, as horton-pa
 > alone is unchanged?
 """),
 hint(r"""
+**What to do.** A short written answer; no code.
+
 Which quantities in a `SiteMultipoles` object depend on the choice of axes, and which do not? The
 interaction energy of A and B depends on their *relative* position and orientation.
-"""),
+""", label="Hint: what to do"),
 md(r"""
 > **Exercise 2.2 (Your turn).** Load the ammonia monomer A of the S22 ammonia dimer
 > (`data/xyz/s22/s22_01_ammonia_dimer_A.xyz`) as a `Geometry`, print its three N–H bond lengths and its centre of
@@ -289,10 +293,22 @@ code(r"""
 # Your turn (Exercise 2.2)
 """),
 hint(r"""
-`g = Geometry.from_xyz(ROOT / "data/xyz/s22/s22_01_ammonia_dimer_A.xyz")`. The coordinates are `g.coords` (bohr) or
-`g.coords_angstrom`; N is atom 0. `np.linalg.norm(c[i] - c[0])` is a bond length; `g.center_of_mass()` and
-`g.psi4_string()` do the rest.
-"""),
+**What to do.** Read the ammonia XYZ file into a `Geometry` object, exactly as the set-up cell does for water. Then
+compute the three N–H distances from the coordinates in ångström, the centre of mass, and the Psi4 block.
+
+**Useful objects.** `Geometry.from_xyz(path)` reads the file; the object has `.coords_angstrom` (one row per atom; N is
+atom 0), `.symbols`, `.center_of_mass()` (bohr; multiply by `BOHR_TO_ANGSTROM`) and `.psi4_string()`.
+`np.linalg.norm(vector)` is the length of a vector.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+ammonia = Geometry.from_xyz(ROOT / "data/xyz/s22/s22_01_ammonia_dimer_A.xyz")
+coords = ammonia.coords_angstrom
+print(ammonia.symbols, [np.linalg.norm(coords[i] - coords[0]) for i in (1, 2, 3)])
+print(ammonia.center_of_mass() * BOHR_TO_ANGSTROM)
+print(ammonia.psi4_string())
+```
+""", label="Hint: code"),
 hint(r"""
 Like water, the ammonia monomer keeps its dimer coordinates: its centre of mass is not at the origin, and no axis
 is special. Its N–H bonds differ by about 0.002 Å because one H takes part in the hydrogen bond in the dimer. The S22
@@ -359,18 +375,18 @@ per molecule and basis.
 next SCF calculation needs it, and so does SAPT(DFT); computing it once and caching it keeps them consistent.
 """),
 code(r"""
-grac_mine, grac_stored = MINE / "grac_shifts.json", ROOT / "data/reference/grac_shifts.json"
-g = lookup_grac(grac_mine, geom.name, FUNCTIONAL, BASIS) or lookup_grac(grac_stored, geom.name, FUNCTIONAL, BASIS)
-if g is None:
+grac_file_mine, grac_file_stored = MINE / "grac_shifts.json", ROOT / "data/reference/grac_shifts.json"
+grac = lookup_grac(grac_file_mine, molecule.name, FUNCTIONAL, BASIS) or lookup_grac(grac_file_stored, molecule.name, FUNCTIONAL, BASIS)
+if grac is None:
     if not COMPUTE:
         raise RuntimeError("no stored GRAC shift for this molecule and basis")
     t0 = time.time()
-    g = pd.grac_shift(geom, FUNCTIONAL, BASIS)
-    store_grac(grac_mine, geom.name, g)
+    grac = pd.grac_shift(molecule, FUNCTIONAL, BASIS)
+    store_grac(grac_file_mine, molecule.name, grac)
     print(f"computed in {time.time() - t0:.1f} s")
-GRAC = g["shift"]
-print(f"IP (Delta-SCF)  = {g['IP']:.6f} E_h = {g['IP'] * HARTREE_TO_EV:.3f} eV")
-print(f"eps_HOMO        = {g['eps_HOMO']:.6f} E_h = {g['eps_HOMO'] * HARTREE_TO_EV:.3f} eV")
+GRAC = grac["shift"]
+print(f"IP (Delta-SCF)  = {grac['IP']:.6f} E_h = {grac['IP'] * HARTREE_TO_EV:.3f} eV")
+print(f"eps_HOMO        = {grac['eps_HOMO']:.6f} E_h = {grac['eps_HOMO'] * HARTREE_TO_EV:.3f} eV")
 print(f"GRAC shift      = {GRAC:.6f} E_h = {GRAC * HARTREE_TO_EV:.3f} eV")
 """),
 md(r"""
@@ -394,7 +410,7 @@ bookkeeping, they do this:
 ```python
 import psi4
 psi4.set_memory("4 GB"); psi4.set_num_threads(4)
-mol = psi4.geometry(geom.psi4_string())          # molecule block from Section 2 (bohr, fixed frame)
+mol = psi4.geometry(molecule.psi4_string())          # molecule block from Section 2 (bohr, fixed frame)
 psi4.set_options({"basis": "aug-cc-pvdz",        # one-electron basis set
                   "scf_type": "df",              # density-fitted SCF: fast and accurate
                   "dft_grac_shift": GRAC,        # asymptotic correction (Section 3)
@@ -417,7 +433,7 @@ The options you are most likely to change:
 | `dft_radial_points`, `dft_spherical_points` | DFT integration grid | `99`, `590` here |
 | `MULTIPOLE(n)` in `oeprop` | multipole moments up to rank n (raw Cartesian, about (0,0,0)) | `MULTIPOLE(4)` |
 
-In `dmtools` these are set by `run_scf(geom, method, basis, grac_shift=..., options={...})`: anything in `options` is
+In `dmtools` these are set by `run_scf(molecule, method, basis, grac_shift=..., options={...})`: anything in `options` is
 passed straight to `psi4.set_options`. The molecule block always fixes the frame (`no_com`, `no_reorient`,
 `symmetry c1`).
 
@@ -429,17 +445,17 @@ the reference that the distributed moments must add up to (Section 8).
 code(r"""
 if COMPUTE:
     t0 = time.time()
-    E, wfn = pd.run_scf(geom, FUNCTIONAL, BASIS, grac_shift=GRAC)
-    tot = pd.total_moments(wfn, geom, "COM", lmax=LMAX)
-    tot.meta.update({"functional": FUNCTIONAL, "basis": BASIS, "grac_shift": GRAC, "energy": E})
-    to_json(tot, OUT / f"{TAG}_total.json")
-    print(f"E(PBE0-GRAC) = {E:.8f} E_h   [{time.time() - t0:.1f} s]")
+    energy, wfn = pd.run_scf(molecule, FUNCTIONAL, BASIS, grac_shift=GRAC)
+    total_moments = pd.total_moments(wfn, molecule, "COM", lmax=LMAX)
+    total_moments.meta.update({"functional": FUNCTIONAL, "basis": BASIS, "grac_shift": GRAC, "energy": energy})
+    to_json(total_moments, RESULTS / f"{TAG}_total.json")
+    print(f"E(PBE0-GRAC) = {energy:.8f} E_h   [{time.time() - t0:.1f} s]")
 else:
-    tot = from_json(OUT / f"{TAG}_total.json")
-    print(f"loaded {TAG}_total.json; E = {tot.meta.get('energy')}")
-print(tot.table())
-mu = np.linalg.norm(tot.Q[0, 1:4])
-print(f"\n|mu| = {mu:.4f} e a0 = {mu * EA0_TO_DEBYE:.3f} D   (experiment: 1.855 D)")
+    total_moments = from_json(RESULTS / f"{TAG}_total.json")
+    print(f"loaded {TAG}_total.json; E = {total_moments.meta.get('energy')}")
+print(total_moments.table())
+dipole_magnitude = np.linalg.norm(total_moments.Q[0, 1:4])
+print(f"\n|mu| = {dipole_magnitude:.4f} e a0 = {dipole_magnitude * EA0_TO_DEBYE:.3f} D   (experiment: 1.855 D)")
 """),
 md(r"""
 **Analysis.** The molecule is neutral ($Q_{00} = 0$). $|\boldsymbol\mu| = 1.859$ D is within 0.2 % of the experimental
@@ -460,17 +476,17 @@ rotation matrices $D^l$ rank by rank.
 calculation and a way to understand which components carry information.
 """),
 code(r"""
-def standard_frame(g):
-    O, H1, H2 = g.coords
+def standard_frame(geometry):
+    O, H1, H2 = geometry.coords
     ez = O - 0.5 * (H1 + H2); ez /= np.linalg.norm(ez)
     ex = (H1 - H2) - ((H1 - H2) @ ez) * ez; ex /= np.linalg.norm(ex)
     return np.array([ex, np.cross(ez, ex), ez])     # rows: new axes
 
-R_STD = standard_frame(geom)
-tot_std = tot.rotate(R_STD, center=tot.positions[0])
-print(tot_std.table())
-print("\nrank magnitudes |Q_l| (frame-independent):", np.round(rank_magnitudes(tot.Q)[0], 4),
-      "\n                                   std frame:", np.round(rank_magnitudes(tot_std.Q)[0], 4))
+R_STD = standard_frame(molecule)
+total_moments_std = total_moments.rotate(R_STD, center=total_moments.positions[0])
+print(total_moments_std.table())
+print("\nrank magnitudes |Q_l| (frame-independent):", np.round(rank_magnitudes(total_moments.Q)[0], 4),
+      "\n                                   std frame:", np.round(rank_magnitudes(total_moments_std.Q)[0], 4))
 """),
 md(r"""
 **Analysis.** In the standard frame the table is much sparser: only the components with $\kappa = 0$, $2c$ and $4c$
@@ -489,16 +505,18 @@ md(r"""
 > and that its elements agree with the $Q_{2\kappa}$ above.
 """),
 hint(r"""
+**What to do.** 4.1 is a short written argument. For 4.2, run the cell below and compare its output with the table of $Q_{2\kappa}$ printed above.
+
 **4.1.** $R_{lmc} \propto \cos m\phi$ and $R_{lms} \propto \sin m\phi$, times a function of $r$ and
 $\theta$. What does the reflection $y \to -y$ do to $\phi$? What does a rotation by $\pi$ about $z$ do to $\phi$?
 A component can be non-zero only if it is unchanged by every symmetry operation of the molecule.
 
 **4.2.** Use the relations in Section 1: the off-diagonal elements are proportional to $Q_{21c}$, $Q_{21s}$ and
 $Q_{22s}$; the diagonal follows from $Q_{20}$, $Q_{22c}$ and $\Theta_{xx}+\Theta_{yy}+\Theta_{zz}=0$.
-"""),
+""", label="Hint: what to do"),
 code(r"""
-q, mu_vec, theta = h.cartesian_rank2_from_spherical(tot_std.Q[0])
-print("q =", round(q, 8), "\nmu (x, y, z) =", np.round(mu_vec, 5), "e a0\nTheta =\n", np.round(theta, 5), "e a0^2")
+charge, dipole_vector, quadrupole_tensor = harmonics.cartesian_rank2_from_spherical(total_moments_std.Q[0])
+print("q =", round(charge, 8), "\nmu (x, y, z) =", np.round(dipole_vector, 5), "e a0\nTheta =\n", np.round(quadrupole_tensor, 5), "e a0^2")
 """),
 md(r"""
 **Analysis.** The quadrupole tensor is diagonal in the standard frame and traceless ($1.890 - 1.779 - 0.112 = 0$). It
@@ -513,11 +531,11 @@ exact shift formula, and compare the size of each rank. **Why:** to see Section 
 non-vanishing moment (here the dipole) is unchanged, the higher ones are not.
 """),
 code(r"""
-O_pos = geom.coords[0]
-Q_O = shift(tot.Q[0], tot.positions[0] - O_pos, LMAX)
+O_position = molecule.coords[0]
+moments_about_O = shift(total_moments.Q[0], total_moments.positions[0] - O_position, LMAX)
 print("rank   |Q_l| about COM   |Q_l| about O")
-for l, (a, b) in enumerate(zip(rank_magnitudes(tot.Q[0]), rank_magnitudes(Q_O))):
-    print(f"  {l}     {a:12.5f}    {b:12.5f}")
+for l, (about_com, about_O) in enumerate(zip(rank_magnitudes(total_moments.Q[0]), rank_magnitudes(moments_about_O))):
+    print(f"  {l}     {about_com:12.5f}    {about_O:12.5f}")
 """),
 md(r"""
 **Analysis.** The dipole, the first non-vanishing moment of a neutral molecule, does not change. The quadrupole changes
@@ -528,7 +546,7 @@ therefore meaningful only together with their origin.
 """),
 md(r"""
 > **Exercise 4.3 (Your turn).** The dipole is stored as $(Q_{10}, Q_{11c}, Q_{11s}) = (\mu_z, \mu_x, \mu_y)$. In the
-> *dimer* frame (the original `tot`, not `tot_std`), build the Cartesian dipole vector $(\mu_x, \mu_y, \mu_z)$, and
+> *dimer* frame (the original `total_moments`, not `total_moments_std`), build the Cartesian dipole vector $(\mu_x, \mu_y, \mu_z)$, and
 > compute the angle between it and the $C_2$ axis of the molecule (the vector from the midpoint of the H atoms to O).
 > What angle do you expect, and which way does the dipole point?
 """),
@@ -536,10 +554,23 @@ code(r"""
 # Your turn (Exercise 4.3)
 """),
 hint(r"""
-`mu = np.array([tot.Q[0, 2], tot.Q[0, 3], tot.Q[0, 1]])`: note the order. The $C_2$ axis is
-`O - 0.5 * (H1 + H2)` with `O, H1, H2 = geom.coords`. The angle follows from the dot product. Remember that the
-physicist's dipole points from negative to positive charge.
-"""),
+**What to do.** (1) Take the rank-1 moments of `total_moments` (the molecule in its dimer frame) and reorder them into the
+Cartesian vector $(\mu_x, \mu_y, \mu_z)$. (2) Build the $C_2$ axis: the vector from the midpoint of the two H atoms to
+O, normalised. (3) The angle between the two follows from their dot product. Before you run it, decide which way you
+expect the dipole to point: the physicist's dipole points from negative to positive charge.
+
+**Useful objects.** `total_moments.Q[0]` holds the moments in Stone's order, so `Q[0, 1]`, `Q[0, 2]`, `Q[0, 3]` are
+$\mu_z$, $\mu_x$, $\mu_y$. `molecule.coords` holds the nuclei (bohr) in the order O, H, H.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+dipole_dimer_frame = total_moments.Q[0, [2, 3, 1]]                  # (mu_x, mu_y, mu_z)
+O, H1, H2 = molecule.coords
+c2_axis = O - 0.5 * (H1 + H2); c2_axis /= np.linalg.norm(c2_axis)   # from the H atoms towards O
+cos_angle = dipole_dimer_frame @ c2_axis / np.linalg.norm(dipole_dimer_frame)
+print(np.degrees(np.arccos(cos_angle)), "degrees")
+```
+""", label="Hint: code"),
 hint(r"""
 Symmetry fixes the direction of water's dipole along the $C_2$ axis, so its only real information is the magnitude and
 the sense: from O towards the H atoms. The components $(\mu_x, \mu_y, \mu_z)$ depend on the frame, but the angle to a
@@ -574,21 +605,21 @@ Higher-rank moments weight the outer density by $r^l$, so they need finer grids 
 `scripts/convergence_study.py` tests this.
 """),
 code(r"""
-FCHK = OUT / f"{TAG}.fchk"
+FCHK = RESULTS / f"{TAG}.fchk"
 if COMPUTE:
     pd.write_fchk(wfn, FCHK)
-dens = None
+density = None
 if HAVE_GRID and FCHK.exists():
     from dmtools import horton_driver as hd
     t0 = time.time()
-    dens = hd.load_density(FCHK, preset="fine", nrad=150)
-    print(f"grid: {dens.grid.size} points; integral of rho = {dens.nelectrons:.6f} (N = {geom.nelectrons})"
+    density = hd.load_density(FCHK, preset="fine", nrad=150)
+    print(f"grid: {density.grid.size} points; integral of rho = {density.nelectrons:.6f} (N = {molecule.nelectrons})"
           f"   [{time.time() - t0:.1f} s]")
-    gm = hd.grid_moments(dens, tot.positions[0], LMAX)
-    rel = [np.linalg.norm(gm.Q[0, l*l:(l+1)**2] - tot.Q[0, l*l:(l+1)**2]) / np.linalg.norm(tot.Q[0, l*l:(l+1)**2])
+    grid_moments_com = hd.grid_moments(density, total_moments.positions[0], LMAX)
+    relative_difference = [np.linalg.norm(grid_moments_com.Q[0, l*l:(l+1)**2] - total_moments.Q[0, l*l:(l+1)**2]) / np.linalg.norm(total_moments.Q[0, l*l:(l+1)**2])
            for l in range(1, LMAX + 1)]
-    print(f"total charge on the grid: {gm.Q[0, 0]:+.1e};  relative difference grid vs Psi4, l = 1..4:",
-          " ".join(f"{x:.1e}" for x in rel))
+    print(f"total charge on the grid: {grid_moments_com.Q[0, 0]:+.1e};  relative difference grid vs Psi4, l = 1..4:",
+          " ".join(f"{x:.1e}" for x in relative_difference))
 else:
     print("skipped: needs the fchk file and iodata/qc-grid/gbasis (full environment)")
 """),
@@ -605,20 +636,20 @@ md(r"""
 The white contour, $\rho_e = 10^{-3}$ a.u., is a common definition of the molecular "surface".
 """),
 code(r"""
-if dens is not None:
+if density is not None:
     # electron density in the molecular plane (standard frame: the xz plane)
     x = np.linspace(-4.0, 4.0, 161); z = np.linspace(-4.0, 4.0, 161)
     X, Z = np.meshgrid(x, z)
     plane = np.column_stack([X.ravel(), np.zeros(X.size), Z.ravel()])
-    centre = tot.positions[0]
-    pts = centre + plane @ R_STD                 # standard frame -> lab frame
-    rho = dens.density_at(pts).reshape(X.shape)
-    atoms = (geom.coords - centre) @ R_STD.T
+    centre = total_moments.positions[0]
+    points = centre + plane @ R_STD                 # standard frame -> lab frame
+    rho = density.density_at(points).reshape(X.shape)
+    atom_positions = (molecule.coords - centre) @ R_STD.T
     fig, ax = plt.subplots(figsize=(5.5, 5))
     cs = ax.contourf(X * BOHR_TO_ANGSTROM, Z * BOHR_TO_ANGSTROM, np.log10(np.maximum(rho, 1e-8)),
                      levels=np.arange(-6, 2.5, 0.5), cmap="viridis")
     ax.contour(X * BOHR_TO_ANGSTROM, Z * BOHR_TO_ANGSTROM, rho, levels=[1e-3], colors="w", linewidths=1.5)
-    ax.plot(atoms[:, 0] * BOHR_TO_ANGSTROM, atoms[:, 2] * BOHR_TO_ANGSTROM, "r+", ms=12)
+    ax.plot(atom_positions[:, 0] * BOHR_TO_ANGSTROM, atom_positions[:, 2] * BOHR_TO_ANGSTROM, "r+", ms=12)
     fig.colorbar(cs, label=r"$\log_{10}\,\rho_e$ / a.u.")
     ax.set(xlabel="x / Å", ylabel="z / Å", title="electron density in the molecular plane\n" + r"(white contour: $\rho_e = 10^{-3}$ a.u.)")
     ax.set_aspect("equal"); plt.show()
@@ -683,7 +714,7 @@ horton-part [9] works on the density on a grid (Section 5). Each method is a Pyt
 
 Results: `part.cache["charges"]`, `part.cache["pure_multipoles"]` (Stone's order, nuclear charge included),
 `part.cache["cartesian_multipoles"]`, and the convergence history (`"history_charges"`, `"history_entropies"`).
-`dmtools.horton_driver.partition(dens, method, lmax=..., **kwargs)` makes the same call and passes any extra keyword
+`dmtools.horton_driver.partition(density, method, lmax=..., **kwargs)` makes the same call and passes any extra keyword
 argument (for example `basis_func="slater"`) to the class.
 
 **What the next cell does:** call horton-part directly for MBIS, so you see exactly what goes in and what comes out.
@@ -694,9 +725,9 @@ if COMPUTE:
     import contextlib, io
     from horton_part import MBISWPart
     with contextlib.redirect_stdout(io.StringIO()):            # horton-part is chatty
-        part = MBISWPart(coordinates=dens.coordinates, numbers=dens.numbers,
-                         pseudo_numbers=dens.numbers.astype(float), grid=dens.grid,
-                         moldens=dens.rho, lmax=LMAX, threshold=1e-8, maxiter=1000)
+        part = MBISWPart(coordinates=density.coordinates, numbers=density.numbers,
+                         pseudo_numbers=density.numbers.astype(float), grid=density.grid,
+                         moldens=density.rho, lmax=LMAX, threshold=1e-8, maxiter=1000)
         part.do_all()
     print("charges:", np.round(part.cache["charges"], 5))
     print("pure_multipoles shape:", np.asarray(part.cache["pure_multipoles"]).shape,
@@ -711,13 +742,13 @@ md(r"""
 code(r"""
 models, parts = {}, {}
 for method in METHODS:
-    path = OUT / f"{TAG}_{method}.json"
+    path = RESULTS / f"{TAG}_{method}.json"
     if COMPUTE:
         t0 = time.time()
-        model, part = hd.partition(dens, method, lmax=LMAX)
+        model, part = hd.partition(density, method, lmax=LMAX)
         model.meta.update({"functional": FUNCTIONAL, "basis": BASIS, "grac_shift": GRAC})
         to_json(model, path)
-        write_punch(model, path.with_suffix(".mom"), title=f"{geom.name} {method.upper()}")
+        write_punch(model, path.with_suffix(".mom"), title=f"{molecule.name} {method.upper()}")
         parts[method] = part
         print(f"{method:5s}: {model.meta['niter']} iterations, {time.time() - t0:.1f} s")
     elif path.exists():
@@ -737,14 +768,14 @@ if parts:
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
     for method, part in parts.items():
         try:
-            hc = np.asarray(part.cache["history_charges"]); he = np.asarray(part.cache["history_entropies"])
+            history_charges = np.asarray(part.cache["history_charges"]); history_entropies = np.asarray(part.cache["history_entropies"])
         except Exception:
             continue
-        axes[0].semilogy(np.abs(hc[:, 0] - hc[-1, 0]) + 1e-16, label=method)
-        axes[1].semilogy(np.abs(he - he[-1]) + 1e-16, label=method)
+        axes[0].semilogy(np.abs(history_charges[:, 0] - history_charges[-1, 0]) + 1e-16, label=method)
+        axes[1].semilogy(np.abs(history_entropies - history_entropies[-1]) + 1e-16, label=method)
     axes[0].set(xlabel="iteration", ylabel=r"$|q_O - q_O^{\rm final}|$", title="convergence of the O charge")
     axes[1].set(xlabel="iteration", ylabel="|S - S_final|", title="convergence of the KL entropy")
-    for a in axes: a.legend()
+    for axis_ in axes: axis_.legend()
     plt.tight_layout(); plt.show()
 """),
 md(r"""
@@ -767,13 +798,13 @@ error of each rank. **Why:** this "sum rule" is the best single check that the d
 (right signs, order and normalisation).
 """),
 code(r"""
-com = tot.positions[0]
+com = total_moments.positions[0]
 print("method    sum of q_a     relative error of the summed |Q_l| vs Psi4, l = 1 ... 4")
 for method, model in models.items():
     summed = model.total(com, LMAX).Q[0]
-    rel = [np.linalg.norm(summed[l*l:(l+1)**2] - tot.Q[0, l*l:(l+1)**2]) / np.linalg.norm(tot.Q[0, l*l:(l+1)**2])
+    relative_difference = [np.linalg.norm(summed[l*l:(l+1)**2] - total_moments.Q[0, l*l:(l+1)**2]) / np.linalg.norm(total_moments.Q[0, l*l:(l+1)**2])
            for l in range(1, LMAX + 1)]
-    print(f"{method:6s}  {summed[0]:+.1e}       " + "   ".join(f"{x:.1e}" for x in rel))
+    print(f"{method:6s}  {summed[0]:+.1e}       " + "   ".join(f"{x:.1e}" for x in relative_difference))
 """),
 md(r"""
 **Analysis.** Every method reproduces Psi4's molecular moments to between $10^{-6}$ and $6\times10^{-5}$ (relative), and
@@ -809,24 +840,24 @@ md(r"""
 **Why:** the test is the same; only the weights differ.
 """),
 code(r"""
-becke_path = OUT / f"{TAG}_becke.json"
+becke_path = RESULTS / f"{TAG}_becke.json"
 if COMPUTE:
-    becke, parts["becke_obj"] = hd.partition(dens, "becke", lmax=LMAX)    # kept apart from METHODS
-    to_json(becke, becke_path)
+    becke_model, parts["becke_obj"] = hd.partition(density, "becke", lmax=LMAX)    # kept apart from METHODS
+    to_json(becke_model, becke_path)
 elif (STORED / f"{TAG}_becke.json").exists():
-    becke = from_json(STORED / f"{TAG}_becke.json")
+    becke_model = from_json(STORED / f"{TAG}_becke.json")
 else:
-    becke = None
+    becke_model = None
     print(f"no stored Becke result for {TAG}; run in compute mode, or set XYZ back to h2o_B_s22_2")
 
-if becke is not None:
+if becke_model is not None:
     print("method   q_O      q_H1     q_H2     relative error of summed |Q_l| vs Psi4, l = 1 ... 4")
-    for name, model in [("becke", becke), ("mbis", models["mbis"]), ("lisa", models["lisa"])]:
+    for name, model in [("becke", becke_model), ("mbis", models["mbis"]), ("lisa", models["lisa"])]:
         summed = model.total(com, LMAX).Q[0]
-        rel = [np.linalg.norm(summed[l*l:(l+1)**2] - tot.Q[0, l*l:(l+1)**2]) / np.linalg.norm(tot.Q[0, l*l:(l+1)**2])
+        relative_difference = [np.linalg.norm(summed[l*l:(l+1)**2] - total_moments.Q[0, l*l:(l+1)**2]) / np.linalg.norm(total_moments.Q[0, l*l:(l+1)**2])
                for l in range(1, LMAX + 1)]
-        q = "  ".join(f"{x:+.3f}" for x in model.Q[:3, 0])
-        print(f"{name:6s}  {q}     " + "   ".join(f"{x:.1e}" for x in rel))
+        charges_text = "  ".join(f"{x:+.3f}" for x in model.Q[:3, 0])
+        print(f"{name:6s}  {charges_text}     " + "   ".join(f"{x:.1e}" for x in relative_difference))
 """),
 md(r"""
 **The puzzle.** Becke passes the sum rule as well as MBIS and L-ISA do. Yet it says that oxygen carries about
@@ -846,23 +877,23 @@ together with the density.
 code(r"""
 # Becke weights need only the nuclei; stockholder weights come from the live horton-part object (compute mode)
 # or from the stored pro-atom profiles (precomputed mode), so this cell runs in both modes.
-O, H1 = geom.coords[0], geom.coords[1]
-u = (H1 - O) / np.linalg.norm(H1 - O)
-t = np.linspace(-1.0, 2.5, 500) / BOHR_TO_ANGSTROM            # bohr from O, along O -> H1
-line = O + t[:, None] * u
+O, H1 = molecule.coords[0], molecule.coords[1]
+bond_direction = (H1 - O) / np.linalg.norm(H1 - O)
+distance_from_O = np.linspace(-1.0, 2.5, 500) / BOHR_TO_ANGSTROM            # bohr from O, along O -> H1
+line_points = O + distance_from_O[:, None] * bond_direction
 from dmtools.horton_driver import becke_weights_at, stockholder_weights_from_profiles
-w_becke = becke_weights_at(geom.coords, geom.numbers, line)[:, 1]
+w_becke = becke_weights_at(molecule.coords, molecule.numbers, line_points)[:, 1]
 fig, ax = plt.subplots(figsize=(7.5, 4))
-ax.plot(t * BOHR_TO_ANGSTROM, w_becke, label="Becke: $w_{\\rm H1}$")
-for m, lab in (("mbis", "MBIS"), ("lisa", "L-ISA")):
-    w = (hd.aim_weights_at(parts[m], line) if m in parts else stockholder_weights_from_profiles(models[m], line))[:, 1]
-    ax.plot(t * BOHR_TO_ANGSTROM, w, label=f"{lab}: $w_{{\\rm H1}}$")
+ax.plot(distance_from_O * BOHR_TO_ANGSTROM, w_becke, label="Becke: $w_{\\rm H1}$")
+for method, label in (("mbis", "MBIS"), ("lisa", "L-ISA")):
+    weights = (hd.aim_weights_at(parts[method], line_points) if method in parts else stockholder_weights_from_profiles(models[method], line_points))[:, 1]
+    ax.plot(distance_from_O * BOHR_TO_ANGSTROM, weights, label=f"{label}: $w_{{\\rm H1}}$")
 d_OH = np.linalg.norm(H1 - O) * BOHR_TO_ANGSTROM
 for x in (0, d_OH):
     ax.axvline(x, color="k", lw=0.8)
 ax.set(xlabel="distance from O along the O-H1 bond / Å", ylabel="weight of H1", ylim=(-0.02, 1.02))
-if dens is not None:                                         # the density needs the wavefunction
-    ax2 = ax.twinx(); ax2.semilogy(t * BOHR_TO_ANGSTROM, dens.density_at(line), "k:"); ax2.set_ylabel(r"$\rho_e$ (dotted)")
+if density is not None:                                         # the density needs the wavefunction
+    ax2 = ax.twinx(); ax2.semilogy(distance_from_O * BOHR_TO_ANGSTROM, density.density_at(line_points), "k:"); ax2.set_ylabel(r"$\rho_e$ (dotted)")
 ax.legend(loc="center left"); plt.tight_layout(); plt.show()
 """),
 md(r"""
@@ -877,12 +908,12 @@ each atom with a lopsided, sharp-edged piece of density. Lopsided pieces have la
 """),
 code(r"""
 from matplotlib.ticker import MaxNLocator
-if becke is not None:
+if becke_model is not None:
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True)
     for ax, site in zip(axes, (0, 1)):
-        for k, (name, model) in enumerate([("Becke", becke), ("MBIS", models["mbis"]), ("L-ISA", models["lisa"])]):
+        for k, (name, model) in enumerate([("Becke", becke_model), ("MBIS", models["mbis"]), ("L-ISA", models["lisa"])]):
             ax.bar(np.arange(LMAX + 1) + (k - 1) * 0.27, rank_magnitudes(model.Q[site], LMAX), 0.27, label=name)
-        ax.set(title=f"site {becke.labels[site]}", xlabel="rank $l$", yscale="log")
+        ax.set(title=f"site {becke_model.labels[site]}", xlabel="rank $l$", yscale="log")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[1].legend(); plt.tight_layout(); plt.show()
 """),
@@ -903,17 +934,17 @@ code(r"""
 from dmtools.interaction import interaction_energy
 from dmtools.references import load_sapt
 KJ = 2625.4996394799                                         # kJ/mol per hartree
-sapt = load_sapt(ROOT / f"data/reference/sapt_water_dimer_{CODE}.json")
-dimer = {m: (from_json(STORED / f"h2o_A_s22_2_{CODE}_{m}.json"), from_json(STORED / f"h2o_B_s22_2_{CODE}_{m}.json"))
-         for m in ("becke", "mbis", "lisa")}
+sapt_water = load_sapt(ROOT / f"data/reference/sapt_water_dimer_{CODE}.json")
+dimer_models = {method: (from_json(STORED / f"h2o_A_s22_2_{CODE}_{method}.json"), from_json(STORED / f"h2o_B_s22_2_{CODE}_{method}.json"))
+         for method in ("becke", "mbis", "lisa")}
 fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
 for ax, f in zip(axes, (1.0, 2.0)):
-    i = list(sapt["R_factor"]).index(f)
-    for m, (A, B) in dimer.items():
-        E = [interaction_energy(A, B.translate(sapt["shift_bohr"][i]), lmax=L) * KJ for L in range(LMAX + 1)]
-        ax.plot(range(LMAX + 1), E, "o-", label=m)
-        print(f"f = {f}: {m:5s} E(L = 0..{LMAX}) = " + "  ".join(f"{e:7.2f}" for e in E) + " kJ/mol")
-    ax.axhline(sapt["elst1"][i] * KJ, color="k", ls="--", lw=1,
+    i_scan = list(sapt_water["R_factor"]).index(f)
+    for method, (model_A, model_B) in dimer_models.items():
+        energies = [interaction_energy(model_A, model_B.translate(sapt_water["shift_bohr"][i_scan]), lmax=L) * KJ for L in range(LMAX + 1)]
+        ax.plot(range(LMAX + 1), energies, "o-", label=method)
+        print(f"f = {f}: {method:5s} E(L = 0..{LMAX}) = " + "  ".join(f"{energy:7.2f}" for energy in energies) + " kJ/mol")
+    ax.axhline(sapt_water["elst1"][i_scan] * KJ, color="k", ls="--", lw=1,
                label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
     ax.set(title=f"water dimer, {f} x equilibrium", xlabel="rank $L$ on each site", ylabel="energy / kJ mol$^{-1}$")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True)); ax.legend(fontsize=8)
@@ -941,10 +972,29 @@ code(r"""
 # Your turn (Exercise 8.2)
 """),
 hint(r"""
-Copy the energy cell and change the file stems: `h2o_A_s22_2` → `formamide_A_s22_4`, `h2o_B_s22_2` →
-`formamide_B_s22_4`, and the SAPT file. Use only `f = 1.0`. For the hexadecapoles, loop over the sites and print
-`rank_magnitudes(model.Q[a], 4)[4]` next to `model.labels[a]`.
-"""),
+**What to do.** Repeat the energy cell above for formamide at the equilibrium geometry only ($f = 1$): load the Becke,
+MBIS and L-ISA moments of both monomers, move B to the SAPT(DFT) geometry, and compute the interaction energy for
+$L = 0 \dots 4$. Then, for the Becke model of monomer A, print the size of the hexadecapole ($|Q_4|$) of every atom.
+
+**Useful objects.** `from_json(STORED / f"formamide_A_s22_4_{CODE}_{method}.json")` loads a model (and `_B_` for
+monomer B). `load_sapt(path)` reads a scan: `["R_factor"]` lists $f$, `["shift_bohr"]` the shift of B at each point,
+`["elst1"]` the reference energy (hartree). `interaction_energy(model_A, model_B.translate(shift), lmax=L)` is the
+multipole energy (hartree; multiply by `KJ`). `rank_magnitudes(model.Q[atom], 4)[4]` is $|Q_4|$ of one atom.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+sapt_formamide = load_sapt(ROOT / f"data/reference/sapt_formamide_dimer_{CODE}.json")
+i_eq = list(sapt_formamide["R_factor"]).index(1.0)
+shift_eq = sapt_formamide["shift_bohr"][i_eq]
+for method in ("becke", "mbis", "lisa"):
+    model_A = from_json(STORED / f"formamide_A_s22_4_{CODE}_{method}.json")
+    model_B = from_json(STORED / f"formamide_B_s22_4_{CODE}_{method}.json")
+    energies = [interaction_energy(model_A, model_B.translate(shift_eq), lmax=L) * KJ for L in range(LMAX + 1)]
+    print(method, np.round(energies, 1), "  SAPT(DFT):", round(sapt_formamide["elst1"][i_eq] * KJ, 1))
+    print("   |Q_4| by site:", {label: round(float(rank_magnitudes(model_A.Q[atom], 4)[4]), 2)
+                                for atom, label in enumerate(model_A.labels)})
+```
+""", label="Hint: code"),
 hint(r"""
 For formamide the lesson of the water example is stronger. All three models share the molecular moments, but at the
 equilibrium separation the Becke series has not converged by $L = 4$, and its charges give only a third of the energy.
@@ -969,27 +1019,27 @@ The cyan line is the boundary where the weight equals ½, and the dashed white l
 surface. (Needs the horton-part objects, so compute mode only.)
 """),
 code(r"""
-if parts and dens is not None:
-    show = [m for m in ("mbis", "isa") if m in parts]
+if parts and density is not None:
+    shown_methods = [method for method in ("mbis", "isa") if method in parts]
     x = np.linspace(-3.0, 3.0, 151); z = np.linspace(-3.0, 3.0, 151)
     X, Z = np.meshgrid(x, z)
     plane = np.column_stack([X.ravel(), np.zeros(X.size), Z.ravel()])
-    centre = tot.positions[0]
-    pts = centre + plane @ R_STD
-    rho = dens.density_at(pts).reshape(X.shape)
-    atoms = (geom.coords - centre) @ R_STD.T
-    XA, ZA = X * BOHR_TO_ANGSTROM, Z * BOHR_TO_ANGSTROM
-    fig, axes = plt.subplots(len(show), 2, figsize=(9.5, 4.4 * len(show)), squeeze=False)
-    for row, m in enumerate(show):
-        W = hd.aim_weights_at(parts[m], pts)
-        for col, (a, lab) in enumerate([(0, "O"), (1, "H1")]):
+    centre = total_moments.positions[0]
+    points = centre + plane @ R_STD
+    rho = density.density_at(points).reshape(X.shape)
+    atom_positions = (molecule.coords - centre) @ R_STD.T
+    X_angstrom, Z_angstrom = X * BOHR_TO_ANGSTROM, Z * BOHR_TO_ANGSTROM
+    fig, axes = plt.subplots(len(shown_methods), 2, figsize=(9.5, 4.4 * len(shown_methods)), squeeze=False)
+    for row, method in enumerate(shown_methods):
+        weights = hd.aim_weights_at(parts[method], points)
+        for col, (atom, label) in enumerate([(0, "O"), (1, "H1")]):
             ax = axes[row, col]
-            Wa = W[:, a].reshape(X.shape)
-            cs = ax.contourf(XA, ZA, Wa, levels=np.linspace(0, 1, 11), cmap="magma")
-            ax.contour(XA, ZA, Wa, levels=[0.5], colors="c", linewidths=2)
-            ax.contour(XA, ZA, rho, levels=[1e-3], colors="w", linestyles="--", linewidths=1)
-            ax.plot(atoms[:, 0] * BOHR_TO_ANGSTROM, atoms[:, 2] * BOHR_TO_ANGSTROM, "w+", ms=10)
-            ax.set(title=f"{m.upper()}: $w_{{\\rm {lab}}}(\\mathbf{{r}})$", xlabel="x / Å", ylabel="z / Å")
+            atom_weights = weights[:, atom].reshape(X.shape)
+            cs = ax.contourf(X_angstrom, Z_angstrom, atom_weights, levels=np.linspace(0, 1, 11), cmap="magma")
+            ax.contour(X_angstrom, Z_angstrom, atom_weights, levels=[0.5], colors="c", linewidths=2)
+            ax.contour(X_angstrom, Z_angstrom, rho, levels=[1e-3], colors="w", linestyles="--", linewidths=1)
+            ax.plot(atom_positions[:, 0] * BOHR_TO_ANGSTROM, atom_positions[:, 2] * BOHR_TO_ANGSTROM, "w+", ms=10)
+            ax.set(title=f"{method.upper()}: $w_{{\\rm {label}}}(\\mathbf{{r}})$", xlabel="x / Å", ylabel="z / Å")
             ax.set_aspect("equal")
     fig.colorbar(cs, ax=axes, shrink=0.6, label="weight")
     plt.show()
@@ -997,19 +1047,19 @@ else:
     print("skipped: AIM weights need the horton-part objects (compute mode)")
 """),
 code(r"""
-if parts and dens is not None:
+if parts and density is not None:
     # a cut along the O-H1 bond, extended beyond both atoms
-    O, H1 = geom.coords[0], geom.coords[1]
-    u = (H1 - O) / np.linalg.norm(H1 - O)
-    t = np.linspace(-1.5, 3.0, 400) / BOHR_TO_ANGSTROM        # bohr, measured from O along O->H1
-    line = O + t[:, None] * u
+    O, H1 = molecule.coords[0], molecule.coords[1]
+    bond_direction = (H1 - O) / np.linalg.norm(H1 - O)
+    distance_from_O = np.linspace(-1.5, 3.0, 400) / BOHR_TO_ANGSTROM        # bohr, measured from O along O->H1
+    line_points = O + distance_from_O[:, None] * bond_direction
     fig, ax = plt.subplots(figsize=(7.5, 4))
-    for m, part in parts.items():
-        ax.plot(t * BOHR_TO_ANGSTROM, hd.aim_weights_at(part, line)[:, 1], label=f"{m}: $w_{{\\rm H1}}$")
+    for method, part in parts.items():
+        ax.plot(distance_from_O * BOHR_TO_ANGSTROM, hd.aim_weights_at(part, line_points)[:, 1], label=f"{method}: $w_{{\\rm H1}}$")
     ax.axvline(0, color="k", lw=0.8); ax.axvline(np.linalg.norm(H1 - O) * BOHR_TO_ANGSTROM, color="k", lw=0.8)
     ax.set(xlabel="distance from O along the O-H1 bond / Å", ylabel="weight of H1", ylim=(-0.02, 1.02))
     ax2 = ax.twinx()
-    ax2.semilogy(t * BOHR_TO_ANGSTROM, dens.density_at(line), "k:", label=r"$\rho_e$")
+    ax2.semilogy(distance_from_O * BOHR_TO_ANGSTROM, density.density_at(line_points), "k:", label=r"$\rho_e$")
     ax2.set_ylabel(r"$\rho_e$ / a.u. (dotted)")
     ax.legend(loc="center left", fontsize=8); plt.tight_layout(); plt.show()
 """),
@@ -1019,10 +1069,12 @@ md(r"""
 > Which method gives H the largest domain, and how does that relate to the H charges in the table below?
 """),
 hint(r"""
+**What to do.** Read the answers off the weight plot above; no new code is needed.
+
 Measure the crossover point on the cut and compare it with the O–H bond length (0.96 Å). At any point,
 the atom whose *pro-atom* density is largest takes the biggest share. How many electrons does the H pro-atom hold
 (look at the H charges)? Far from the molecule, which pro-atom density decays more slowly?
-"""),
+""", label="Hint: what to do"),
 md(r"""
 > **Exercise 9.3 (Your turn).** The weight maps above show MBIS and ISA. Make the same maps for **L-ISA and GISA**,
 > and for the oxygen weight only. Which differences do you see, and where are they largest?
@@ -1031,9 +1083,22 @@ code(r"""
 # Your turn (Exercise 9.3)
 """),
 hint(r"""
-Copy the cell that draws the 2D weight maps and change the line `show = [m for m in ("mbis", "isa") if m in parts]`.
-To plot only oxygen, loop over `[(0, "O")]` instead of `[(0, "O"), (1, "H1")]` (and use `plt.subplots(len(show), 1, ...)`).
-"""),
+**What to do.** Copy the cell that draws the 2D weight maps into the cell above, and change two things: the methods
+shown, and the atoms shown (only oxygen). This needs compute mode: the weights come from the live horton-part objects.
+
+**Useful objects.** In that cell, `shown_methods` lists the methods drawn (one row each), and the loop
+`for col, (atom, label) in enumerate([(0, "O"), (1, "H1")])` chooses the atoms (one column each).
+`plt.subplots(rows, columns, ...)` sets the layout.
+""", label="Hint: what to do"),
+hint(r"""
+Change these lines of the copied cell:
+
+```python
+shown_methods = [method for method in ("lisa", "gisa") if method in parts]
+fig, axes = plt.subplots(len(shown_methods), 1, figsize=(5, 4.4 * len(shown_methods)), squeeze=False)
+for col, (atom, label) in enumerate([(0, "O")]):
+```
+""", label="Hint: code"),
 hint(r"""
 The weight maps agree near the nuclei and differ between the atoms and in the outer tail, where the allowed pro-atom
 shapes matter most. These regions hold little charge, so the atomic charges barely notice. Because of the factor $r^l$,
@@ -1061,26 +1126,26 @@ def proatom_data(method):
         return hd.proatom_profiles(parts[method])
     return models[method].meta.get("proatoms") if method in models else None
 
-prof = {m: proatom_data(m) for m in METHODS}
-prof = {m: p for m, p in prof.items() if p is not None}
-if prof:
+proatom_profiles = {method: proatom_data(method) for method in METHODS}
+proatom_profiles = {method: profile for method, profile in proatom_profiles.items() if profile is not None}
+if proatom_profiles:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
-    for ax, (a, lab) in zip(axes, [(0, "O"), (1, "H1")]):
-        for k, (m, p) in enumerate(prof.items()):
-            r = np.array(p["r_bohr"]) * BOHR_TO_ANGSTROM
-            ax.semilogy(r, p["rho"][a], color=f"C{k}", label=f"{m}  (N = {p['populations'][a]:.3f})")
-            if "mbis_shells" in p:                      # MBIS: the individual Slater shells
-                rb = np.array(p["r_bohr"])
-                for N, S in p["mbis_shells"][a]:
-                    ax.semilogy(r, N * S**3 * np.exp(-S * rb) / (8 * np.pi), color=f"C{k}", ls="--", lw=0.9)
-        ax.set(xlabel="distance from the nucleus r / Å", title=f"pro-atom of {lab}", xlim=(0, 4), ylim=(1e-6, 1e3))
+    for ax, (atom, label) in zip(axes, [(0, "O"), (1, "H1")]):
+        for k, (method, profile) in enumerate(proatom_profiles.items()):
+            r = np.array(profile["r_bohr"]) * BOHR_TO_ANGSTROM
+            ax.semilogy(r, profile["rho"][atom], color=f"C{k}", label=f"{method}  (N = {profile['populations'][atom]:.3f})")
+            if "mbis_shells" in profile:                      # MBIS: the individual Slater shells
+                r_bohr = np.array(profile["r_bohr"])
+                for population, exponent in profile["mbis_shells"][atom]:
+                    ax.semilogy(r, population * exponent**3 * np.exp(-exponent * r_bohr) / (8 * np.pi), color=f"C{k}", ls="--", lw=0.9)
+        ax.set(xlabel="distance from the nucleus r / Å", title=f"pro-atom of {label}", xlim=(0, 4), ylim=(1e-6, 1e3))
         ax.legend(fontsize=8)
     axes[0].set_ylabel(r"$\rho^0_a(r)$ / a.u.  (dashed: MBIS shells)")
     plt.tight_layout(); plt.show()
     print("pro-atom populations N_a (and Z_a - q_a from the charges):")
-    for m, p in prof.items():
-        print(f"  {m:5s}  " + "  ".join(f"{l}: {n:.4f} ({z - q:.4f})" for l, n, z, q in
-                                         zip(models[m].labels, p["populations"], geom.numbers, models[m].Q[:, 0])))
+    for method, profile in proatom_profiles.items():
+        print(f"  {method:5s}  " + "  ".join(f"{label}: {population:.4f} ({Z - charge:.4f})" for label, population, Z, charge in
+                                         zip(models[method].labels, profile["populations"], molecule.numbers, models[method].Q[:, 0])))
 else:
     print("skipped: no pro-atom profiles (they need compute mode, or stored results that include them)")
 """),
@@ -1102,10 +1167,24 @@ code(r"""
 # Your turn (Exercise 9.6)
 """),
 hint(r"""
-Use the `prof` dictionary from the previous cell: `r = np.array(prof[m]["r_bohr"])` and `rho = np.array(prof[m]["rho"][0])`
-(atom 0 is O). Plot `4 * np.pi * r**2 * rho` against `r` with `plt.plot`, and integrate it with `np.trapezoid` (or
-`np.trapz` in older numpy). Look for a sharp peak near the nucleus and a broader one further out.
-"""),
+**What to do.** For each method, take the O pro-atom density $\rho^0_{\rm O}(r)$ on its radial grid, multiply it by
+$4\pi r^2$, and plot the result against $r$ on linear axes. Then integrate the curve over $r$ and compare the area with
+the population $N_{\rm O}$ printed above.
+
+**Useful objects.** `proatom_profiles[method]` (from the previous cell) has `"r_bohr"` (the radial grid, bohr) and
+`"rho"` (one density per atom; atom 0 is O). `np.trapezoid(y, x)` integrates (`np.trapz` in older numpy).
+""", label="Hint: what to do"),
+hint(r"""
+```python
+fig, ax = plt.subplots(figsize=(6.5, 4))
+for method, profile in proatom_profiles.items():
+    r = np.array(profile["r_bohr"])
+    radial_distribution = 4 * np.pi * r**2 * np.array(profile["rho"][0])        # atom 0 = O
+    area = np.trapezoid(radial_distribution * r, np.log(r))                    # integrate in ln r (log grid)
+    ax.plot(r * BOHR_TO_ANGSTROM, radial_distribution, label=f"{method}: area = {area:.3f}")
+ax.set(xlabel="r / Å", ylabel=r"$4\pi r^2\rho^0_{\rm O}(r)$ / bohr$^{-1}$", xlim=(0, 2.5)); ax.legend(); plt.show()
+```
+""", label="Hint: code"),
 hint(r"""
 The radial distribution shows the shell structure of the atom, which the logarithmic plot hides. A pro-atom can match
 the density well overall and still distort the core or the tail. The multipole moments hardly feel the core, which
@@ -1118,20 +1197,20 @@ rank, $|Q^a_l| = (\sum_\kappa (Q^a_{l\kappa})^2)^{1/2}$, compared with the singl
 **Why:** $|Q_l|$ does not depend on the orientation of the axes, so it is a fair way to compare ranks and methods.
 """),
 code(r"""
-labels = next(iter(models.values())).labels
-print("method " + "".join(f"{s:>10s}" for s in labels))
+site_labels = next(iter(models.values())).labels
+print("method " + "".join(f"{label:>10s}" for label in site_labels))
 for method, model in models.items():
-    print(f"{method:6s} " + "".join(f"{q:10.4f}" for q in model.Q[:, 0]))
+    print(f"{method:6s} " + "".join(f"{charge:10.4f}" for charge in model.Q[:, 0]))
 
 fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
-w = 0.8 / (len(models) + 1)
+bar_width = 0.8 / (len(models) + 1)
 for ax, site in zip(axes, [0, 1]):
     for k, (method, model) in enumerate(models.items()):
-        ax.bar(np.arange(LMAX + 1) + (k - len(models) / 2) * w, rank_magnitudes(model.Q[site]), width=w, label=method)
-    ax.bar(np.arange(LMAX + 1) + (len(models) / 2) * w, rank_magnitudes(tot.Q[0]), width=w,
+        ax.bar(np.arange(LMAX + 1) + (k - len(models) / 2) * bar_width, rank_magnitudes(model.Q[site]), width=bar_width, label=method)
+    ax.bar(np.arange(LMAX + 1) + (len(models) / 2) * bar_width, rank_magnitudes(total_moments.Q[0]), width=bar_width,
            color="0.75", edgecolor="0.4", hatch="//", label="single-centre (COM)")
     ax.set_yscale("log"); ax.set_xticks(range(LMAX + 1))
-    ax.set(xlabel="rank l", title=f"|Q_l| on {labels[site]}")
+    ax.set(xlabel="rank l", title=f"|Q_l| on {site_labels[site]}")
 axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[1].legend(fontsize=8)
 plt.tight_layout(); plt.show()
 """),
@@ -1149,22 +1228,24 @@ md(r"""
 > convergence of the two expansions (Notebooks 2 and 3)?
 """),
 hint(r"""
+**What to do.** A short written argument, using the bar chart above.
+
 Move one atom's charge $q_a$ from its nucleus to the COM, a distance $d_a$ away, with the shift formula. Its
 rank-$l$ contributions grow like $q_a d_a^{\,l}$. Compare $d_a$ (about 1–2 bohr here) with the size of an atom's
 own density. For convergence, think of the ratio (size of the charge distribution)/(distance to the field point).
-"""),
+""", label="Hint: what to do"),
 md(r"""
 **Basis-space partitioning, for contrast.** Stone's distributed multipole analysis (GDMA) [15] assigns density
 via the basis functions rather than the density itself. The files in `data/examples` contain GDMA and BS-ISA
 (basis-space ISA, from CamCASP) moments for water, at a different geometry and level of theory.
 """),
 code(r"""
-for f in ["h2o_gdma_Z4_L5.mom", "h2o_bsisa_L4.mom"]:
-    m = read_punch(ROOT / "data/examples" / f, lmax=4)
-    masses = np.array([15.9949, 1.00783, 1.00783]); c = masses @ m.positions / masses.sum()
-    t = m.total(c)
-    print(f"{f:22s} charges {np.round(m.Q[:, 0], 4)}   |mu| = {np.linalg.norm(t.Q[0, 1:4]) * EA0_TO_DEBYE:.3f} D"
-          f"   |Q_2| = {rank_magnitudes(t.Q[0])[2]:.4f}")
+for filename in ["h2o_gdma_Z4_L5.mom", "h2o_bsisa_L4.mom"]:
+    model = read_punch(ROOT / "data/examples" / filename, lmax=4)
+    masses = np.array([15.9949, 1.00783, 1.00783]); centre_of_mass = masses @ model.positions / masses.sum()
+    total_about_com = model.total(centre_of_mass)
+    print(f"{filename:22s} charges {np.round(model.Q[:, 0], 4)}   |mu| = {np.linalg.norm(total_about_com.Q[0, 1:4]) * EA0_TO_DEBYE:.3f} D"
+          f"   |Q_2| = {rank_magnitudes(total_about_com.Q[0])[2]:.4f}")
 """),
 md(r"""
 The site charges differ by a factor of two, yet the molecular dipole is identical: different
@@ -1174,10 +1255,12 @@ partitionings, same molecule.
 > you expect from the descriptions in Section 6?
 """),
 hint(r"""
+**What to do.** Compare the charge table above with the BS-ISA charges printed by the cell above; no new code is needed.
+
 BS-ISA is an ISA method whose pro-atoms are expanded in a (large) basis set. Which of the horton-part methods
 is the *unconstrained* ISA, and which restrict the shape of the pro-atoms? Remember that the example files are for
 a slightly different geometry and level of theory, so differences of about 0.01 e are not significant.
-"""),
+""", label="Hint: what to do"),
 md(r"""
 > **Exercise 9.4 (Your turn): where does the dipole come from?** For each method, split the molecular dipole into
 > (a) the part from the atomic **charges**, $\boldsymbol\mu_q = \sum_a q_a (\mathbf R_a - \mathbf R_{\rm COM})$, and (b) the sum of the
@@ -1188,10 +1271,26 @@ code(r"""
 # Your turn (Exercise 9.4)
 """),
 hint(r"""
-`q = model.Q[:, 0]`; `mu_q = q @ (model.positions - com)` (with `com = tot.positions[0]`). The atomic dipoles are the
-rank-1 columns, in the order $(z, x, y)$: `mu_at = model.Q[:, [2, 3, 1]].sum(axis=0)`. The total is
-`tot.Q[0, [2, 3, 1]]`. Multiply by `EA0_TO_DEBYE` for debye. Compare the directions with a dot product.
-"""),
+**What to do.** For each method: (a) multiply each atomic charge by the position of its atom relative to the centre of
+mass and add them up; (b) add up the atomic dipole vectors. Check that (a) + (b) is the Psi4 dipole, print the three
+lengths in debye, and compare the directions of (a) and (b) with a dot product.
+
+**Useful objects.** `models` maps each method to its model; `model.Q[:, 0]` are the charges, `model.positions` the
+nuclei (bohr), and `model.Q[:, [2, 3, 1]]` the atomic dipoles as $(x, y, z)$ (Stone's order is $z, x, y$).
+`total_moments.positions[0]` is the centre of mass, `total_moments.Q[0, [2, 3, 1]]` the Psi4 dipole. `EA0_TO_DEBYE`
+converts to debye.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+com = total_moments.positions[0]
+for method, model in models.items():
+    charge_dipole = model.Q[:, 0] @ (model.positions - com)          # (a)
+    atomic_dipoles = model.Q[:, [2, 3, 1]].sum(axis=0)               # (b)
+    print(method, np.linalg.norm(charge_dipole) * EA0_TO_DEBYE, np.linalg.norm(atomic_dipoles) * EA0_TO_DEBYE,
+          np.linalg.norm(charge_dipole + atomic_dipoles) * EA0_TO_DEBYE)
+print("Psi4:", np.linalg.norm(total_moments.Q[0, [2, 3, 1]]) * EA0_TO_DEBYE)
+```
+""", label="Hint: code"),
 hint(r"""
 The atomic charges alone overshoot the dipole by about 30 % (about 2.4 D, against 1.86 D), and the atomic dipoles,
 pointing the other way, bring it back. How the dipole is shared between charges and atomic dipoles depends on the
@@ -1201,7 +1300,7 @@ of the picture. (Notebook 5, Section 8.4 returns to charge-only models.)
 """, label="Analysis (open after you have tried the exercise)"),
 md(r"""
 > **Exercise 9.5 (Your turn): symmetry as a check of numerical precision.** Rotate the distributed MBIS model into the
-> standard frame (`models["mbis"].rotate(R_STD, center=tot.positions[0])`) and print, for O and for H1, the largest
+> standard frame (`models["mbis"].rotate(R_STD, center=total_moments.positions[0])`) and print, for O and for H1, the largest
 > $|Q^a_{l\kappa}|$ among (i) the $s$ components and (ii) the $c$ components with odd $m$. Which of them should vanish by
 > symmetry *at each site*? Which are zero to $10^{-10}$, and which only to about $10^{-4}$? Why the difference?
 """),
@@ -1209,11 +1308,27 @@ code(r"""
 # Your turn (Exercise 9.5)
 """),
 hint(r"""
-The labels `h.labels(LMAX)` tell you which column is which (`"21s"`, `"33c"`, ...). An atom keeps only the symmetry
-operations that leave *its own position* unchanged: which operations of $C_{2v}$ leave O fixed, and which leave H1 fixed?
-For the numerical part, think about how the integration grid is oriented in the *lab* frame (the S22 dimer frame,
-`geom.coords`) relative to each of the molecule's symmetry elements.
-"""),
+**What to do.** Rotate the MBIS model into the standard frame. Find which columns of the moments are $s$ components and
+which are $c$ components with odd $m$ (from their labels). For O and for H1 print the largest absolute value in each
+group. Then decide which should vanish by symmetry at each site: an atom keeps only the symmetry operations that leave
+*its own position* unchanged. For the numerical part, think about how the integration grid is oriented in the lab frame
+(`molecule.coords`) relative to the molecule's symmetry elements.
+
+**Useful objects.** `models["mbis"].rotate(R_STD, center=total_moments.positions[0])` is the rotated model.
+`harmonics.labels(LMAX)` lists the column labels in order (`"00"`, `"10"`, `"11c"`, `"11s"`, ...): the last character
+is `c` or `s`, and the characters between the first and the last give $m$.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+mbis_std = models["mbis"].rotate(R_STD, center=total_moments.positions[0])
+labels = harmonics.labels(LMAX)
+s_columns = [i for i, lab in enumerate(labels) if lab.endswith("s")]
+odd_c_columns = [i for i, lab in enumerate(labels) if lab.endswith("c") and int(lab[1:-1]) % 2 == 1]
+for atom in (0, 1):
+    print(mbis_std.labels[atom], "max |s|:", np.abs(mbis_std.Q[atom, s_columns]).max(),
+          "  max |odd-m c|:", np.abs(mbis_std.Q[atom, odd_c_columns]).max())
+```
+""", label="Hint: code"),
 hint(r"""
 Symmetry gives a free test of numerical accuracy. Quantities computed analytically (Psi4's total moments) have exact
 zeros. Quantities integrated on a grid (the atomic moments) have zeros only to about $10^{-4}$ wherever the grid does not
@@ -1287,11 +1402,11 @@ model that is able to predict the properties at any geometry.
 """),
 solution("2.2", r"""
 ```python
-g = Geometry.from_xyz(ROOT / "data/xyz/s22/s22_01_ammonia_dimer_A.xyz")
-c = g.coords_angstrom
-print(g.symbols, [np.linalg.norm(c[i] - c[0]) for i in (1, 2, 3)])   # N-H: 1.0125, 1.0125, 1.0142 A
-print(g.center_of_mass() * BOHR_TO_ANGSTROM)                         # [-1.6042, 0.0168, 0.0] A
-print(g.psi4_string())
+ammonia = Geometry.from_xyz(ROOT / "data/xyz/s22/s22_01_ammonia_dimer_A.xyz")
+coords = ammonia.coords_angstrom
+print(ammonia.symbols, [np.linalg.norm(coords[i] - coords[0]) for i in (1, 2, 3)])   # N-H: 1.0125, 1.0125, 1.0142 A
+print(ammonia.center_of_mass() * BOHR_TO_ANGSTROM)                                 # [-1.6042, 0.0168, 0.0] A
+print(ammonia.psi4_string())
 ```
 The three N–H bonds are not quite equal: in the dimer, one H (the third) takes part in the hydrogen bond. As for water,
 the monomer keeps its coordinates in the dimer frame.
@@ -1318,11 +1433,11 @@ out-of-plane lone pairs of O (negative charge along $\pm y$).
 """),
 solution("4.3", r"""
 ```python
-mu = np.array([tot.Q[0, 2], tot.Q[0, 3], tot.Q[0, 1]])              # (mu_x, mu_y, mu_z)
-O, H1, H2 = geom.coords
-c2 = (O - 0.5 * (H1 + H2)); c2 /= np.linalg.norm(c2)                 # C2 axis, from the H atoms towards O
-cosang = mu @ c2 / np.linalg.norm(mu)
-print(np.degrees(np.arccos(cosang)), np.linalg.norm(mu) * EA0_TO_DEBYE)
+dipole_dimer_frame = total_moments.Q[0, [2, 3, 1]]                   # (mu_x, mu_y, mu_z)
+O, H1, H2 = molecule.coords
+c2_axis = O - 0.5 * (H1 + H2); c2_axis /= np.linalg.norm(c2_axis)    # C2 axis, from the H atoms towards O
+cos_angle = dipole_dimer_frame @ c2_axis / np.linalg.norm(dipole_dimer_frame)
+print(np.degrees(np.arccos(cos_angle)), np.linalg.norm(dipole_dimer_frame) * EA0_TO_DEBYE)
 ```
 By symmetry the dipole must lie on the $C_2$ axis, so the angle is $0°$ or $180°$. We find $180°$: $\boldsymbol\mu$
 points from O towards the H atoms. The physicist's dipole points from the negative to the positive end of the molecule,
@@ -1330,14 +1445,16 @@ and here that is from O towards the H atoms ($|\boldsymbol\mu| = 1.859$ D).
 """),
 solution("8.2", r"""
 ```python
-sapt_f = load_sapt(ROOT / f"data/reference/sapt_formamide_dimer_{CODE}.json")
-i = list(sapt_f["R_factor"]).index(1.0)
-for m in ("becke", "mbis", "lisa"):
-    A = from_json(STORED / f"formamide_A_s22_4_{CODE}_{m}.json")
-    B = from_json(STORED / f"formamide_B_s22_4_{CODE}_{m}.json")
-    E = [interaction_energy(A, B.translate(sapt_f["shift_bohr"][i]), lmax=L) * KJ for L in range(5)]
-    print(m, np.round(E, 1))
-    print("   |Q_4| by site:", {lab: round(float(rank_magnitudes(A.Q[a], 4)[4]), 2) for a, lab in enumerate(A.labels)})
+sapt_formamide = load_sapt(ROOT / f"data/reference/sapt_formamide_dimer_{CODE}.json")
+i_eq = list(sapt_formamide["R_factor"]).index(1.0)
+for method in ("becke", "mbis", "lisa"):
+    model_A = from_json(STORED / f"formamide_A_s22_4_{CODE}_{method}.json")
+    model_B = from_json(STORED / f"formamide_B_s22_4_{CODE}_{method}.json")
+    energies = [interaction_energy(model_A, model_B.translate(sapt_formamide["shift_bohr"][i_eq]), lmax=L) * KJ
+                for L in range(5)]
+    print(method, np.round(energies, 1))
+    print("   |Q_4| by site:", {label: round(float(rank_magnitudes(model_A.Q[atom], 4)[4]), 2)
+                                for atom, label in enumerate(model_A.labels)})
 ```
 Becke gives $-21.7, -41.7, -67.6, -85.1, -81.7$ kJ/mol for $L = 0 \dots 4$; MBIS gives
 $-71.0, -67.0, -72.8, -76.9, -78.3$ and L-ISA $-69.7, -66.7, -73.0, -77.8, -78.5$ (SAPT(DFT): $-106.5$). The conclusion is the same, and more striking: the Becke
@@ -1377,7 +1494,7 @@ shells) and GISA (a small Gaussian basis) restrict the pro-atom shapes more.
 The example file is for a slightly different geometry and level of theory, so differences of about 0.01 e are not significant.
 """),
 solution("9.3", r"""
-In the weight-map cell, use `show = [m for m in ("lisa", "gisa") if m in parts]` (and optionally only `[(0, "O")]`).
+In the weight-map cell, use `shown_methods = [method for method in ("lisa", "gisa") if method in parts]` (and optionally only `[(0, "O")]`).
 The maps look very similar near the nuclei and along the bonds, where all methods must give most of the density to the
 nearer atom. The differences are largest in the regions between the atoms and in the outer tail, where the shapes the
 methods allow for the pro-atoms matter most. GISA's small Gaussian basis gives somewhat different boundaries from L-ISA
@@ -1386,10 +1503,11 @@ and ISA. Compare with the O–H cut above, where the same differences appear in 
 solution("9.6", r"""
 ```python
 fig, ax = plt.subplots(figsize=(6.5, 4))
-for m, p in prof.items():
-    r = np.array(p["r_bohr"]); rho = np.array(p["rho"][0])          # atom 0 = O
-    D = 4 * np.pi * r**2 * rho                                       # radial distribution
-    ax.plot(r * BOHR_TO_ANGSTROM, D, label=f"{m}: area = {np.trapezoid(D * r, np.log(r)):.3f}")   # integrate in ln r
+for method, profile in proatom_profiles.items():
+    r = np.array(profile["r_bohr"]); rho = np.array(profile["rho"][0])          # atom 0 = O
+    radial_distribution = 4 * np.pi * r**2 * rho
+    area = np.trapezoid(radial_distribution * r, np.log(r))                    # integrate in ln r
+    ax.plot(r * BOHR_TO_ANGSTROM, radial_distribution, label=f"{method}: area = {area:.3f}")
 ax.set(xlabel="r / Å", ylabel=r"$4\pi r^2\rho^0_{\rm O}(r)$ / bohr$^{-1}$", xlim=(0, 2.5)); ax.legend(); plt.show()
 ```
 A realistic O pro-atom shows **two maxima**: a sharp one close to the nucleus, near 0.07 Å (the 1s "K" shell, about
@@ -1402,17 +1520,16 @@ here). Read the exact peak positions off your own plot: they depend a little on 
 """),
 solution("9.4", r"""
 ```python
-com = tot.positions[0]
-mu_tot = tot.Q[0, [2, 3, 1]]
+com = total_moments.positions[0]
+psi4_dipole = total_moments.Q[0, [2, 3, 1]]
 for method, model in models.items():
-    q = model.Q[:, 0]
-    mu_q = q @ (model.positions - com)                 # charge contribution
-    mu_at = model.Q[:, [2, 3, 1]].sum(axis=0)          # sum of atomic dipoles
-    print(f"{method:5s} |mu_q| = {np.linalg.norm(mu_q) * EA0_TO_DEBYE:.3f} D   "
-          f"|sum mu_a| = {np.linalg.norm(mu_at) * EA0_TO_DEBYE:.3f} D   "
-          f"|mu_q + sum mu_a| = {np.linalg.norm(mu_q + mu_at) * EA0_TO_DEBYE:.3f} D   "
-          f"cos(angle) = {mu_q @ mu_at / np.linalg.norm(mu_q) / np.linalg.norm(mu_at):+.3f}")
-print("Psi4:", np.linalg.norm(mu_tot) * EA0_TO_DEBYE)
+    charge_dipole = model.Q[:, 0] @ (model.positions - com)          # charge contribution
+    atomic_dipoles = model.Q[:, [2, 3, 1]].sum(axis=0)               # sum of atomic dipoles
+    print(f"{method:5s} |mu_q| = {np.linalg.norm(charge_dipole) * EA0_TO_DEBYE:.3f} D   "
+          f"|sum mu_a| = {np.linalg.norm(atomic_dipoles) * EA0_TO_DEBYE:.3f} D   "
+          f"|mu_q + sum mu_a| = {np.linalg.norm(charge_dipole + atomic_dipoles) * EA0_TO_DEBYE:.3f} D   "
+          f"cos(angle) = {charge_dipole @ atomic_dipoles / np.linalg.norm(charge_dipole) / np.linalg.norm(atomic_dipoles):+.3f}")
+print("Psi4:", np.linalg.norm(psi4_dipole) * EA0_TO_DEBYE)
 ```
 For water B, the charges alone give 2.47 D (MBIS), 2.37 (L-ISA), 2.37 (ISA) and 2.42 D (GISA). The atomic
 dipoles give 0.61, 0.51, 0.52 and 0.56 D, pointing the **opposite** way (cos = $-1$). In every case the sum is 1.859 D,
@@ -1424,12 +1541,13 @@ differ from any atoms-in-molecules charges.
 """),
 solution("9.5", r"""
 ```python
-mstd = models["mbis"].rotate(R_STD, center=tot.positions[0])
-labs = h.labels(LMAX)
-s_cols = [i for i, l in enumerate(labs) if l.endswith("s")]
-odd_c = [i for i, l in enumerate(labs) if l.endswith("c") and int(l[1:-1]) % 2 == 1]
-for a in (0, 1):
-    print(mstd.labels[a], "max |s|:", np.abs(mstd.Q[a, s_cols]).max(), " max |odd-m c|:", np.abs(mstd.Q[a, odd_c]).max())
+mbis_std = models["mbis"].rotate(R_STD, center=total_moments.positions[0])
+labels = harmonics.labels(LMAX)
+s_columns = [i for i, lab in enumerate(labels) if lab.endswith("s")]
+odd_c_columns = [i for i, lab in enumerate(labels) if lab.endswith("c") and int(lab[1:-1]) % 2 == 1]
+for atom in (0, 1):
+    print(mbis_std.labels[atom], "max |s|:", np.abs(mbis_std.Q[atom, s_columns]).max(),
+          " max |odd-m c|:", np.abs(mbis_std.Q[atom, odd_c_columns]).max())
 ```
 **Site symmetry.** O lies on both mirror planes and on the $C_2$ axis, so all of $C_{2v}$ leaves it fixed: on O the
 $s$ components (molecular-plane reflection) *and* the odd-$m$ components ($C_2$) must vanish, as for the whole molecule.

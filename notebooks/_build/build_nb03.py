@@ -80,21 +80,21 @@ METHODS = ["mbis", "lisa", "isa", "gisa"]
 DM_METHODS = ["mbis", "lisa"]    # the distributed models followed throughout (Section 9 compares them)
 DM_STYLE = {"mbis": ("C3", "MBIS"), "lisa": ("C4", "L-ISA")}   # colour ("C3" = matplotlib's 4th default colour, red;
                                                                # "C4" = purple) and label of each in the plots
-DM = "mbis"                      # the distributed model used in the cells that show only one; try "lisa"
+DM_METHOD = "mbis"                      # the distributed model used in the cells that show only one; try "lisa"
 # ------------------------------------------------------------------------------
 
 if BASIS == "auto":
     BASIS = stored_basis(ROOT)
 CODE = basis_code(BASIS)         # short tag used in file names, e.g. "avtz"
 REF_DIR = ROOT / ("data/reference" if REFERENCE_SOURCE == "stored" else "data/reference/mine")
-MOM_DIR = ROOT / ("data/precomputed" if MOMENTS_SOURCE == "stored" else "data/moments")
+MOMENTS_DIR = ROOT / ("data/precomputed" if MOMENTS_SOURCE == "stored" else "data/moments")
 # the three dimers: SAPT file stem, monomer file stems, and a label for plots
 SYSTEMS = {
     "water":     {"sapt": "sapt_water_dimer",     "A": "h2o_A_s22_2",       "B": "h2o_B_s22_2",       "label": "(H$_2$O)$_2$ (S22-2)"},
     "formamide": {"sapt": "sapt_formamide_dimer", "A": "formamide_A_s22_4", "B": "formamide_B_s22_4", "label": "(HCONH$_2$)$_2$ (S22-4)"},
     "neon":      {"sapt": "sapt_neon_dimer",      "A": "ne",                "B": "ne",                "label": "Ne$_2$"},
 }
-print(f"references: {REF_DIR.relative_to(ROOT)}   moments: {MOM_DIR.relative_to(ROOT)}   basis: {BASIS}")
+print(f"references: {REF_DIR.relative_to(ROOT)}   moments: {MOMENTS_DIR.relative_to(ROOT)}   basis: {BASIS}")
 """),
 md(r"""
 ### Loading the data, and checking that it belongs together
@@ -110,46 +110,46 @@ mismatch rather than from the model. The `assert` statements stop the notebook i
 code(r"""
 def load_system(name):
     # Load the SAPT(DFT) scan and the monomer models for one dimer, and check they belong together.
-    s = dict(SYSTEMS[name])
-    s["sapt"] = load_sapt(REF_DIR / f"{s['sapt']}_{CODE}.json")
-    meta = s["sapt"]["meta"]
-    s["models"] = {}                                   # kind -> (model of A, model of B)
+    system = dict(SYSTEMS[name])
+    system["sapt"] = load_sapt(REF_DIR / f"{system['sapt']}_{CODE}.json")
+    meta = system["sapt"]["meta"]
+    system["models"] = {}                                   # kind -> (model of A, model of B)
     for kind in ["total"] + METHODS:
-        fa, fb = MOM_DIR / f"{s['A']}_{CODE}_{kind}.json", MOM_DIR / f"{s['B']}_{CODE}_{kind}.json"
-        if fa.exists() and fb.exists():
-            s["models"][kind] = (from_json(fa), from_json(fb))
+        file_A, file_B = MOMENTS_DIR / f"{system['A']}_{CODE}_{kind}.json", MOMENTS_DIR / f"{system['B']}_{CODE}_{kind}.json"
+        if file_A.exists() and file_B.exists():
+            system["models"][kind] = (from_json(file_A), from_json(file_B))
     # provenance checks: same monomer geometries, basis and GRAC shifts as the SAPT reference
-    assert Path(meta["monomer_xyz"]["A"]).stem == s["A"] and Path(meta["monomer_xyz"]["B"]).stem == s["B"]
+    assert Path(meta["monomer_xyz"]["A"]).stem == system["A"] and Path(meta["monomer_xyz"]["B"]).stem == system["B"]
     assert meta["basis"].lower() == BASIS.lower()
-    tA, tB = s["models"]["total"]
-    for t, key in ((tA, "A"), (tB, "B")):
-        if abs(t.meta["grac_shift"] - meta["grac_shift"][key]) > 1e-6:
+    total_A, total_B = system["models"]["total"]
+    for total, key in ((total_A, "A"), (total_B, "B")):
+        if abs(total.meta["grac_shift"] - meta["grac_shift"][key]) > 1e-6:
             print(f"WARNING ({name}): GRAC shift of monomer {key} differs from the SAPT reference")
-    s["R"] = s["sapt"]["R_com_bohr"]                  # COM-COM distance at each scan point (bohr)
-    s["f"] = s["sapt"]["R_factor"]                    # f = R/R_eq (S22x5 definition, see Section 3)
-    s["E1"] = s["sapt"]["elst1"]                      # SAPT(DFT) E(1)elst at each point (hartree)
-    return s
+    system["R"] = system["sapt"]["R_com_bohr"]                  # COM-COM distance at each scan point (bohr)
+    system["f"] = system["sapt"]["R_factor"]                    # f = R/R_eq (S22x5 definition, see Section 3)
+    system["E1"] = system["sapt"]["elst1"]                      # SAPT(DFT) E(1)elst at each point (hartree)
+    return system
 
 
-def scan_energy(s, kind, lmax=LMAX, truncation="per_site", L=None):
+def scan_energy(system, kind, lmax=LMAX, truncation="per_site", L=None):
     # Multipole electrostatic energy (hartree) at every scan point.
     # B.translate(shift) moves every site of B rigidly, exactly as in the SAPT(DFT) run;
     # the moments themselves do not change because B is not rotated.
-    A, B = s["models"][kind]
-    return np.array([interaction_energy(A, B.translate(sh), lmax=lmax, truncation=truncation, L=L)
-                     for sh in s["sapt"]["shift_bohr"]])
+    model_A, model_B = system["models"][kind]
+    return np.array([interaction_energy(model_A, model_B.translate(shift), lmax=lmax, truncation=truncation, L=L)
+                     for shift in system["sapt"]["shift_bohr"]])
 
 
-def at(s, f):
+def scan_index(system, f):
     # index of the scan point closest to f = R/R_eq
-    return int(np.argmin(np.abs(s["f"] - f)))
+    return int(np.argmin(np.abs(system["f"] - f)))
 
 
-data = {name: load_system(name) for name in SYSTEMS}
-for name, s in data.items():
-    m = s["sapt"]["meta"]
-    print(f"{name:9s}: {len(s['f'])} points, R_com {s['R'].min() * BOHR_TO_ANGSTROM:.2f}-{s['R'].max() * BOHR_TO_ANGSTROM:.2f} A; "
-          f"SAPT(DFT) {m['functional']}/{m['basis']}, Psi4 {m['psi4_version']}; models: {', '.join(s['models'])}")
+dimers = {name: load_system(name) for name in SYSTEMS}
+for name, system in dimers.items():
+    meta = system["sapt"]["meta"]
+    print(f"{name:9s}: {len(system['f'])} points, R_com {system['R'].min() * BOHR_TO_ANGSTROM:.2f}-{system['R'].max() * BOHR_TO_ANGSTROM:.2f} A; "
+          f"SAPT(DFT) {meta['functional']}/{meta['basis']}, Psi4 {meta['psi4_version']}; models: {', '.join(system['models'])}")
 """)]
 
 # =============================================================================
@@ -182,7 +182,7 @@ $$U_{qq} = \frac{q_Aq_B}{R},\qquad U_{q\mu} = -\frac{q_A\,\boldsymbol\mu_B\cdot\
 U_{\mu\mu} = \frac{\boldsymbol\mu_A\cdot\boldsymbol\mu_B - 3(\boldsymbol\mu_A\cdot\hat{\mathbf R})(\boldsymbol\mu_B\cdot\hat{\mathbf R})}{R^3}.$$
 
 For **distributed** multipoles the same formula is applied to every pair of sites $a\in A$, $b\in B$, with
-$\mathbf R = \mathbf R_b - \mathbf R_a$, and summed. In `dmtools` this is `interaction_energy(A, B, lmax=...)`.
+$\mathbf R = \mathbf R_b - \mathbf R_a$, and summed. In `dmtools` this is `interaction_energy(model_A, model_B, lmax=...)`.
 
 **Truncation.** We keep all terms with $l_1 \le L$ and $l_2 \le L$ ("per site", the default, $L = 4$). An
 alternative keeps all terms with $l_1 + l_2 \le L$, that is all terms up to $R^{-(L+1)}$ (`truncation="total"`).
@@ -215,34 +215,36 @@ expansion converge before we trust it with real molecules. This is a reminder of
 """),
 code(r"""
 rng = np.random.default_rng(1)                       # fixed seed: everyone gets the same charges
-qA = rng.normal(size=4); qA -= qA.mean()             # four charges summing to zero (a neutral "molecule")
-pA = rng.normal(size=(4, 3)) * 0.7                   # positions around the origin (bohr)
-qB = rng.normal(size=4); qB -= qB.mean()
-Z_B = 8.0                                            # distance between the two expansion centres (bohr)
-pB = rng.normal(size=(4, 3)) * 0.7 + [0.0, 0.0, Z_B]
-exact = point_charge_energy(qA, pA, qB, pB)          # sum_ij qA_i qB_j / r_ij
-rA = np.linalg.norm(pA, axis=1).max()                # radius of the sphere enclosing A's charges
-rB = np.linalg.norm(pB - [0, 0, Z_B], axis=1).max()
-print(f"exact Coulomb energy: {exact:.10f} E_h;   r_A + r_B = {rA + rB:.2f} bohr,  R = {Z_B} bohr")
+charges_A = rng.normal(size=4); charges_A -= charges_A.mean()             # four charges summing to zero (a neutral "molecule")
+positions_A = rng.normal(size=(4, 3)) * 0.7                   # positions around the origin (bohr)
+charges_B = rng.normal(size=4); charges_B -= charges_B.mean()
+separation = 8.0                                            # distance between the two expansion centres (bohr)
+positions_B = rng.normal(size=(4, 3)) * 0.7 + [0.0, 0.0, separation]
+exact_energy = point_charge_energy(charges_A, positions_A, charges_B, positions_B)          # sum_ij qA_i qB_j / r_ij
+radius_A = np.linalg.norm(positions_A, axis=1).max()                # radius of the sphere enclosing A's charges
+radius_B = np.linalg.norm(positions_B - [0, 0, separation], axis=1).max()
+print(f"exact Coulomb energy: {exact_energy:.10f} E_h;   r_A + r_B = {radius_A + radius_B:.2f} bohr,  R = {separation} bohr")
 print(" L   U_mult (single centre)   error")
 for L in range(0, 9):
     # single-centre models: the moments of all four charges about each molecule's centre, up to rank L
-    A = SiteMultipoles(["A"], [[0, 0, 0]], point_charge_moments(qA, pA, [0, 0, 0], L)[None, :], L)
-    B = SiteMultipoles(["B"], [[0, 0, Z_B]], point_charge_moments(qB, pB, [0, 0, Z_B], L)[None, :], L)
-    U = interaction_energy(A, B)
-    print(f"{L:2d}   {U:+.10f}         {U - exact:+.2e}")
+    model_A = SiteMultipoles(["A"], [[0, 0, 0]], point_charge_moments(charges_A, positions_A, [0, 0, 0], L)[None, :], L)
+    model_B = SiteMultipoles(["B"], [[0, 0, separation]], point_charge_moments(charges_B, positions_B, [0, 0, separation], L)[None, :], L)
+    U = interaction_energy(model_A, model_B)
+    print(f"{L:2d}   {U:+.10f}         {U - exact_energy:+.2e}")
 """),
 md(r"""
 **Analysis.** The error falls by roughly the same factor with each rank: the expansion converges geometrically, with a ratio of
 order $(r_A + r_B)/R$.
 
-> **Exercise 2.1 (Your turn).** Change `Z_B` to `3.0` and rerun the cell. What happens to the convergence? Compare
+> **Exercise 2.1 (Your turn).** Change `separation` to `3.0` and rerun the cell. What happens to the convergence? Compare
 > $R$ with $r_A + r_B$ and explain, using what you learned about the sphere of divergence.
 """),
 hint(r"""
-Look at whether the error keeps decreasing as $L$ grows. The printout gives $r_A + r_B$: are the two enclosing
-spheres still separated when $R = 3$ bohr?
-"""),
+**What to do.** In the cell above, change the line `separation = 8.0` to `separation = 3.0` and run the cell again. Watch
+whether the error in the last column keeps decreasing as $L$ grows. The printout also gives $r_A + r_B$, the sum of the
+radii of the spheres enclosing the two sets of charges: compare it with $R$. Are the two spheres still separated when
+$R = 3$ bohr?
+""", label="Hint: what to do"),
 hint(r"""
 Convergence is a matter of geometry. Once the spheres enclosing the two charge distributions overlap, adding ranks no
 longer helps, even though the first terms may still look reasonable. You will meet exactly this with real molecules in
@@ -262,16 +264,16 @@ equilibrium. We plot against the centre-of-mass (COM) distance $R$, which is wha
 """),
 code(r"""
 fig, ax = plt.subplots(figsize=(7, 4))
-for name, s in data.items():
-    ax.plot(s["R"] * BOHR_TO_ANGSTROM, s["E1"] * KJ, "o-", ms=4, label=s["label"])
+for name, system in dimers.items():
+    ax.plot(system["R"] * BOHR_TO_ANGSTROM, system["E1"] * KJ, "o-", ms=4, label=system["label"])
 ax.axhline(0, color="k", lw=0.6)
 ax.set(xlabel="centre-of-mass distance R / Å", ylabel=r"$E^{(1)}_{\rm elst}$ / kJ mol$^{-1}$",
        title="SAPT(DFT) first-order electrostatic energy", ylim=(-130, 5))
 ax.legend(); plt.show()
-for name, s in data.items():
-    i = at(s, 1.0)
-    print(f"{name:9s}  R_eq(COM) = {s['R'][i] * BOHR_TO_ANGSTROM:.3f} A   E1elst(R_eq) = {s['E1'][i] * KJ:9.3f} kJ/mol"
-          f" = {s['E1'][i] * HARTREE_TO_KCALMOL:8.3f} kcal/mol")
+for name, system in dimers.items():
+    i = scan_index(system, 1.0)
+    print(f"{name:9s}  R_eq(COM) = {system['R'][i] * BOHR_TO_ANGSTROM:.3f} A   E1elst(R_eq) = {system['E1'][i] * KJ:9.3f} kJ/mol"
+          f" = {system['E1'][i] * HARTREE_TO_KCALMOL:8.3f} kcal/mol")
 """),
 md(r"""
 **Analysis.** Note the neon dimer: its electrostatic energy is small but **not zero**, and it is attractive. Keep that in mind:
@@ -290,24 +292,24 @@ This checks the whole chain (Psi4 → horton-part → `dmtools`) before we look 
 law $R^{-n}$ is a straight line of slope $-n$; for two dipolar molecules the leading term is dipole–dipole, $n = 3$.
 """),
 code(r"""
-s = data["water"]
-U_sc = scan_energy(s, "total")                     # single-centre, L = 4
-U_dm = scan_energy(s, DM)                          # distributed (DM), L = 4
+system = dimers["water"]
+U_sc = scan_energy(system, "total")                     # single-centre, L = 4
+U_dm = scan_energy(system, DM_METHOD)                          # distributed (DM), L = 4
 fig, ax = plt.subplots(figsize=(6.5, 4.2))
-ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -s["E1"] * KJ, "ko", label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
-ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -U_sc * KJ, "s--", mfc="none", label="single-centre, L = 4")
-ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -U_dm * KJ, "^-", mfc="none", label=f"distributed ({DM_STYLE[DM][1]}), L = 4")
-Rg = np.array([4.0, 6.0])
-ax.loglog(Rg, 8.0 * (Rg / 4.0) ** -3, "k:", label="slope -3")       # a guide to the eye
+ax.loglog(system["R"] * BOHR_TO_ANGSTROM, -system["E1"] * KJ, "ko", label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
+ax.loglog(system["R"] * BOHR_TO_ANGSTROM, -U_sc * KJ, "s--", mfc="none", label="single-centre, L = 4")
+ax.loglog(system["R"] * BOHR_TO_ANGSTROM, -U_dm * KJ, "^-", mfc="none", label=f"distributed ({DM_STYLE[DM_METHOD][1]}), L = 4")
+R_guide = np.array([4.0, 6.0])
+ax.loglog(R_guide, 8.0 * (R_guide / 4.0) ** -3, "k:", label="slope -3")       # a guide to the eye
 ax.set(xlabel="R / Å", ylabel=r"$-E$ / kJ mol$^{-1}$", title="water dimer"); ax.legend(fontsize=8); plt.show()
 
-i = at(s, 2.0)
-A, B = s["models"][DM]
-Er = interaction_by_rank(A, B.translate(s["sapt"]["shift_bohr"][i])) * KJ    # Er[l1, l2], summed over site pairs
-print(f"distributed ({DM_STYLE[DM][1]}) energy at f = 2.0 by total rank l1 + l2 (kJ/mol):")
-for n in range(2 * LMAX + 1):
-    print(f"  l1 + l2 = {n}:  {sum(Er[l1, n - l1] for l1 in range(LMAX + 1) if 0 <= n - l1 <= LMAX):+9.4f}")
-print(f"  sum: {Er.sum():+.4f}    SAPT: {s['E1'][i] * KJ:+.4f}")
+i = scan_index(system, 2.0)
+model_A, model_B = system["models"][DM_METHOD]
+energy_by_rank = interaction_by_rank(model_A, model_B.translate(system["sapt"]["shift_bohr"][i])) * KJ    # Er[l1, l2], summed over site pairs
+print(f"distributed ({DM_STYLE[DM_METHOD][1]}) energy at f = 2.0 by total rank l1 + l2 (kJ/mol):")
+for rank_sum in range(2 * LMAX + 1):
+    print(f"  l1 + l2 = {rank_sum}:  {sum(energy_by_rank[l1, rank_sum - l1] for l1 in range(LMAX + 1) if 0 <= rank_sum - l1 <= LMAX):+9.4f}")
+print(f"  sum: {energy_by_rank.sum():+.4f}    SAPT: {system['E1'][i] * KJ:+.4f}")
 """),
 md(r"""
 **Analysis.** Far apart (beyond about 4 Å) both models lie on the SAPT(DFT) points, along a line of slope $-3$: the $R^{-3}$ law of the
@@ -322,20 +324,39 @@ md(r"""
 > $l_1 + l_2 = 2$ (dipole–dipole). Both add up to the same total. How can that be?
 """),
 hint(r"""
+**What to do.** A short written argument; no code.
+
 Think about what the single-centre dipole is made of: shift the atomic charges and atomic dipoles to the COM
 (Notebook 1, Section 8). Which atomic terms end up in the molecular dipole?
-"""),
+""", label="Hint: what to do"),
 md(r"""
 > **Exercise 4.2 (Your turn).** Make the same rank decomposition at $f = 2$ for the **single-centre** model. In the cell
-> below, use `interaction_by_rank` with the `"total"` models instead of `DM`. Which total ranks are zero, and why?
+> below, use `interaction_by_rank` with the `"total"` models instead of `DM_METHOD`. Which total ranks are zero, and why?
 """),
 code(r"""
 # Your turn (Exercise 4.2): rank decomposition of the single-centre energy at f = 2
 """),
 hint(r"""
-Copy the last part of the previous cell and replace `s["models"][DM]` by `s["models"]["total"]`. The single-centre
-models each have one site, so the sum over site pairs has a single term.
-"""),
+**What to do.** Repeat the rank decomposition of the cell above (the part after the plot) with the single-centre models:
+take the water dimer at $f = 2$, compute the energy for every pair of ranks $(l_1, l_2)$, and add up the terms with the
+same total rank $l_1 + l_2$. Then look at which totals are zero.
+
+**Useful objects.** `dimers["water"]` holds everything for the water dimer: `["models"]["total"]` is the pair of
+single-centre models (A, B), and `["sapt"]["shift_bohr"]` the shift of B at each scan point. `scan_index(system, 2.0)` is
+the index of the scan point $f = 2$. `interaction_by_rank(model_A, model_B)` returns the energy as a matrix
+`[l1, l2]` (hartree).
+""", label="Hint: what to do"),
+hint(r"""
+```python
+system = dimers["water"]
+model_A, model_B = system["models"]["total"]                           # single-centre models
+shift = system["sapt"]["shift_bohr"][scan_index(system, 2.0)]
+energy_by_rank = interaction_by_rank(model_A, model_B.translate(shift)) * KJ
+for rank_sum in range(2 * LMAX + 1):
+    terms = [energy_by_rank[l1, rank_sum - l1] for l1 in range(LMAX + 1) if 0 <= rank_sum - l1 <= LMAX]
+    print(f"l1 + l2 = {rank_sum}: {sum(terms):+9.4f} kJ/mol")
+```
+""", label="Hint: code"),
 hint(r"""
 The single-centre and distributed expansions share out the same long-range energy differently among the ranks. For
 neutral molecules the single-centre series starts at dipole–dipole; the distributed series starts with large
@@ -355,28 +376,28 @@ and where does it fail? Watch three things: how the error changes with $R$, with
 code(r"""
 fig, axes = plt.subplots(2, 2, figsize=(11, 7.5))
 for col, name in enumerate(["water", "formamide"]):
-    s = data[name]
-    x = s["f"]
-    ax, axe = axes[0, col], axes[1, col]              # energies (top) and errors (bottom)
-    ax.plot(x, s["E1"] * KJ, "k-", lw=2.5, label="SAPT(DFT)")
-    for L, ls in zip([2, 4], [":", "--"]):            # single-centre models in blue
-        U = scan_energy(s, "total", lmax=L)
-        ax.plot(x, U * KJ, "C0" + ls, label=f"SC, L={L}")
-        axe.plot(x, (U - s["E1"]) * KJ, "C0" + ls, label=f"SC, L={L}")
-    for L, ls in zip([0, 2, 4], [":", "-.", "-"]):    # the distributed model DM, in its own colour
-        U = scan_energy(s, DM, lmax=L)
-        ax.plot(x, U * KJ, DM_STYLE[DM][0] + ls, label=f"DM ({DM_STYLE[DM][1]}), L={L}")
-        axe.plot(x, (U - s["E1"]) * KJ, DM_STYLE[DM][0] + ls, label=f"DM ({DM_STYLE[DM][1]}), L={L}")
-    for m in DM_METHODS:                               # the other distributed models at L = 4, thin lines
-        if m == DM:
+    system = dimers[name]
+    f_values = system["f"]
+    ax, ax_error = axes[0, col], axes[1, col]              # energies (top) and errors (bottom)
+    ax.plot(f_values, system["E1"] * KJ, "k-", lw=2.5, label="SAPT(DFT)")
+    for L, line_style in zip([2, 4], [":", "--"]):            # single-centre models in blue
+        U = scan_energy(system, "total", lmax=L)
+        ax.plot(f_values, U * KJ, "C0" + line_style, label=f"SC, L={L}")
+        ax_error.plot(f_values, (U - system["E1"]) * KJ, "C0" + line_style, label=f"SC, L={L}")
+    for L, line_style in zip([0, 2, 4], [":", "-.", "-"]):    # the distributed model DM, in its own colour
+        U = scan_energy(system, DM_METHOD, lmax=L)
+        ax.plot(f_values, U * KJ, DM_STYLE[DM_METHOD][0] + line_style, label=f"DM ({DM_STYLE[DM_METHOD][1]}), L={L}")
+        ax_error.plot(f_values, (U - system["E1"]) * KJ, DM_STYLE[DM_METHOD][0] + line_style, label=f"DM ({DM_STYLE[DM_METHOD][1]}), L={L}")
+    for method in DM_METHODS:                               # the other distributed models at L = 4, thin lines
+        if method == DM_METHOD:
             continue
-        U = scan_energy(s, m)
-        ax.plot(x, U * KJ, DM_STYLE[m][0] + "-", lw=1, label=f"DM ({DM_STYLE[m][1]}), L=4")
-        axe.plot(x, (U - s["E1"]) * KJ, DM_STYLE[m][0] + "-", lw=1, label=f"DM ({DM_STYLE[m][1]}), L=4")
-    ax.set(title=s["label"], ylabel=r"$E$ / kJ mol$^{-1}$", ylim=(1.3 * s["E1"].min() * KJ, 5))
-    axe.axhline(0, color="k", lw=0.6)
-    axe.set(xlabel=r"$f = R/R_{\rm eq}$", ylabel=r"$U_{\rm mult} - E^{(1)}_{\rm elst}$ / kJ mol$^{-1}$")
-    axe.set_ylim(-0.5 * abs(s["E1"].min()) * KJ, 0.5 * abs(s["E1"].min()) * KJ)
+        U = scan_energy(system, method)
+        ax.plot(f_values, U * KJ, DM_STYLE[method][0] + "-", lw=1, label=f"DM ({DM_STYLE[method][1]}), L=4")
+        ax_error.plot(f_values, (U - system["E1"]) * KJ, DM_STYLE[method][0] + "-", lw=1, label=f"DM ({DM_STYLE[method][1]}), L=4")
+    ax.set(title=system["label"], ylabel=r"$E$ / kJ mol$^{-1}$", ylim=(1.3 * system["E1"].min() * KJ, 5))
+    ax_error.axhline(0, color="k", lw=0.6)
+    ax_error.set(xlabel=r"$f = R/R_{\rm eq}$", ylabel=r"$U_{\rm mult} - E^{(1)}_{\rm elst}$ / kJ mol$^{-1}$")
+    ax_error.set_ylim(-0.5 * abs(system["E1"].min()) * KJ, 0.5 * abs(system["E1"].min()) * KJ)
 axes[0, 0].legend(fontsize=8); plt.tight_layout(); plt.show()
 """),
 md(r"""
@@ -395,18 +416,18 @@ code(r"""
 print("Energies at the S22 equilibrium geometry (f = 1), kJ/mol")
 print(f"{'model':22s}" + "".join(f"{n:>13s}" for n in ("water", "formamide")))
 rows = [("SAPT(DFT) E1elst", None, None)] + [(f"SC, L={L}", "total", L) for L in (1, 2, 4)] + \
-       [(f"DM {m.upper()}, L={L}", m, L) for m in METHODS for L in (0, 4)]
+       [(f"DM {method.upper()}, L={L}", method, L) for method in METHODS for L in (0, 4)]
 for label, kind, L in rows:
     line = f"{label:22s}"
     for name in ("water", "formamide"):
-        s = data[name]
-        i = at(s, 1.0)
+        system = dimers[name]
+        i = scan_index(system, 1.0)
         if kind is None:
-            e = s["E1"][i]
+            energy = system["E1"][i]
         else:
-            A, B = s["models"][kind]
-            e = interaction_energy(A, B.translate(s["sapt"]["shift_bohr"][i]), lmax=L)
-        line += f"{e * KJ:13.3f}"
+            model_A, model_B = system["models"][kind]
+            energy = interaction_energy(model_A, model_B.translate(system["sapt"]["shift_bohr"][i]), lmax=L)
+        line += f"{energy * KJ:13.3f}"
     print(line)
 """),
 md(r"""
@@ -439,23 +460,23 @@ $(l_1, l_2)$ blocks, and the partial sums over $l_1, l_2 \le L$ give the single-
 **Why:** this is the cheapest way to see what the higher ranks of the single-centre series do.
 """),
 code(r"""
-LSC = 12
+SC_RANK_MAX = 12
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
 for ax, name in zip(axes, ["water", "formamide"]):
-    s = data[name]
-    i = at(s, 1.0); sh = s["sapt"]["shift_bohr"][i]
-    dA, dB = s["models"][DM]
-    cA, cB = s["models"]["total"][0].positions[0], s["models"]["total"][1].positions[0]   # the COMs
-    E = interaction_by_rank(dA.extend(LSC).total(cA, LSC), dB.extend(LSC).total(cB, LSC).translate(sh), lmax=LSC)
-    U_sc = np.array([E[:L + 1, :L + 1].sum() for L in range(LSC + 1)]) * KJ
-    print(f"{name:9s} SC energy, L = 0..{LSC}: " + " ".join(f"{u:7.1f}" for u in U_sc))
-    ax.plot(range(LSC + 1), U_sc, "C0o-", label="single centre, rank $L$")
-    ax.axhline(s["E1"][i] * KJ, color="k", lw=2, label="SAPT(DFT)")
-    ax.axhline(interaction_energy(dA, dB.translate(sh)) * KJ, color="C3", ls="--", label="DM (MBIS), L = 4")
-    lA, lB = s["models"]["lisa"]
-    ax.axhline(interaction_energy(lA, lB.translate(sh)) * KJ, color="C4", ls=":", label="DM (L-ISA), L = 4")
+    system = dimers[name]
+    i = scan_index(system, 1.0); shift = system["sapt"]["shift_bohr"][i]
+    dm_A, dm_B = system["models"][DM_METHOD]
+    com_A, com_B = system["models"]["total"][0].positions[0], system["models"]["total"][1].positions[0]   # the COMs
+    energy_by_rank = interaction_by_rank(dm_A.extend(SC_RANK_MAX).total(com_A, SC_RANK_MAX), dm_B.extend(SC_RANK_MAX).total(com_B, SC_RANK_MAX).translate(shift), lmax=SC_RANK_MAX)
+    U_sc = np.array([energy_by_rank[:L + 1, :L + 1].sum() for L in range(SC_RANK_MAX + 1)]) * KJ
+    print(f"{name:9s} SC energy, L = 0..{SC_RANK_MAX}: " + " ".join(f"{u:7.1f}" for u in U_sc))
+    ax.plot(range(SC_RANK_MAX + 1), U_sc, "C0o-", label="single centre, rank $L$")
+    ax.axhline(system["E1"][i] * KJ, color="k", lw=2, label="SAPT(DFT)")
+    ax.axhline(interaction_energy(dm_A, dm_B.translate(shift)) * KJ, color="C3", ls="--", label="DM (MBIS), L = 4")
+    lisa_A, lisa_B = system["models"]["lisa"]
+    ax.axhline(interaction_energy(lisa_A, lisa_B.translate(shift)) * KJ, color="C4", ls=":", label="DM (L-ISA), L = 4")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set(xlabel="single-centre rank L", ylabel=r"$E$ / kJ mol$^{-1}$", title=f"{s['label']}, f = 1")
+    ax.set(xlabel="single-centre rank L", ylabel=r"$E$ / kJ mol$^{-1}$", title=f"{system['label']}, f = 1")
 axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
 """),
 md(r"""
@@ -472,33 +493,54 @@ md(r"""
 > only atomic charges ($L = 0$)? Is the answer the same for water and formamide?
 """),
 hint(r"""
+**What to do.** Read the table above; no new code is needed.
+
 Compare each with the SAPT(DFT) value in the first row. For formamide, look also at how the SC energy changes from
 $L = 2$ to $L = 4$, and keep that in mind for Section 6.
-"""),
+""", label="Hint: what to do"),
 md(r"""
 > **Exercise 5.2.** How much do the four partitioning methods differ at $L = 4$? And at $L = 0$? What does that tell you
 > about the method dependence of the atomic moments?
 """),
 hint(r"""
+**What to do.** Read the table above; no new code is needed.
+
 Read the spread (largest minus smallest) of the four DM values at $L=0$ and at $L=4$ for each dimer. Different methods
 put different amounts of the molecular charge distribution into the charges and into the higher atomic moments.
-"""),
+""", label="Hint: what to do"),
 md(r"""
-> **Exercise 5.3 (Your turn).** Write your own function `charge_energy(A, B)` that computes the charge–charge energy
-> $\sum_{a\in A}\sum_{b\in B} q_a q_b / r_{ab}$ from two `SiteMultipoles` objects with numpy (the charges are `A.Q[:, 0]`,
-> the positions `A.positions`, in bohr). Check that it equals `interaction_energy(A, B, lmax=0)` for the MBIS water dimer at $f = 1$.
+> **Exercise 5.3 (Your turn).** Write your own function `charge_energy(model_A, model_B)` that computes the charge–charge energy
+> $\sum_{a\in A}\sum_{b\in B} q_a q_b / r_{ab}$ from two `SiteMultipoles` objects with numpy (the charges are `model_A.Q[:, 0]`,
+> the positions `model_A.positions`, in bohr). Check that it equals `interaction_energy(model_A, model_B, lmax=0)` for the MBIS water dimer at $f = 1$.
 """),
 code(r"""
 # Your turn (Exercise 5.3)
-def charge_energy(A, B):
+def charge_energy(model_A, model_B):
     ...
 
 """),
 hint(r"""
-`r_ab = np.linalg.norm(B.positions[None, :, :] - A.positions[:, None, :], axis=2)` gives all site–site distances
-as a matrix. Then use `np.sum(qA[:, None] * qB[None, :] / r_ab)`. Remember to translate B first:
-`B.translate(s["sapt"]["shift_bohr"][i])`.
-"""),
+**What to do.** Inside the function: (1) take the charges of the two models; (2) compute the distance between every site
+of A and every site of B, as a matrix; (3) add up $q_a q_b / r_{ab}$ over all pairs. Then test it on the MBIS water dimer
+at $f = 1$: move B to the scan geometry first, and compare with `interaction_energy(model_A, B_shifted, lmax=0)`.
+
+**Useful objects.** `model.Q[:, 0]` are the charges and `model.positions` the sites (bohr). Broadcasting gives all pairs
+at once: `positions_B[None, :, :] - positions_A[:, None, :]` has shape (sites of A, sites of B, 3).
+`dimers["water"]["models"]["mbis"]` is the pair of models, and `model_B.translate(shift)` moves B.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+def charge_energy(model_A, model_B):
+    charges_A, charges_B = model_A.Q[:, 0], model_B.Q[:, 0]
+    r_ab = np.linalg.norm(model_B.positions[None, :, :] - model_A.positions[:, None, :], axis=2)   # r_ab[a, b]
+    return float(np.sum(charges_A[:, None] * charges_B[None, :] / r_ab))
+
+system = dimers["water"]
+model_A, model_B = system["models"]["mbis"]
+B_shifted = model_B.translate(system["sapt"]["shift_bohr"][scan_index(system, 1.0)])
+print(charge_energy(model_A, B_shifted) * KJ, interaction_energy(model_A, B_shifted, lmax=0) * KJ)
+```
+""", label="Hint: code"),
 hint(r"""
 Writing the charge–charge sum yourself shows what $L = 0$ means: a double loop over the sites with $q_aq_b/R_{ab}$, nothing
 more. Every higher term has the same structure, with the interaction function $T$ in place of $1/R$.
@@ -511,9 +553,23 @@ code(r"""
 # Your turn (Exercise 5.4)
 """),
 hint(r"""
-`interaction_energy(A, B_shifted, truncation="total", L=5)`. The models hold moments up to rank 4, so with
-`truncation="total"` the terms kept are those with $l_1, l_2 \le 4$ and $l_1 + l_2 \le 5$.
-"""),
+**What to do.** For each of the two dimers at $f = 1$, compute the distributed energy twice: with the default truncation
+(rank $L = 4$ on every site) and with `truncation="total", L=5` (every term with $l_1 + l_2 \le 5$). Compare the two.
+
+**Useful objects.** `interaction_energy(model_A, B_shifted, truncation="total", L=5)` uses the other truncation. The
+models hold moments up to rank 4, so with `truncation="total"` the terms kept are those with $l_1, l_2 \le 4$ and
+$l_1 + l_2 \le 5$. The pair of models is `dimers[name]["models"][DM_METHOD]`.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+for name in ("water", "formamide"):
+    system = dimers[name]
+    model_A, model_B = system["models"][DM_METHOD]
+    B_shifted = model_B.translate(system["sapt"]["shift_bohr"][scan_index(system, 1.0)])
+    print(name, interaction_energy(model_A, B_shifted) * KJ,
+          interaction_energy(model_A, B_shifted, truncation="total", L=5) * KJ)
+```
+""", label="Hint: code"),
 hint(r"""
 When an expansion has converged, the way it is truncated hardly matters. When it has not, the truncation scheme
 changes the answer, which is itself a warning sign.
@@ -528,20 +584,20 @@ worse. This tells us whether adding ranks can ever fix the remaining error.
 code(r"""
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
 for ax, name in zip(axes, ["water", "formamide"]):
-    s = data[name]
-    for fval, c in zip([0.9, 1.0, 1.5], ["C3", "C1", "C0"]):
-        i = at(s, fval)
-        sh = s["sapt"]["shift_bohr"][i]
-        def rel_err(kind):
-            A, B = s["models"][kind]
-            U = [interaction_energy(A, B.translate(sh), lmax=L) for L in range(LMAX + 1)]
-            return (np.array(U) - s["E1"][i]) / abs(s["E1"][i])
-        ax.plot(range(LMAX + 1), rel_err("total"), c + "s--", mfc="none", label=f"SC, f={fval}")
-        ax.plot(range(LMAX + 1), rel_err("mbis"), c + "o-", label=f"DM MBIS, f={fval}")
-        ax.plot(range(LMAX + 1), rel_err("lisa"), c + "^:", label=f"DM L-ISA, f={fval}")
+    system = dimers[name]
+    for f_value, colour in zip([0.9, 1.0, 1.5], ["C3", "C1", "C0"]):
+        i = scan_index(system, f_value)
+        shift = system["sapt"]["shift_bohr"][i]
+        def relative_error(kind):
+            model_A, model_B = system["models"][kind]
+            U = [interaction_energy(model_A, model_B.translate(shift), lmax=L) for L in range(LMAX + 1)]
+            return (np.array(U) - system["E1"][i]) / abs(system["E1"][i])
+        ax.plot(range(LMAX + 1), relative_error("total"), colour + "s--", mfc="none", label=f"SC, f={f_value}")
+        ax.plot(range(LMAX + 1), relative_error("mbis"), colour + "o-", label=f"DM MBIS, f={f_value}")
+        ax.plot(range(LMAX + 1), relative_error("lisa"), colour + "^:", label=f"DM L-ISA, f={f_value}")
     ax.axhline(0, color="k", lw=0.6)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))       # ranks are integers
-    ax.set(xlabel="rank L", ylabel=r"$(U_L - E^{(1)}_{\rm elst})/|E^{(1)}_{\rm elst}|$", title=s["label"], ylim=(-1.0, 1.0))
+    ax.set(xlabel="rank L", ylabel=r"$(U_L - E^{(1)}_{\rm elst})/|E^{(1)}_{\rm elst}|$", title=system["label"], ylim=(-1.0, 1.0))
 axes[1].legend(fontsize=7, ncol=2); plt.tight_layout(); plt.show()
 """),
 md(r"""
@@ -552,14 +608,14 @@ range: they converge to the wrong answer. That remaining difference cannot be fi
 **Why:** it shows that the total is a small difference of large site–site terms, which is why the *atomic* moments must be accurate.
 """),
 code(r"""
-s = data["water"]
-i = at(s, 1.0)
-A, B = s["models"][DM]
-P = interaction_by_site_pair(A, B.translate(s["sapt"]["shift_bohr"][i])) * KJ     # P[a, b] in kJ/mol
-print("MBIS, L = 4, kJ/mol      " + "".join(f"{'B:' + b:>10s}" for b in B.labels))
-for a, row in zip(A.labels, P):
-    print(f"{'A:' + a:24s} " + "".join(f"{v:10.3f}" for v in row))
-print(f"sum = {P.sum():.3f} kJ/mol")
+system = dimers["water"]
+i = scan_index(system, 1.0)
+model_A, model_B = system["models"][DM_METHOD]
+energy_by_site_pair = interaction_by_site_pair(model_A, model_B.translate(system["sapt"]["shift_bohr"][i])) * KJ     # P[a, b] in kJ/mol
+print("MBIS, L = 4, kJ/mol      " + "".join(f"{'B:' + label_B:>10s}" for label_B in model_B.labels))
+for label_A, row in zip(model_A.labels, energy_by_site_pair):
+    print(f"{'A:' + label_A:24s} " + "".join(f"{value:10.3f}" for value in row))
+print(f"sum = {energy_by_site_pair.sum():.3f} kJ/mol")
 """),
 md(r"""
 **Analysis.** The site-pair terms are large and of both signs: $+367$ kJ/mol between the two oxygens, about $-150$ to $-270$ between O
@@ -587,32 +643,32 @@ partitioning error here, only the mathematics of the expansion. The series conve
 sites of A and B, with radii $r_A$ and $r_B$ about their COMs, do not overlap, that is if $R > r_A + r_B$.
 """),
 code(r"""
-LBIG = 12                                              # highest single-centre rank to try
+SC_RANK_MAX = 12                                              # highest single-centre rank to try
 fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.2), sharey=True)
 for ax, name in zip(axes, ["formamide", "water"]):
-    s = data[name]
-    dA, dB = s["models"][DM]                       # distributed models (sites at the atoms)
-    cA, cB = s["models"]["total"][0].positions[0], s["models"]["total"][1].positions[0]   # the COMs
-    rA = np.linalg.norm(dA.positions - cA, axis=1).max()   # radius of the sphere enclosing A's sites
-    rB = np.linalg.norm(dB.positions - cB, axis=1).max()
-    scA = dA.extend(LBIG).total(cA, LBIG)              # re-expand the distributed model about the COM
-    scB = dB.extend(LBIG).total(cB, LBIG)
-    print(f"{name}: r_A + r_B = {(rA + rB) * BOHR_TO_ANGSTROM:.2f} A")
-    for fval in (0.8, 1.0, 1.2, 1.5, 2.0):
-        i = at(s, fval)
-        sh = s["sapt"]["shift_bohr"][i]
-        U_dm = interaction_energy(dA, dB.translate(sh))                  # the "exact" energy of this model
-        E = interaction_by_rank(scA, scB.translate(sh), lmax=LBIG)       # E[l1, l2]: compute once ...
-        U_sc = np.array([E[:L + 1, :L + 1].sum() for L in range(LBIG + 1)])   # ... then partial sums for each L
-        Rf = s["R"][i]
-        tag = "converges" if Rf > rA + rB else "diverges"
-        ax.semilogy(range(LBIG + 1), np.abs(U_sc - U_dm) * KJ + 1e-6, "o-", ms=4,
-                    label=f"f={fval}: R = {Rf * BOHR_TO_ANGSTROM:.2f} Å ({tag})")
-        if fval in (0.8, 1.0, 1.5):
-            print(f"  f = {fval}: U_DM = {U_dm * KJ:8.1f};  U_SC(L = 4, 8, 12) = "
+    system = dimers[name]
+    dm_A, dm_B = system["models"][DM_METHOD]                       # distributed models (sites at the atoms)
+    com_A, com_B = system["models"]["total"][0].positions[0], system["models"]["total"][1].positions[0]   # the COMs
+    radius_A = np.linalg.norm(dm_A.positions - com_A, axis=1).max()   # radius of the sphere enclosing A's sites
+    radius_B = np.linalg.norm(dm_B.positions - com_B, axis=1).max()
+    sc_A = dm_A.extend(SC_RANK_MAX).total(com_A, SC_RANK_MAX)              # re-expand the distributed model about the COM
+    sc_B = dm_B.extend(SC_RANK_MAX).total(com_B, SC_RANK_MAX)
+    print(f"{name}: r_A + r_B = {(radius_A + radius_B) * BOHR_TO_ANGSTROM:.2f} A")
+    for f_value in (0.8, 1.0, 1.2, 1.5, 2.0):
+        i = scan_index(system, f_value)
+        shift = system["sapt"]["shift_bohr"][i]
+        U_dm = interaction_energy(dm_A, dm_B.translate(shift))                  # the "exact" energy of this model
+        energy_by_rank = interaction_by_rank(sc_A, sc_B.translate(shift), lmax=SC_RANK_MAX)       # E[l1, l2]: compute once ...
+        U_sc = np.array([energy_by_rank[:L + 1, :L + 1].sum() for L in range(SC_RANK_MAX + 1)])   # ... then partial sums for each L
+        R_scan = system["R"][i]
+        convergence = "converges" if R_scan > radius_A + radius_B else "diverges"
+        ax.semilogy(range(SC_RANK_MAX + 1), np.abs(U_sc - U_dm) * KJ + 1e-6, "o-", ms=4,
+                    label=f"f={f_value}: R = {R_scan * BOHR_TO_ANGSTROM:.2f} Å ({convergence})")
+        if f_value in (0.8, 1.0, 1.5):
+            print(f"  f = {f_value}: U_DM = {U_dm * KJ:8.1f};  U_SC(L = 4, 8, 12) = "
                   + ", ".join(f"{U_sc[L] * KJ:9.1f}" for L in (4, 8, 12)) + "  kJ/mol")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set(xlabel="single-centre rank L", title=f"{s['label']}:  $r_A + r_B$ = {(rA + rB) * BOHR_TO_ANGSTROM:.2f} Å")
+    ax.set(xlabel="single-centre rank L", title=f"{system['label']}:  $r_A + r_B$ = {(radius_A + radius_B) * BOHR_TO_ANGSTROM:.2f} Å")
     ax.legend(fontsize=8)
 axes[0].set_ylabel(r"$|U_{\rm SC}(L) - U_{\rm DM}|$ / kJ mol$^{-1}$")
 plt.tight_layout(); plt.show()
@@ -638,9 +694,11 @@ adding terms.
 > $f = 0.8$? What would happen for a larger molecule, for example benzene?
 """),
 hint(r"""
+**What to do.** A short estimate with pencil and paper, using the numbers printed above.
+
 Compare $R$ at $f = 0.8$ with $r_A + r_B$ for water, printed above. For benzene, estimate the distance of the H atoms
 from the ring centre (C–C 1.39 Å, C–H 1.09 Å), and compare $2r$ with typical intermolecular distances (3.5–5 Å).
-"""),
+""", label="Hint: what to do"),
 md(r"""
 > **Exercise 6.2 (Your turn).** Repeat the analysis with a different partitioning method (for example `"gisa"`), or with
 > $L$ up to 16. Does the divergence depend on the method? Why or why not?
@@ -649,9 +707,21 @@ code(r"""
 # Your turn (Exercise 6.2)
 """),
 hint(r"""
-Copy the cell above and change `DM` to another method (and `LBIG` if you like). Ask whether the *convergence
-criterion* $R > r_A + r_B$ depends on the method.
-"""),
+**What to do.** Copy the cell above into the cell below and run it with another distributed model (and, if you like, a
+higher maximum rank). Then ask whether the *convergence criterion* $R > r_A + r_B$ depends on the method.
+
+**Useful objects.** In the copied cell, the distributed model is chosen by `DM_METHOD` (in
+`system["models"][DM_METHOD]`) and the highest single-centre rank by `SC_RANK_MAX`. Set them at the top of the copied
+cell, e.g. `DM_METHOD = "gisa"` (remember to set it back afterwards: other cells use it too).
+""", label="Hint: what to do"),
+hint(r"""
+At the top of the copied cell:
+
+```python
+DM_METHOD = "gisa"          # any of METHODS
+SC_RANK_MAX = 16
+```
+""", label="Hint: code"),
 hint(r"""
 Whether the expansion converges is decided by the positions of the sites, not by the partitioning method. The method
 changes the size of the terms, not the radius of convergence.
@@ -677,14 +747,14 @@ md(r"""
 halves of the argument: are the moments really zero, and is the energy?
 """),
 code(r"""
-s = data["neon"]
-A, B = s["models"]["mbis"]                       # only MBIS is stored for neon (any partitioning of an atom is the atom)
-print(f"largest |Q_lk| of the Ne atom (MBIS, l <= 4): {np.abs(A.Q).max():.1e} e a0^l")
+system = dimers["neon"]
+model_A, model_B = system["models"]["mbis"]                       # only MBIS is stored for neon (any partitioning of an atom is the atom)
+print(f"largest |Q_lk| of the Ne atom (MBIS, l <= 4): {np.abs(model_A.Q).max():.1e} e a0^l")
 print(" f      R/Å     E1elst (SAPT(DFT)) / kJ/mol     U_mult (L = 4) / kJ/mol")
-for fval in (0.8, 0.9, 1.0, 1.2, 1.5):
-    i = at(s, fval)
-    U = interaction_energy(A, B.translate(s["sapt"]["shift_bohr"][i]))
-    print(f"{fval:4.2f}  {s['R'][i] * BOHR_TO_ANGSTROM:6.3f}   {s['E1'][i] * KJ:14.4f}               {U * KJ:12.1e}")
+for f_value in (0.8, 0.9, 1.0, 1.2, 1.5):
+    i = scan_index(system, f_value)
+    U = interaction_energy(model_A, model_B.translate(system["sapt"]["shift_bohr"][i]))
+    print(f"{f_value:4.2f}  {system['R'][i] * BOHR_TO_ANGSTROM:6.3f}   {system['E1'][i] * KJ:14.4f}               {U * KJ:12.1e}")
 """),
 md(r"""
 **The puzzle.** The moments are zero (to the precision of the integration grid), but the electrostatic energy is not:
@@ -722,15 +792,15 @@ def E1_HH(R):
     # exact first-order electrostatic energy of two ground-state H atoms (hartree; R in bohr)
     return np.exp(-2 * R) * (1 / R + 5 / 8 - 3 * R / 4 - R**2 / 6)
 
-R0 = brentq(E1_HH, 0.5, 3.0)                       # the zero crossing
+R_zero = brentq(E1_HH, 0.5, 3.0)                       # the zero crossing
 R = np.linspace(0.4, 5.0, 400)
 fig, ax = plt.subplots(figsize=(7, 3.8))
-ax.plot(R, E1_HH(R) * KJ); ax.axhline(0, color="k", lw=0.6); ax.axvline(R0, color="C3", ls=":")
+ax.plot(R, E1_HH(R) * KJ); ax.axhline(0, color="k", lw=0.6); ax.axvline(R_zero, color="C3", ls=":")
 ax.set(xlabel="R / bohr", ylabel=r"$E^{(1)}_{\rm elst}$ / kJ mol$^{-1}$", ylim=(-60, 80), title="two H atoms")
 plt.show()
-k = np.argmin(E1_HH(R))
-print(f"E1elst changes sign at R = {R0:.3f} bohr = {R0 * BOHR_TO_ANGSTROM:.3f} Å; "
-      f"most attractive: {E1_HH(R[k]) * KJ:.1f} kJ/mol at R = {R[k]:.2f} bohr")
+i_min = np.argmin(E1_HH(R))
+print(f"E1elst changes sign at R = {R_zero:.3f} bohr = {R_zero * BOHR_TO_ANGSTROM:.3f} Å; "
+      f"most attractive: {E1_HH(R[i_min]) * KJ:.1f} kJ/mol at R = {R[i_min]:.2f} bohr")
 """),
 md(r"""
 **The puzzle.** Attractive at large $R$, as for neon, but **repulsive** inside $R = 1.38$ bohr (0.73 Å), and strongly
@@ -753,41 +823,41 @@ but a physical effect the multipole model cannot describe. Its sign, size and ra
 on a semilogarithmic plot means exponential decay, $E_{\rm pen} \propto e^{-\beta R}$.
 """),
 code(r"""
-grac = load_grac_cache(ROOT / "data/reference/grac_shifts.json")
+grac_cache = load_grac_cache(ROOT / "data/reference/grac_shifts.json")
 def ionisation_potential(molecule):
     # the Delta-SCF ionisation potential stored with the GRAC shift (hartree)
-    for v in grac.values():
-        if v["molecule"] == molecule and v["basis"].lower() == BASIS.lower():
-            return v["IP"]
+    for entry in grac_cache.values():
+        if entry["molecule"] == molecule and entry["basis"].lower() == BASIS.lower():
+            return entry["IP"]
     return np.nan
 
 fig, ax = plt.subplots(figsize=(7.5, 4.5))
 fits = {}
 for name in ("water", "formamide", "neon"):
-    s = data[name]
-    R = s["R"]
+    system = dimers[name]
+    R = system["R"]
     for method, marker in (("mbis", "o"), ("lisa", "^")):
-        if method not in s["models"]:                # neon: one atom, MBIS only (every partitioning is the atom)
+        if method not in system["models"]:                # neon: one atom, MBIS only (every partitioning is the atom)
             continue
-        Epen = s["E1"] - scan_energy(s, method)
-        ok = (s["f"] >= 1.0) & (s["f"] <= 1.75) & (np.abs(Epen) > 1e-7)      # fitting window
-        slope, icpt = np.polyfit(R[ok], np.log(np.abs(Epen[ok])), 1)          # ln|E_pen| = icpt + slope * R
+        E_pen = system["E1"] - scan_energy(system, method)
+        in_window = (system["f"] >= 1.0) & (system["f"] <= 1.75) & (np.abs(E_pen) > 1e-7)      # fitting window
+        slope, intercept = np.polyfit(R[in_window], np.log(np.abs(E_pen[in_window])), 1)          # ln|E_pen| = icpt + slope * R
         fits[name, method] = -slope
         if method == "mbis":
-            line = ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(Epen) * KJ, marker, label=s["label"])[0]
-            ax.semilogy(R[ok] * BOHR_TO_ANGSTROM, np.exp(icpt + slope * R[ok]) * KJ, "-", color=line.get_color(), lw=1)
+            line = ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(E_pen) * KJ, marker, label=system["label"])[0]
+            ax.semilogy(R[in_window] * BOHR_TO_ANGSTROM, np.exp(intercept + slope * R[in_window]) * KJ, "-", color=line.get_color(), lw=1)
         else:
-            ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(Epen) * KJ, marker, mfc="none", color=line.get_color(), ms=7)
+            ax.semilogy(R * BOHR_TO_ANGSTROM, np.abs(E_pen) * KJ, marker, mfc="none", color=line.get_color(), ms=7)
 ax.set(xlabel="R / Å", ylabel=r"$|E_{\rm pen}|$ / kJ mol$^{-1}$",
        title=r"penetration energy $E^{(1)}_{\rm elst} - U^{\rm DM}_{L=4}$ (filled: MBIS; open: L-ISA)")
 ax.legend(); plt.show()
 
 for (name, method), beta in fits.items():
-    s = data[name]
-    I = ionisation_potential(s["A"])
-    i = at(s, 1.0)
-    Epen = (s["E1"] - scan_energy(s, method))[i]
-    print(f"{name:9s} {method:4s}: E_pen(R_eq) = {Epen * KJ:8.3f} kJ/mol ({100 * Epen / s['E1'][i]:5.1f}% of E1elst);"
+    system = dimers[name]
+    I = ionisation_potential(system["A"])
+    i = scan_index(system, 1.0)
+    E_pen = (system["E1"] - scan_energy(system, method))[i]
+    print(f"{name:9s} {method:4s}: E_pen(R_eq) = {E_pen * KJ:8.3f} kJ/mol ({100 * E_pen / system['E1'][i]:5.1f}% of E1elst);"
           f"  fitted beta = {beta:.2f} bohr^-1;  2*sqrt(2I) = {2 * np.sqrt(2 * I):.2f} bohr^-1")
 """),
 md(r"""
@@ -817,9 +887,27 @@ code(r"""
 # Your turn (Exercise 7.1)
 """),
 hint(r"""
-Loop over `METHODS` and over the three values of $f$; for each, `E_pen = s["E1"][i] - interaction_energy(A, B.translate(sh))`.
-For the second question, remember that all methods agree at long range, but at short range they cannot all be "right".
-"""),
+**What to do.** For water and formamide, for each of the four partitioning methods and for $f$ = 0.9, 1.0 and 1.2,
+compute $E_{\rm pen} = E^{(1)}_{\rm elst} - U_4$ and print one row per method. Then compare the rows.
+
+**Useful objects.** `METHODS` lists the methods. For a dimer, `system = dimers[name]`: `system["E1"][i]` is
+$E^{(1)}_{\rm elst}$ at scan point `i` (hartree), `system["models"][method]` the pair of models,
+`system["sapt"]["shift_bohr"][i]` the shift of B, and `scan_index(system, f)` the index of the point nearest $f$.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+for name in ("water", "formamide"):
+    system = dimers[name]
+    for f in (0.9, 1.0, 1.2):
+        i = scan_index(system, f)
+        shift = system["sapt"]["shift_bohr"][i]
+        row = []
+        for method in METHODS:
+            model_A, model_B = system["models"][method]
+            row.append((system["E1"][i] - interaction_energy(model_A, model_B.translate(shift))) * KJ)
+        print(name, f, {method: round(float(e), 2) for method, e in zip(METHODS, row)})
+```
+""", label="Hint: code"),
 hint(r"""
 The penetration energy is defined relative to a model, so its value depends a little on the partitioning. Its size,
 about a quarter of $E^{(1)}_{\rm elst}$ at equilibrium, its sign and its exponential decay are properties of the
@@ -836,11 +924,36 @@ code(r"""
 # Your turn (Exercise 7.2)
 """),
 hint(r"""
-Make grids `d = np.linspace(1e-6, 15, 3000)` and `c = np.linspace(-1, 1, 801)` (for $\cos\theta$), use
-`dd, cc = np.meshgrid(d, c, indexing="ij")`, evaluate the integrand $\rho^e_A(r_A)\,V_B(d)\,2\pi d^2$ on the grid, and
-integrate twice with `np.trapezoid` (older numpy: `np.trapz`). $V_B$ has a $1/d$ singularity at nucleus B; the factor
-$d^2$ of the volume element cancels it only if the coordinates are centred on B.
-"""),
+**What to do.** Do the volume integral numerically on a 2D grid in $(d, \cos\theta)$ about nucleus B (the integral over
+the azimuth gives $2\pi$). For each separation $R$: (1) compute the distance $r_A$ of every grid point from nucleus A;
+(2) evaluate the integrand $\rho^e_A(r_A)\,V_B(d)\,2\pi d^2$; (3) integrate over $\cos\theta$ and then over $d$ with the
+trapezoidal rule. The electron term is minus this integral; the nuclear term is $Z_A V_B(R) = V_B(R)$. Plot both and their
+sum, and compare the sum with `E1_HH(R)`. Then try the grid centred on A.
+
+**Useful objects.** `np.meshgrid(d, cos_theta, indexing="ij")` makes the 2D grids. `np.trapezoid(y, x, axis=...)`
+integrates along one axis (`np.trapz` in older numpy). `E1_HH(R)` is the exact formula (hartree). $V_B$ has a $1/d$
+singularity at nucleus B; the factor $d^2$ of the volume element cancels it only if the coordinates are centred on B.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+def V_H(d):
+    return (1 + 1 / d) * np.exp(-2 * d)
+
+trapezoid = getattr(np, "trapezoid", None) or np.trapz
+d = np.linspace(1e-6, 15, 3000)                  # distance from nucleus B, bohr
+cos_theta = np.linspace(-1, 1, 801)
+d_grid, cos_grid = np.meshgrid(d, cos_theta, indexing="ij")
+separations = np.linspace(0.5, 4, 15)
+nuclear_term, electron_term = [], []
+for R in separations:
+    r_A = np.sqrt(d_grid**2 + R**2 - 2 * d_grid * R * cos_grid)          # distance from nucleus A
+    integrand = (np.exp(-2 * r_A) / np.pi) * V_H(d_grid) * 2 * np.pi * d_grid**2
+    nuclear_term.append(V_H(R))
+    electron_term.append(-trapezoid(trapezoid(integrand, cos_theta, axis=1), d))
+total = np.array(nuclear_term) + np.array(electron_term)
+print("largest difference from the formula:", np.max(np.abs(total - E1_HH(separations))), "hartree")
+```
+""", label="Hint: code"),
 hint(r"""
 For two hydrogen atoms the multipole energy is zero at every distance, so $E^{(1)}_{\rm elst}$ is all penetration. The
 nuclear term wins at very short range and the electron term at intermediate range. Numerically, the choice of
@@ -851,8 +964,10 @@ md(r"""
 > How does $\beta$ change for each dimer? Why does the basis set matter most for neon?
 """),
 hint(r"""
+**What to do.** Change `BASIS` in the set-up cell, rerun the notebook down to the fit, and compare the printed $\beta$ values with those for aug-cc-pVTZ.
+
 Diffuse basis functions control the density tail, and the penetration energy at long range samples the tails only.
-""")]
+""", label="Hint: what to do")]
 
 # =============================================================================
 cells += [md(r"""
@@ -861,35 +976,35 @@ cells += [md(r"""
 **What:** a four-panel summary for the water dimer. **Why:** one figure that collects the main messages.
 """),
 code(r"""
-s = data["water"]
+system = dimers["water"]
 fig, axes = plt.subplots(2, 2, figsize=(11, 7.5))
-x = s["f"]
-U4 = {m: scan_energy(s, m) for m in DM_METHODS}; Usc = scan_energy(s, "total")
+f_values = system["f"]
+U4_by_method = {method: scan_energy(system, method) for method in DM_METHODS}; U4_single_centre = scan_energy(system, "total")
 ax = axes[0, 0]
-ax.plot(x, s["E1"] * KJ, "k-", lw=2.5, label="SAPT(DFT)"); ax.plot(x, Usc * KJ, "C0--", label="SC, L=4")
-for m in DM_METHODS:
-    ax.plot(x, U4[m] * KJ, DM_STYLE[m][0] + "-", label=f"DM ({DM_STYLE[m][1]}), L=4")
+ax.plot(f_values, system["E1"] * KJ, "k-", lw=2.5, label="SAPT(DFT)"); ax.plot(f_values, U4_single_centre * KJ, "C0--", label="SC, L=4")
+for method in DM_METHODS:
+    ax.plot(f_values, U4_by_method[method] * KJ, DM_STYLE[method][0] + "-", label=f"DM ({DM_STYLE[method][1]}), L=4")
 ax.set(title="(a) energies", ylabel="kJ/mol"); ax.legend()
 ax = axes[0, 1]
-ax.plot(x, (Usc - s["E1"]) * KJ, "C0--", label="SC, L=4")
-for m in DM_METHODS:
-    ax.plot(x, (U4[m] - s["E1"]) * KJ, DM_STYLE[m][0] + "-", label=f"DM ({DM_STYLE[m][1]}), L=4")
+ax.plot(f_values, (U4_single_centre - system["E1"]) * KJ, "C0--", label="SC, L=4")
+for method in DM_METHODS:
+    ax.plot(f_values, (U4_by_method[method] - system["E1"]) * KJ, DM_STYLE[method][0] + "-", label=f"DM ({DM_STYLE[method][1]}), L=4")
 ax.axhline(0, color="k", lw=0.6); ax.set(title=r"(b) $U - E^{(1)}_{\rm elst}$", ylabel="kJ/mol"); ax.legend()
 ax = axes[1, 0]
-i = at(s, 1.0); sh = s["sapt"]["shift_bohr"][i]
-for kind, c, lab in [("total", "C0", "SC")] + [(m, DM_STYLE[m][0], f"DM ({DM_STYLE[m][1]})") for m in DM_METHODS]:
-    A, B = s["models"][kind]
-    ax.plot(range(LMAX + 1), [interaction_energy(A, B.translate(sh), lmax=L) * KJ for L in range(LMAX + 1)], c + "o-",
-            label=lab)
-ax.axhline(s["E1"][i] * KJ, color="k", lw=2, label="SAPT(DFT)")
+i = scan_index(system, 1.0); shift = system["sapt"]["shift_bohr"][i]
+for kind, colour, label in [("total", "C0", "SC")] + [(method, DM_STYLE[method][0], f"DM ({DM_STYLE[method][1]})") for method in DM_METHODS]:
+    model_A, model_B = system["models"][kind]
+    ax.plot(range(LMAX + 1), [interaction_energy(model_A, model_B.translate(shift), lmax=L) * KJ for L in range(LMAX + 1)], colour + "o-",
+            label=label)
+ax.axhline(system["E1"][i] * KJ, color="k", lw=2, label="SAPT(DFT)")
 ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 ax.set(title="(c) rank convergence at f = 1", xlabel="rank L", ylabel="kJ/mol"); ax.legend()
 ax = axes[1, 1]
-for m in DM_METHODS:
-    ax.semilogy(s["R"] * BOHR_TO_ANGSTROM, np.abs(s["E1"] - U4[m]) * KJ, DM_STYLE[m][0] + "o", mfc="none" if m == "lisa" else None,
-                label=DM_STYLE[m][1])
+for method in DM_METHODS:
+    ax.semilogy(system["R"] * BOHR_TO_ANGSTROM, np.abs(system["E1"] - U4_by_method[method]) * KJ, DM_STYLE[method][0] + "o", mfc="none" if method == "lisa" else None,
+                label=DM_STYLE[method][1])
 ax.set(title=r"(d) $|E_{\rm pen}|$", xlabel="R / Å", ylabel="kJ/mol"); ax.legend()
-for a in axes[0]: a.set_xlabel(r"$f = R/R_{\rm eq}$")
+for axis_ in axes[0]: axis_.set_xlabel(r"$f = R/R_{\rm eq}$")
 plt.suptitle("Water dimer: what multipole models get right and wrong"); plt.tight_layout(); plt.show()
 """),
 md(r"""
@@ -945,35 +1060,35 @@ decay like $R^{-(n+1)}$. A well-converged model has small increments for large $
 term by term, rather than only through the partial sums.
 """),
 code(r"""
-CMP = ["mbis", "lisa", "isa"]                              # ISA is the unconstrained reference for L-ISA
-CMP_STYLE = {"mbis": ("C3", "o", "MBIS"), "lisa": ("C4", "^", "L-ISA"), "isa": ("C2", "s", "ISA")}
+COMPARED_METHODS = ["mbis", "lisa", "isa"]                              # ISA is the unconstrained reference for L-ISA
+COMPARED_STYLE = {"mbis": ("C3", "o", "MBIS"), "lisa": ("C4", "^", "L-ISA"), "isa": ("C2", "s", "ISA")}
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.9), sharey=True)
 for ax, name in zip(axes, ["water", "formamide"]):
-    s = data[name]
-    for fval, ls in ((1.0, "-"), (0.9, ":")):
-        i = at(s, fval); sh = s["sapt"]["shift_bohr"][i]
-        for m in CMP:
-            A, B = s["models"][m]
-            E = interaction_by_rank(A, B.translate(sh)) * KJ                    # E[l1, l2], kJ/mol
-            dU = [sum(E[l1, n - l1] for l1 in range(LMAX + 1) if 0 <= n - l1 <= LMAX) for n in range(2 * LMAX + 1)]
-            c, mk, lab = CMP_STYLE[m]
-            ax.semilogy(range(2 * LMAX + 1), np.abs(dU), c + mk + ls, mfc="none" if ls == ":" else None,
-                        label=f"{lab}, f = {fval}")
+    system = dimers[name]
+    for f_value, line_style in ((1.0, "-"), (0.9, ":")):
+        i = scan_index(system, f_value); shift = system["sapt"]["shift_bohr"][i]
+        for method in COMPARED_METHODS:
+            model_A, model_B = system["models"][method]
+            energy_by_rank = interaction_by_rank(model_A, model_B.translate(shift)) * KJ                    # E[l1, l2], kJ/mol
+            energy_by_rank_sum = [sum(energy_by_rank[l1, rank_sum - l1] for l1 in range(LMAX + 1) if 0 <= rank_sum - l1 <= LMAX) for rank_sum in range(2 * LMAX + 1)]
+            colour, marker, label = COMPARED_STYLE[method]
+            ax.semilogy(range(2 * LMAX + 1), np.abs(energy_by_rank_sum), colour + marker + line_style, mfc="none" if line_style == ":" else None,
+                        label=f"{label}, f = {f_value}")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set(xlabel="$n = l_1 + l_2$", title=s["label"])
+    ax.set(xlabel="$n = l_1 + l_2$", title=system["label"])
 axes[0].set_ylabel(r"$|\Delta U_n|$ / kJ mol$^{-1}$"); axes[1].legend(fontsize=7, ncol=2)
 plt.tight_layout(); plt.show()
 
 print("Change in U from L = 3 to L = 4 (per site), kJ/mol: a direct measure of what rank 4 still adds")
 for name in ("water", "formamide"):
-    s = data[name]
-    for fval in (0.9, 1.0, 1.2):
-        i = at(s, fval); sh = s["sapt"]["shift_bohr"][i]
+    system = dimers[name]
+    for f_value in (0.9, 1.0, 1.2):
+        i = scan_index(system, f_value); shift = system["sapt"]["shift_bohr"][i]
         row = []
-        for m in CMP:
-            A, B = s["models"][m]
-            row.append(interaction_energy(A, B.translate(sh), lmax=4) - interaction_energy(A, B.translate(sh), lmax=3))
-        print(f"  {name:9s} f = {fval}: " + "   ".join(f"{CMP_STYLE[m][2]:5s} {d * KJ:+6.2f}" for m, d in zip(CMP, row)))
+        for method in COMPARED_METHODS:
+            model_A, model_B = system["models"][method]
+            row.append(interaction_energy(model_A, model_B.translate(shift), lmax=4) - interaction_energy(model_A, model_B.translate(shift), lmax=3))
+        print(f"  {name:9s} f = {f_value}: " + "   ".join(f"{COMPARED_STYLE[method][2]:5s} {change * KJ:+6.2f}" for method, change in zip(COMPARED_METHODS, row)))
 """),
 md(r"""
 **Analysis.** For water, rank 4 adds at most 0.1 kJ/mol for every method, at every distance. For formamide it still adds 0.7–2.4
@@ -986,32 +1101,32 @@ rank-$l$ atomic moments to the potential on surfaces at 1.4 and 2.0 times the va
 region where intermolecular contacts happen.
 """),
 code(r"""
-VDW = {"H": 1.20, "C": 1.70, "N": 1.55, "O": 1.52}          # Bondi radii, angstrom
-def surface_points(model, scale, n=400):
+VDW_RADIUS = {"H": 1.20, "C": 1.70, "N": 1.55, "O": 1.52}          # Bondi radii, angstrom
+def surface_points(model, scale, rank_sum=400):
     # points on spheres of radius scale * vdW radius around each site, outside all the other spheres
-    k = np.arange(n) + 0.5
-    polar, azim = np.arccos(1 - 2 * k / n), np.pi * (1 + 5**0.5) * k
+    k = np.arange(rank_sum) + 0.5
+    polar, azim = np.arccos(1 - 2 * k / rank_sum), np.pi * (1 + 5**0.5) * k
     unit = np.column_stack([np.cos(azim) * np.sin(polar), np.sin(azim) * np.sin(polar), np.cos(polar)])
-    rad = np.array([VDW[l.rstrip("0123456789")] for l in model.labels]) / BOHR_TO_ANGSTROM
-    pts = []
-    for a in range(model.nsite):
-        p = model.positions[a] + scale * rad[a] * unit
-        d = np.linalg.norm(p[:, None, :] - model.positions[None, :, :], axis=2)
-        pts.append(p[(d >= scale * rad[None, :] - 1e-9).all(axis=1)])
-    return np.vstack(pts)
+    radii = np.array([VDW_RADIUS[label.rstrip("0123456789")] for label in model.labels]) / BOHR_TO_ANGSTROM
+    points = []
+    for site in range(model.nsite):
+        sphere_points = model.positions[site] + scale * radii[site] * unit
+        distances = np.linalg.norm(sphere_points[:, None, :] - model.positions[None, :, :], axis=2)
+        points.append(sphere_points[(distances >= scale * radii[None, :] - 1e-9).all(axis=1)])
+    return np.vstack(points)
 
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.9), sharey=True)
 for ax, name in zip(axes, ["water", "formamide"]):
-    s = data[name]
-    for scale, ls in ((1.4, "-"), (2.0, ":")):
-        for m in CMP:
-            A = s["models"][m][0]
-            Vl = multipole_potential(A, surface_points(A, scale), by_rank=True)   # (npts, lmax+1)
-            rms = np.sqrt(np.mean(Vl**2, axis=0)) * 1000                          # milli-hartree per e
-            c, mk, lab = CMP_STYLE[m]
-            ax.semilogy(range(LMAX + 1), rms, c + mk + ls, mfc="none" if ls == ":" else None, label=f"{lab}, {scale} x vdW")
+    system = dimers[name]
+    for scale, line_style in ((1.4, "-"), (2.0, ":")):
+        for method in COMPARED_METHODS:
+            model_A = system["models"][method][0]
+            V_by_rank = multipole_potential(model_A, surface_points(model_A, scale), by_rank=True)   # (npts, lmax+1)
+            rms = np.sqrt(np.mean(V_by_rank**2, axis=0)) * 1000                          # milli-hartree per e
+            colour, marker, label = COMPARED_STYLE[method]
+            ax.semilogy(range(LMAX + 1), rms, colour + marker + line_style, mfc="none" if line_style == ":" else None, label=f"{label}, {scale} x vdW")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set(xlabel="rank $l$", title=f"{s['label']}: monomer A")
+    ax.set(xlabel="rank $l$", title=f"{system['label']}: monomer A")
 axes[0].set_ylabel(r"rms of the rank-$l$ potential / m$E_h\,e^{-1}$"); axes[1].legend(fontsize=7, ncol=2)
 plt.tight_layout(); plt.show()
 """),
@@ -1026,11 +1141,11 @@ md(r"""
 **Why:** the energy and the potential are sums over atoms; this shows which atoms are responsible for slow convergence.
 """),
 code(r"""
-A_by = {m: data["formamide"]["models"][m][0] for m in CMP}
+formamide_A_models = {method: dimers["formamide"]["models"][method][0] for method in COMPARED_METHODS}
 print("formamide A, |Q_l| for l = 1 ... 4 (e a0^l)")
-for a, lab in enumerate(A_by["mbis"].labels):
-    print(f"  {lab:3s} " + "  ".join(f"{CMP_STYLE[m][2]:5s} " + " ".join(f"{x:5.2f}" for x in rank_magnitudes(A_by[m].Q[a], LMAX)[1:])
-                               for m in CMP))
+for site, label in enumerate(formamide_A_models["mbis"].labels):
+    print(f"  {label:3s} " + "  ".join(f"{COMPARED_STYLE[method][2]:5s} " + " ".join(f"{x:5.2f}" for x in rank_magnitudes(formamide_A_models[method].Q[site], LMAX)[1:])
+                               for method in COMPARED_METHODS))
 """),
 md(r"""
 **Analysis: what the three measures say** (aug-cc-pVTZ, L-ISA with the set2 basis):
@@ -1058,16 +1173,26 @@ the differences are about 1 kJ/mol in the rank-4 terms for formamide at equilibr
 reasonable choice. The differences matter most for larger molecules with trigonal or conjugated atoms, and when only
 low ranks are kept, as in most force fields (Exercise 9.2).
 
-> **Exercise 9.1 (Your turn).** Add GISA to `CMP` (pick a colour and marker in `CMP_STYLE`) and rerun the three
+> **Exercise 9.1 (Your turn).** Add GISA to `COMPARED_METHODS` (pick a colour and marker in `COMPARED_STYLE`) and rerun the three
 > measures. GISA also uses Gaussian pro-atoms: what do you expect for its hydrogen atoms, and is that what you see?
 """),
 code(r"""
 # Your turn (Exercise 9.1)
 """),
 hint(r"""
-`CMP = ["mbis", "lisa", "isa", "gisa"]` and `CMP_STYLE["gisa"] = ("C1", "D", "GISA")`, then rerun the three cells. Look at
-the H rows of Measure 3 and at rank 4 in Measure 2.
-"""),
+**What to do.** Add GISA to the list of compared methods, give it a colour, a marker and a label, and rerun the three
+cells of this section (the energy increments, the potential on the surfaces, and the table of moments). Look at the H
+rows of the moments table and at rank 4 of the potential.
+
+**Useful objects.** `COMPARED_METHODS` is the list of methods compared in this section, and `COMPARED_STYLE` maps each
+to (colour, marker, label).
+""", label="Hint: what to do"),
+hint(r"""
+```python
+COMPARED_METHODS = ["mbis", "lisa", "isa", "gisa"]
+COMPARED_STYLE["gisa"] = ("C1", "D", "GISA")
+```
+""", label="Hint: code"),
 hint(r"""
 Increments of the energy at one geometry can hide large atomic moments whose contributions cancel. GISA's small
 Gaussian basis gives the hydrogens large hexadecapoles, yet its $L = 3 \to 4$ energy change is the smallest. Look at
@@ -1079,10 +1204,28 @@ md(r"""
 > method also the better one at low rank? Why need these two questions have the same answer?
 """),
 hint(r"""
-Loop over `L in (0, 1, 2)` and compare `interaction_energy(A, B_shifted, lmax=L)` with the converged ($L = 4$) value of the
-*same* method, and with each other. Fast convergence means that the higher ranks matter little; it does not guarantee
-that the low ranks alone are closest to the converged answer of a different method.
-""")]
+**What to do.** For the formamide dimer at $f = 1$ and $f = 1.5$, compute the MBIS and L-ISA energies at $L$ = 0, 1, 2
+and 4. Compare each low-rank value with the $L = 4$ value of the *same* method, and the two methods with each other.
+
+**Useful objects.** `dimers["formamide"]` with `scan_index(system, f)`, `system["models"][method]` and
+`system["sapt"]["shift_bohr"][i]`; `interaction_energy(model_A, B_shifted, lmax=L)`.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+system = dimers["formamide"]
+for f_value in (1.0, 1.5):
+    shift = system["sapt"]["shift_bohr"][scan_index(system, f_value)]
+    for method in ("mbis", "lisa"):
+        model_A, model_B = system["models"][method]
+        U = {L: interaction_energy(model_A, model_B.translate(shift), lmax=L) * KJ for L in (0, 1, 2, 4)}
+        print(f_value, method, {L: round(u, 2) for L, u in U.items()})
+```
+""", label="Hint: code"),
+hint(r"""
+Fast convergence means that the higher ranks add little; it does not guarantee that the low ranks alone are closest to
+the converged answer. That depends on how each method shares the density between the charges and the higher moments,
+so a method chosen for a charges-only model should be tested at that rank.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -1106,43 +1249,43 @@ how much of the penetration energy is the overlap of spherical atoms?
 code(r"""
 from dmtools.penetration import penetration_energy, spherical_atoms
 
-def energy_models(s, L=LMAX):
+def energy_models(system, L=LMAX):
     # kJ/mol along the scan: SAPT(DFT) E1elst, U_L for SC and each method, and U_L + spherical penetration
-    out = {"SAPT(DFT)": np.asarray(s["E1"]) * KJ}
-    shifts = s["sapt"]["shift_bohr"]
+    out = {"SAPT(DFT)": np.asarray(system["E1"]) * KJ}
+    shifts = system["sapt"]["shift_bohr"]
     for kind in ["total"] + DM_METHODS:
-        if kind not in s["models"]:
+        if kind not in system["models"]:
             continue
-        A, B = (m if kind == "total" else m.neutralised() for m in s["models"][kind])
+        model_A, model_B = (monomer_model if kind == "total" else monomer_model.neutralised() for monomer_model in system["models"][kind])
         label = "single centre" if kind == "total" else DM_STYLE[kind][1]
-        U = np.array([interaction_energy(A, B.translate(sh), lmax=L) for sh in shifts]) * KJ
+        U = np.array([interaction_energy(model_A, model_B.translate(shift), lmax=L) for shift in shifts]) * KJ
         out[label] = U
         if kind != "total":
-            atA, atB = spherical_atoms(A), spherical_atoms(B)
-            pen = np.array([penetration_energy(atA, A.positions, atB, B.translate(sh).positions) for sh in shifts]) * KJ
-            out[label + " + pen"] = U + pen
+            atoms_A, atoms_B = spherical_atoms(model_A), spherical_atoms(model_B)
+            penetration = np.array([penetration_energy(atoms_A, model_A.positions, atoms_B, model_B.translate(shift).positions) for shift in shifts]) * KJ
+            out[label + " + pen"] = U + penetration
     return out
 
-STY = {"single centre": ("k", ":"), "MBIS": ("C3", "--"), "L-ISA": ("C4", "--"),
+MODEL_STYLE = {"single centre": ("k", ":"), "MBIS": ("C3", "--"), "L-ISA": ("C4", "--"),
        "MBIS + pen": ("C3", "-"), "L-ISA + pen": ("C4", "-")}
 names = ["water", "formamide", "neon"]
 fig, axes = plt.subplots(2, 3, figsize=(15, 7.5), sharex="col", gridspec_kw={"height_ratios": [2, 1.3]})
 results = {}
 for j, name in enumerate(names):
-    s = data[name]
-    res = results[name] = energy_models(s)
-    R = np.asarray(s["R"]) * BOHR_TO_ANGSTROM
-    ok = np.asarray(s["f"]) <= 2.0
-    ref = res["SAPT(DFT)"]
-    axes[0, j].plot(R[ok], ref[ok], "ko", ms=4, label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
-    for label, E in res.items():
+    system = dimers[name]
+    energies_by_model = results[name] = energy_models(system)
+    R = np.asarray(system["R"]) * BOHR_TO_ANGSTROM
+    shown = np.asarray(system["f"]) <= 2.0
+    reference = energies_by_model["SAPT(DFT)"]
+    axes[0, j].plot(R[shown], reference[shown], "ko", ms=4, label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
+    for label, energies in energies_by_model.items():
         if label == "SAPT(DFT)":
             continue
-        c, ls = STY[label]
-        axes[0, j].plot(R[ok], E[ok], color=c, ls=ls, label=label)
-        axes[1, j].plot(R[ok], (E - ref)[ok], color=c, ls=ls)
+        colour, line_style = MODEL_STYLE[label]
+        axes[0, j].plot(R[shown], energies[shown], color=colour, ls=line_style, label=label)
+        axes[1, j].plot(R[shown], (energies - reference)[shown], color=colour, ls=line_style)
     axes[1, j].axhline(0, color="0.5", lw=0.6)
-    axes[0, j].set_title(s["label"]); axes[1, j].set_xlabel("R (centres of mass) / Å")
+    axes[0, j].set_title(system["label"]); axes[1, j].set_xlabel("R (centres of mass) / Å")
 lims = {"water": (-6, 10), "formamide": (-15, 30), "neon": (-0.3, 0.6)}
 for j, name in enumerate(names):
     axes[1, j].set_ylim(*lims[name])
@@ -1152,12 +1295,12 @@ plt.tight_layout(); plt.show()
 
 print("error (model - SAPT) in kJ/mol at f = 0.9, 1.0, 1.2, 1.5")
 for name in names:
-    s, res = data[name], results[name]
-    idx = [at(s, f) for f in (0.9, 1.0, 1.2, 1.5)]
-    print(f"{name}:  SAPT(DFT) E1elst " + "  ".join(f"{res['SAPT(DFT)'][i]:8.2f}" for i in idx))
-    for label, E in res.items():
+    system, energies_by_model = dimers[name], results[name]
+    scan_points = [scan_index(system, f) for f in (0.9, 1.0, 1.2, 1.5)]
+    print(f"{name}:  SAPT(DFT) E1elst " + "  ".join(f"{energies_by_model['SAPT(DFT)'][i]:8.2f}" for i in scan_points))
+    for label, energies in energies_by_model.items():
         if label != "SAPT(DFT)":
-            print(f"   {label:16s}" + "  ".join(f"{(E - res['SAPT(DFT)'])[i]:8.2f}" for i in idx))
+            print(f"   {label:16s}" + "  ".join(f"{(energies - energies_by_model['SAPT(DFT)'])[i]:8.2f}" for i in scan_points))
 """),
 md(r"""
 **Analysis** (aug-cc-pVTZ, $L = 4$).
@@ -1182,16 +1325,44 @@ densities, so the results depend on how the fit is made. **Notebook 6** fits the
 confident we can be in the fitted exponents, and carries that uncertainty into the penetration energy. For the
 literature, see refs. [10–12] and Notebook 2, Section 10.
 
-> **Exercise 10.1 (the rank again).** Repeat the comparison with $L = 2$ (`energy_models(s, L=2)`). Does the penetration
+> **Exercise 10.1 (the rank again).** Repeat the comparison with $L = 2$ (`energy_models(system, L=2)`). Does the penetration
 > term still help? Is the best combination of rank and penetration the same for the energy as for the potential on
 > the molecular surface (Notebook 2, Section 10)?
 
 > **Exercise 10.2.** Add ISA and GISA (`DM_METHODS = ["mbis", "lisa", "isa", "gisa"]` and two entries in `DM_STYLE`
-> and `STY`). Which pro-atoms give the best penetration energy? Is it the same order as for the potential?
+> and `MODEL_STYLE`). Which pro-atoms give the best penetration energy? Is it the same order as for the potential?
 """),
 code(r"""
 # Your turn (Exercises 10.1-10.2)
 """),
+hint(r"""
+**What to do.**
+
+* **10.1.** Call `energy_models(system, L=2)` for each dimer, and compare the errors (model minus SAPT(DFT)) with those
+  of the default $L = 4$ printed above, for the models with and without the penetration term.
+* **10.2.** Add ISA and GISA to `DM_METHODS`, give each a colour and label in `DM_STYLE` and line styles in `MODEL_STYLE`
+  (for the plain model and the `" + pen"` model), and rerun the cell above.
+
+**Useful objects.** `energy_models(system, L)` returns a dictionary: model label → energies along the scan (kJ/mol), with
+the reference under `"SAPT(DFT)"`. `scan_index(system, f)` gives the index of a scan point.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+# 10.1
+for name in ("water", "formamide"):
+    system = dimers[name]
+    scan_points = [scan_index(system, f) for f in (0.9, 1.0, 1.2, 1.5)]
+    energies_by_model = energy_models(system, L=2)
+    for label, energies in energies_by_model.items():
+        if label != "SAPT(DFT)":
+            print(name, f"{label:16s}", np.round((energies - energies_by_model["SAPT(DFT)"])[scan_points], 2))
+
+# 10.2: then rerun the cell above
+DM_METHODS = ["mbis", "lisa", "isa", "gisa"]
+DM_STYLE.update({"isa": ("C2", "ISA"), "gisa": ("C0", "GISA")})
+MODEL_STYLE.update({"ISA": ("C2", "--"), "ISA + pen": ("C2", "-"), "GISA": ("C0", "--"), "GISA + pen": ("C0", "-")})
+```
+""", label="Hint: code"),
 hint(r"""
 The penetration term corrects overlap, not truncation, so it pays off only once the multipoles have converged. The
 pro-atoms that describe the penetration best are not the same for every system. A pro-atom that is too diffuse
@@ -1206,7 +1377,7 @@ Try the exercises first. Each solution is collapsed; click to expand. Numbers ar
 the set2 basis).
 """),
 solution("2.1", r"""
-With `Z_B = 3.0` the errors no longer decrease steadily: they stall around $10^{-3}$ E$_h$ and change sign from rank to rank.
+With `separation = 3.0` the errors no longer decrease steadily: they stall around $10^{-3}$ E$_h$ and change sign from rank to rank.
 The printout gives $r_A + r_B = 3.22$ bohr, larger than $R = 3$ bohr: the spheres enclosing the two sets of charges overlap,
 so we are inside the region where the expansion is not guaranteed to converge, exactly as in the point-charge notebook. The
 early terms can still look reasonable (an asymptotic series), but adding ranks does not help.
@@ -1220,11 +1391,11 @@ expansions converge to the same energy; they just distribute it differently amon
 """),
 solution("4.2", r"""
 ```python
-s = data["water"]
-A, B = s["models"]["total"]
-Er = interaction_by_rank(A, B.translate(s["sapt"]["shift_bohr"][at(s, 2.0)])) * KJ
-for n in range(2 * LMAX + 1):
-    print(n, sum(Er[l1, n - l1] for l1 in range(LMAX + 1) if 0 <= n - l1 <= LMAX))
+system = dimers["water"]
+model_A, model_B = system["models"]["total"]
+energy_by_rank = interaction_by_rank(model_A, model_B.translate(system["sapt"]["shift_bohr"][scan_index(system, 2.0)])) * KJ
+for rank_sum in range(2 * LMAX + 1):
+    print(rank_sum, sum(energy_by_rank[l1, rank_sum - l1] for l1 in range(LMAX + 1) if 0 <= rank_sum - l1 <= LMAX))
 ```
 The totals $l_1 + l_2 = 0$ and $1$ are zero because both molecules are neutral ($Q_{00} = 0$). The leading term is
 $l_1+l_2 = 2$ (dipole–dipole), followed by dipole–quadrupole ($l_1 + l_2 = 3$) and so on. The sum is close to the distributed
@@ -1246,22 +1417,23 @@ moments are included, the description of the molecule's field outside the overla
 """),
 solution("5.3", r"""
 ```python
-def charge_energy(A, B):
-    qA, qB = A.Q[:, 0], B.Q[:, 0]
-    r = np.linalg.norm(B.positions[None, :, :] - A.positions[:, None, :], axis=2)   # r[a, b]
-    return float(np.sum(qA[:, None] * qB[None, :] / r))
+def charge_energy(model_A, model_B):
+    charges_A, charges_B = model_A.Q[:, 0], model_B.Q[:, 0]
+    r_ab = np.linalg.norm(model_B.positions[None, :, :] - model_A.positions[:, None, :], axis=2)   # r_ab[a, b]
+    return float(np.sum(charges_A[:, None] * charges_B[None, :] / r_ab))
 
-s = data["water"]; i = at(s, 1.0)
-A, B = s["models"][DM]
-Bs = B.translate(s["sapt"]["shift_bohr"][i])
-print(charge_energy(A, Bs) * KJ, interaction_energy(A, Bs, lmax=0) * KJ)    # both -29.575 kJ/mol
+system = dimers["water"]; i = scan_index(system, 1.0)
+model_A, model_B = system["models"][DM_METHOD]
+B_shifted = model_B.translate(system["sapt"]["shift_bohr"][i])
+print(charge_energy(model_A, B_shifted) * KJ, interaction_energy(model_A, B_shifted, lmax=0) * KJ)    # both -29.575 kJ/mol
 ```
 """),
 solution("5.4", r"""
 ```python
 for name in ("water", "formamide"):
-    s = data[name]; i = at(s, 1.0); A, B = s["models"][DM]; Bs = B.translate(s["sapt"]["shift_bohr"][i])
-    print(name, interaction_energy(A, Bs) * KJ, interaction_energy(A, Bs, truncation="total", L=5) * KJ)
+    system = dimers[name]; i = scan_index(system, 1.0); model_A, model_B = system["models"][DM_METHOD]
+    B_shifted = model_B.translate(system["sapt"]["shift_bohr"][i])
+    print(name, interaction_energy(model_A, B_shifted) * KJ, interaction_energy(model_A, B_shifted, truncation="total", L=5) * KJ)
 ```
 Water: $-25.662$ (per site, $L = 4$) vs $-25.660$ kJ/mol (total, $L = 5$); formamide: $-78.324$ vs $-78.546$. The distributed
 expansion has converged, so the truncation scheme hardly matters. For the single-centre model it would matter much more.
@@ -1273,20 +1445,20 @@ ring centre, so $r_A + r_B \approx 5$ Å, larger than typical benzene–benzene 
 would diverge at all relevant separations, which is why single-centre models are not used for molecules of that size.
 """),
 solution("6.2", r"""
-Set `DM` to another method (e.g. `"gisa"`). The **convergence criterion does not depend on the
+Set `DM_METHOD` to another method (e.g. `"gisa"`). The **convergence criterion does not depend on the
 method**: $r_A$ and $r_B$ are set by the positions of the *sites* (the nuclei), which are the same for all methods. The size of
 the divergent terms depends a little on the atomic moments, but the series diverges for the same separations.
 """),
 solution("7.1", r"""
 ```python
 for name in ("water", "formamide"):
-    s = data[name]
+    system = dimers[name]
     for f in (0.9, 1.0, 1.2):
-        i = at(s, f); sh = s["sapt"]["shift_bohr"][i]
+        i = scan_index(system, f); shift = system["sapt"]["shift_bohr"][i]
         row = []
-        for meth in METHODS:
-            A, B = s["models"][meth]
-            row.append((s["E1"][i] - interaction_energy(A, B.translate(sh))) * KJ)
+        for method in METHODS:
+            model_A, model_B = system["models"][method]
+            row.append((system["E1"][i] - interaction_energy(model_A, model_B.translate(shift))) * KJ)
         print(name, f, np.round(row, 2))
 ```
 At $f = 1$: water $-8.17$ (MBIS), $-8.12$ (L-ISA), $-8.10$ (ISA), $-8.05$ (GISA) kJ/mol; formamide $-28.2$, $-27.9$, $-27.9$, $-27.5$.
@@ -1300,19 +1472,19 @@ solution("7.2", r"""
 def V_H(d):
     return (1 + 1 / d) * np.exp(-2 * d)
 
-d = np.linspace(1e-6, 15, 3000); c = np.linspace(-1, 1, 801)     # coordinates centred on nucleus B
-dd, cc = np.meshgrid(d, c, indexing="ij")
-trap = getattr(np, "trapezoid", None) or np.trapz
-Rs = np.linspace(0.5, 4, 15)
-nuc, ele = [], []
-for R in Rs:
-    rA = np.sqrt(dd**2 + R**2 - 2 * dd * R * cc)                   # distance of each point from nucleus A
-    integrand = (np.exp(-2 * rA) / np.pi) * V_H(dd) * 2 * np.pi * dd**2
-    nuc.append(V_H(R)); ele.append(-trap(trap(integrand, c, axis=1), d))
-nuc, ele = np.array(nuc), np.array(ele)
-print(np.max(np.abs(nuc + ele - E1_HH(Rs))))           # about 5e-6 hartree: the formula is reproduced
-plt.plot(Rs, nuc * KJ, label="nucleus A in V_B"); plt.plot(Rs, ele * KJ, label="electron A in V_B")
-plt.plot(Rs, (nuc + ele) * KJ, "k", label="total"); plt.ylim(-200, 300); plt.legend(); plt.show()
+d = np.linspace(1e-6, 15, 3000); cos_theta = np.linspace(-1, 1, 801)     # coordinates centred on nucleus B
+d_grid, cos_grid = np.meshgrid(d, cos_theta, indexing="ij")
+trapezoid = getattr(np, "trapezoid", None) or np.trapz
+separations = np.linspace(0.5, 4, 15)
+nuclear_term, electron_term = [], []
+for R in separations:
+    r_A = np.sqrt(d_grid**2 + R**2 - 2 * d_grid * R * cos_grid)          # distance of each point from nucleus A
+    integrand = (np.exp(-2 * r_A) / np.pi) * V_H(d_grid) * 2 * np.pi * d_grid**2
+    nuclear_term.append(V_H(R)); electron_term.append(-trapezoid(trapezoid(integrand, cos_theta, axis=1), d))
+nuclear_term, electron_term = np.array(nuclear_term), np.array(electron_term)
+print(np.max(np.abs(nuclear_term + electron_term - E1_HH(separations))))   # about 5e-6 hartree: the formula is reproduced
+plt.plot(separations, nuclear_term * KJ, label="nucleus A in V_B"); plt.plot(separations, electron_term * KJ, label="electron A in V_B")
+plt.plot(separations, (nuclear_term + electron_term) * KJ, "k", label="total"); plt.ylim(-200, 300); plt.legend(); plt.show()
 ```
 The numerical sum agrees with the formula to about $5\times10^{-6}$ hartree. Centred on A instead, the $1/d$ singularity
 of $V_B$ is not cancelled and the same grid gives errors of about $5\times10^{-3}$ hartree: the choice of coordinates matters.
@@ -1328,7 +1500,7 @@ the overlap of the outermost tails, which are described by the most diffuse basi
 at these distances comes from denser regions as well.
 """),
 solution("9.1", r"""
-With `CMP = ["mbis", "lisa", "isa", "gisa"]`: GISA's N–H hydrogens have hexadecapoles of 0.48 and 0.23 $e\,a_0^4$, against 0.02
+With `COMPARED_METHODS = ["mbis", "lisa", "isa", "gisa"]`: GISA's N–H hydrogens have hexadecapoles of 0.48 and 0.23 $e\,a_0^4$, against 0.02
 for L-ISA and ISA, and its rank-4 potential on the 1.4 × vdW surface of formamide is about twice that of L-ISA (0.31 against
 0.16 m$E_h/e$). GISA expands its pro-atoms in a few Gaussians, too few to represent a hydrogen atom's cusp and tail; L-ISA with
 the set2 basis has nine for H. (Notebook 5 shows that L-ISA with horton-part's small default Gaussian basis has the same
@@ -1337,13 +1509,13 @@ use several measures.
 """),
 solution("9.2", r"""
 ```python
-s = data["formamide"]
-for fval in (1.0, 1.5):
-    i = at(s, fval); sh = s["sapt"]["shift_bohr"][i]
-    for m in ("mbis", "lisa"):
-        A, B = s["models"][m]
-        U = {L: interaction_energy(A, B.translate(sh), lmax=L) * KJ for L in (0, 1, 2, 4)}
-        print(fval, m, {L: round(u, 2) for L, u in U.items()}, " error of L = 0, 1, 2 vs own L = 4:",
+system = dimers["formamide"]
+for f_value in (1.0, 1.5):
+    i = scan_index(system, f_value); shift = system["sapt"]["shift_bohr"][i]
+    for method in ("mbis", "lisa"):
+        model_A, model_B = system["models"][method]
+        U = {L: interaction_energy(model_A, model_B.translate(shift), lmax=L) * KJ for L in (0, 1, 2, 4)}
+        print(f_value, method, {L: round(u, 2) for L, u in U.items()}, " error of L = 0, 1, 2 vs own L = 4:",
               [round(U[L] - U[4], 2) for L in (0, 1, 2)])
 ```
 At $f = 1$: MBIS gives $-71.0, -67.0, -72.8$ ($L = 0, 1, 2$) against $-78.3$ at $L = 4$; L-ISA gives $-69.7, -66.7, -73.0$
@@ -1366,12 +1538,12 @@ solution("for the further exercises", r"""
 cells += [solution("10.1", r"""
 ```python
 for name in ("water", "formamide"):
-    s = data[name]; idx = [at(s, f) for f in (0.9, 1.0, 1.2, 1.5)]
+    system = dimers[name]; scan_points = [scan_index(system, f) for f in (0.9, 1.0, 1.2, 1.5)]
     for L in (2, 3, 4):
-        res = energy_models(s, L=L)
-        for label, E in res.items():
+        energies_by_model = energy_models(system, L=L)
+        for label, energies in energies_by_model.items():
             if label != "SAPT(DFT)":
-                print(name, L, f"{label:16s}", np.round((E - res["SAPT(DFT)"])[idx], 2))
+                print(name, L, f"{label:16s}", np.round((energies - energies_by_model["SAPT(DFT)"])[scan_points], 2))
 ```
 For water the rank hardly matters once $L \ge 2$: at $f = 1$ the MBIS + pen error is 0.47, 0.28 and 0.25 kJ/mol for
 $L$ = 2, 3, 4. For formamide it matters a lot: L-ISA + pen gives 8.7, 4.0 and 3.2 kJ/mol. The penetration term

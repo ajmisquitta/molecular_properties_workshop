@@ -204,9 +204,9 @@ number.
 code(r"""
 def plane_axes(esp):
     # in-plane coordinates (angstrom) of the grid and of the nuclei
-    u = esp["plane_u"] * BOHR_TO_ANGSTROM
-    nuc = (esp["coordinates"] - esp["centre"]) @ np.column_stack([esp["e1"], esp["e2"]]) * BOHR_TO_ANGSTROM
-    return u, nuc
+    plane_coords = esp["plane_u"] * BOHR_TO_ANGSTROM
+    nuclei = (esp["coordinates"] - esp["centre"]) @ np.column_stack([esp["e1"], esp["e2"]]) * BOHR_TO_ANGSTROM
+    return plane_coords, nuclei
 
 SC_MAP_RANKS = (1, 2, 4)        # ranks of the single-centre maps (first row, after the exact potential)
 DM_MAP_RANKS = (0, 2, 4)        # ranks of the maps of each distributed model in DISTRIBUTED (one row per model)
@@ -214,9 +214,9 @@ DM_MAP_RANKS = (0, 2, 4)        # ranks of the maps of each distributed model in
 def plane_maps(esp, models, sc_ranks=SC_MAP_RANKS, dm_ranks=DM_MAP_RANKS, distributed=DISTRIBUTED, vmax=100.0):
     # esp: the stored data of one molecule (e.g. water_esp); models: its models (e.g. water_models).
     # first row: exact V, then Delta V of the single-centre model; then one row of Delta V per distributed model
-    u, nuc = plane_axes(esp)
-    n = len(u)
-    rho = esp["plane_rho"].reshape(n, n)
+    plane_coords, nuclei = plane_axes(esp)
+    n_grid = len(plane_coords)
+    rho = esp["plane_rho"].reshape(n_grid, n_grid)
     rows = [[("exact", None)] + [("SC", L) for L in sc_ranks]] + [[(m, L) for L in dm_ranks] for m in distributed]
     ncol = max(len(r) for r in rows)
     fig, axes = plt.subplots(len(rows), ncol, figsize=(3.7 * ncol, 3.5 * len(rows)), sharex=True, sharey=True,
@@ -225,13 +225,13 @@ def plane_maps(esp, models, sc_ranks=SC_MAP_RANKS, dm_ranks=DM_MAP_RANKS, distri
     for row, panels in zip(axes, rows):
         for ax, (name, L) in zip(row, panels):
             if name == "exact":
-                Z, title = esp["plane_V"].reshape(n, n) * KJ, "exact $V$"
+                values, title = esp["plane_V"].reshape(n_grid, n_grid) * KJ, "exact $V$"
             else:
-                Z, title = errors(models[name], esp["plane_points"], esp["plane_V"])[:, L].reshape(n, n), \
+                values, title = errors(models[name], esp["plane_points"], esp["plane_V"])[:, L].reshape(n_grid, n_grid), \
                            rf"$\Delta V$, {name}, $L = {L}$"
-            im = ax.pcolormesh(u, u, Z.T, norm=norm, cmap="RdBu_r", shading="auto")
-            ax.contour(u, u, rho.T, levels=[1e-3], colors="k", linewidths=0.8)   # the molecular surface
-            ax.plot(nuc[:, 0], nuc[:, 1], "kx", ms=5)                              # the nuclei
+            im = ax.pcolormesh(plane_coords, plane_coords, values.T, norm=norm, cmap="RdBu_r", shading="auto")
+            ax.contour(plane_coords, plane_coords, rho.T, levels=[1e-3], colors="k", linewidths=0.8)   # the molecular surface
+            ax.plot(nuclei[:, 0], nuclei[:, 1], "kx", ms=5)                              # the nuclei
             ax.set_title(title, fontsize=10); ax.set_aspect("equal")
         for ax in row[len(panels):]:
             ax.set_visible(False)
@@ -589,25 +589,25 @@ def draw_shells(esp, title, half_widths=(5.0, 14.0)):
     # the nuclei, and the stored shell points that lie within 0.3 angstrom of the plane
     factors = esp["shell_factors"]
     colours = plt.cm.plasma(np.linspace(0, 0.85, len(factors)))
-    _, nuc = plane_axes(esp)
+    _, nuclei = plane_axes(esp)
     fig, axes = plt.subplots(1, len(half_widths), figsize=(5.2 * len(half_widths), 4.8), layout="constrained")
-    for ax, hw in zip(axes, half_widths):
-        u = np.linspace(-hw, hw, 401)
-        grid = (esp["centre"] + (u[:, None, None] * esp["e1"] + u[None, :, None] * esp["e2"]) / BOHR_TO_ANGSTROM)
-        k_map = shell_factor(esp, grid.reshape(-1, 3)).reshape(len(u), len(u))
-        cs = ax.contour(u, u, k_map.T, levels=factors, colors=colours, linewidths=1.0)
-        ax.clabel(cs, fmt="k=%g", fontsize=7)
-        for k, c in zip(factors, colours):                 # stored points close to the plane
-            P = esp[f"shell_{k:.1f}_points"]
-            rel = P - esp["centre"]
-            close = np.abs(rel @ esp["e3"]) < 0.3 / BOHR_TO_ANGSTROM
-            ax.plot(rel[close] @ esp["e1"] * BOHR_TO_ANGSTROM, rel[close] @ esp["e2"] * BOHR_TO_ANGSTROM, ".",
-                    color=c, ms=2)
-        up = esp["plane_u"] * BOHR_TO_ANGSTROM
-        n = len(up)
-        ax.contour(up, up, esp["plane_rho"].reshape(n, n).T, levels=[1e-3], colors="k", linestyles="--", linewidths=1)
-        ax.plot(nuc[:, 0], nuc[:, 1], "ko", ms=4)
-        ax.set(xlim=(-hw, hw), ylim=(-hw, hw), aspect="equal", xlabel="Å", title=f"{title}: shells within ±{hw:g} Å")
+    for ax, half_width in zip(axes, half_widths):
+        plane_coords = np.linspace(-half_width, half_width, 401)
+        grid = (esp["centre"] + (plane_coords[:, None, None] * esp["e1"] + plane_coords[None, :, None] * esp["e2"]) / BOHR_TO_ANGSTROM)
+        k_map = shell_factor(esp, grid.reshape(-1, 3)).reshape(len(plane_coords), len(plane_coords))
+        contours = ax.contour(plane_coords, plane_coords, k_map.T, levels=factors, colors=colours, linewidths=1.0)
+        ax.clabel(contours, fmt="k=%g", fontsize=7)
+        for k, colour in zip(factors, colours):                 # stored points close to the plane
+            points = esp[f"shell_{k:.1f}_points"]
+            relative = points - esp["centre"]
+            close = np.abs(relative @ esp["e3"]) < 0.3 / BOHR_TO_ANGSTROM
+            ax.plot(relative[close] @ esp["e1"] * BOHR_TO_ANGSTROM, relative[close] @ esp["e2"] * BOHR_TO_ANGSTROM, ".",
+                    color=colour, ms=2)
+        plane_coords_iso = esp["plane_u"] * BOHR_TO_ANGSTROM
+        n_grid = len(plane_coords_iso)
+        ax.contour(plane_coords_iso, plane_coords_iso, esp["plane_rho"].reshape(n_grid, n_grid).T, levels=[1e-3], colors="k", linestyles="--", linewidths=1)
+        ax.plot(nuclei[:, 0], nuclei[:, 1], "ko", ms=4)
+        ax.set(xlim=(-half_width, half_width), ylim=(-half_width, half_width), aspect="equal", xlabel="Å", title=f"{title}: shells within ±{half_width:g} Å")
     axes[0].plot([], [], "k--", label=r"$\rho = 10^{-3}$ a.u.")
     axes[0].legend(fontsize=8, loc="lower left")
     plt.show()

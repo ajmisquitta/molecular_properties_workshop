@@ -83,42 +83,42 @@ from dmtools.potential import multipole_potential
 from dmtools.references import load_sapt
 from dmtools.units import BOHR_TO_ANGSTROM, HARTREE_TO_KJMOL as KJ
 
-RB = ROOT / "data/robustness"
+ROBUSTNESS_DIR = ROOT / "data/robustness"
 LMAX = 4
 GRID = "fine-150"                      # the grid used everywhere except Section 2
 # display order, colour and label of the variants (any other variant found on disk is added at the end)
-STYLE = {"becke": ("C7", "Becke"), "mbis": ("C3", "MBIS"), "lisa-gauss": ("C4", "L-ISA / gauss"),
+VARIANT_STYLE = {"becke": ("C7", "Becke"), "mbis": ("C3", "MBIS"), "lisa-gauss": ("C4", "L-ISA / gauss"),
          "lisa-slater": ("C1", "L-ISA / slater"), "lisa-set2": ("C5", "L-ISA / set2"),
          "isa": ("C2", "ISA"), "gisa": ("C0", "GISA")}
 
 def catalogue(stem):
     # {grid: [variants]} available for one monomer
     out = {}
-    for f in sorted((RB / stem).glob("*__*.json")):
-        g, v = f.stem.split("__")
-        out.setdefault(g, []).append(v)
+    for path in sorted((ROBUSTNESS_DIR / stem).glob("*__*.json")):
+        grid, variant = path.stem.split("__")
+        out.setdefault(grid, []).append(variant)
     return out
 
 def variants_on(stem, grid=GRID):
     found = catalogue(stem).get(grid, [])
-    return [v for v in STYLE if v in found] + [v for v in found if v not in STYLE]
+    return [variant for variant in VARIANT_STYLE if variant in found] + [variant for variant in found if variant not in VARIANT_STYLE]
 
-def model(stem, variant, grid=GRID, neutral=True):
+def load_variant(stem, variant, grid=GRID, neutral=True):
     # Distributed multipoles of one monomer; neutralised by default (Section 2 explains why).
-    m = from_json(RB / stem / f"{grid}__{variant}.json")
-    return m.neutralised() if neutral else m
+    model = from_json(ROBUSTNESS_DIR / stem / f"{grid}__{variant}.json")
+    return model.neutralised() if neutral else model
 
-def style(v):
-    return STYLE.get(v, ("k", v))
+def variant_style(variant):
+    return VARIANT_STYLE.get(variant, ("k", variant))
 
-MONOMERS = sorted(p.name for p in RB.iterdir() if p.is_dir())
+MONOMERS = sorted(p.name for p in ROBUSTNESS_DIR.iterdir() if p.is_dir())
 # the main data: aug-cc-pVTZ densities (aug-cc-pVDZ if those are not there); the grid study of Section 2 used aug-cc-pVDZ
 CODE = "avtz" if "h2o_A_s22_2_avtz" in MONOMERS else "avdz"
 GRID_CODE = "avdz"
 WATER, FORMAMIDE = f"h2o_A_s22_2_{CODE}", f"formamide_A_s22_4_{CODE}"
 print("main data:", CODE, "  grid study:", GRID_CODE)
 for stem in MONOMERS:
-    print(f"{stem:28s}", {g: len(v) for g, v in catalogue(stem).items()}, "  variants on", GRID, ":", variants_on(stem))
+    print(f"{stem:28s}", {grid: len(variant) for grid, variant in catalogue(stem).items()}, "  variants on", GRID, ":", variants_on(stem))
 """)]
 
 # =============================================================================
@@ -139,15 +139,15 @@ REF_GRID = "veryfine-200"
 GRIDS = ["medium-100", "fine-150", "ultrafine-250"]
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.9), sharey=True)
 for ax, stem in zip(axes, [f"h2o_A_s22_2_{GRID_CODE}", f"formamide_A_s22_4_{GRID_CODE}"]):
-    for v in ["mbis", "lisa-gauss", "lisa-slater", "lisa-set2"]:
-        ref = model(stem, v, REF_GRID, neutral=False)
-        for g, ls in zip(GRIDS, [":", "-", "--"]):
+    for variant in ["mbis", "lisa-gauss", "lisa-slater", "lisa-set2"]:
+        reference_model = load_variant(stem, variant, REF_GRID, neutral=False)
+        for grid, line_style in zip(GRIDS, [":", "-", "--"]):
             try:
-                m = model(stem, v, g, neutral=False)
+                model = load_variant(stem, variant, grid, neutral=False)
             except FileNotFoundError:
-                print(f"{stem}: no {g} result for {v}"); continue
-            d = [np.max(np.linalg.norm(m.Q[:, l*l:(l+1)**2] - ref.Q[:, l*l:(l+1)**2], axis=1)) for l in range(LMAX + 1)]
-            ax.semilogy(range(LMAX + 1), d, ls, color=style(v)[0], marker="o", ms=3, label=f"{style(v)[1]}, {g}")
+                print(f"{stem}: no {grid} result for {variant}"); continue
+            max_change = [np.max(np.linalg.norm(model.Q[:, l*l:(l+1)**2] - reference_model.Q[:, l*l:(l+1)**2], axis=1)) for l in range(LMAX + 1)]
+            ax.semilogy(range(LMAX + 1), max_change, line_style, color=variant_style(variant)[0], marker="o", ms=3, label=f"{variant_style(variant)[1]}, {grid}")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax.set(title=stem, xlabel="rank $l$")
 axes[0].set_ylabel(r"max over atoms $|\Delta Q^a_l|$ vs veryfine-200 / $e\,a_0^l$"); axes[1].legend(fontsize=7, ncol=1)
@@ -173,11 +173,11 @@ error.
 code(r"""
 for stem in [f"h2o_A_s22_2_{GRID_CODE}", f"formamide_A_s22_4_{GRID_CODE}"]:
     print(stem)
-    cat = catalogue(stem)
-    for v in ["mbis", "lisa-gauss", "lisa-slater", "lisa-set2"]:
-        row = [f"{model(stem, v, g, neutral=False).Q[:, 0].sum():+9.1e}" if v in cat.get(g, []) else "     -   "
-               for g in GRIDS[:2] + [REF_GRID] + GRIDS[2:]]
-        print(f"   {style(v)[1]:15s} " + "  ".join(row) + "     (grids: medium, fine, veryfine, ultrafine)")
+    available = catalogue(stem)
+    for variant in ["mbis", "lisa-gauss", "lisa-slater", "lisa-set2"]:
+        row = [f"{load_variant(stem, variant, grid, neutral=False).Q[:, 0].sum():+9.1e}" if variant in available.get(grid, []) else "     -   "
+               for grid in GRIDS[:2] + [REF_GRID] + GRIDS[2:]]
+        print(f"   {variant_style(variant)[1]:15s} " + "  ".join(row) + "     (grids: medium, fine, veryfine, ultrafine)")
 """),
 md(r"""
 **Analysis.** Up to $6\times10^{-4}\,e$ for formamide, and not even monotonic in the grid. At 5 Å this charge gives a potential of
@@ -194,11 +194,32 @@ code(r"""
 # Your turn (Exercise 2.1)
 """),
 hint(r"""
-`lines = json.loads((RB / stem / "esp_lines.json").read_text())["lines"]`; then `d = lines["normal"]`,
-`P = np.array(d["points_bohr"])`, `V = np.array(d["V_exact"])`, `s = np.array(d["s_angstrom"])`. Compare
-`multipole_potential(model(stem, "mbis", neutral=False), P)` and `multipole_potential(model(stem, "mbis"), P)` with `V`
-where `s >= 4`, in kJ/mol (multiply by `KJ`).
-"""),
+**What to do.** Read the probe line `"normal"` of formamide: its points, their distances from the molecule, and the exact
+potential there. Compute the MBIS potential at the points twice, once from the raw model and once from the neutralised
+one, and compare the rms difference from the exact potential beyond 4 Å (in kJ/mol/$e$). Also print the total charge of
+the raw model.
+
+**Useful objects.**
+
+* `probe_line(stem, "normal")` returns the distances (Å), the points (bohr) and the exact potential (hartree/$e$) along
+  the line (defined in Section 5; run that cell first). The stem of the grid study is
+  `f"formamide_A_s22_4_{GRID_CODE}"`.
+* `load_variant(stem, "mbis", neutral=False)` is the raw model, `load_variant(stem, "mbis")` the neutralised one;
+  `.Q[:, 0].sum()` is a model's total charge.
+* `multipole_potential(model, points)` is the potential of a model (hartree/$e$); multiply by `KJ` for kJ/mol/$e$.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+stem = f"formamide_A_s22_4_{GRID_CODE}"
+distance, points, V_exact = probe_line(stem, "normal")
+far = distance >= 4
+for neutral in (False, True):
+    model = load_variant(stem, "mbis", neutral=neutral)
+    V_model = multipole_potential(model, points)
+    print(f"neutralised: {neutral}  total charge {model.Q[:, 0].sum():+.1e}  "
+          f"rms error beyond 4 Å {np.sqrt(np.mean(((V_model - V_exact)[far] * KJ)**2)):.4f} kJ/mol/e")
+```
+""", label="Hint: code"),
 hint(r"""
 A tiny integration error in the total charge ($-6\times10^{-4}\,e$) dominates the potential far away, because the
 potential of a charge falls as $1/s$ and everything else falls faster. Neutralising removes it. Check the total charge
@@ -233,14 +254,14 @@ the AIM basis changes the atoms, compared with changing the method.
 """),
 code(r"""
 for stem in [WATER, FORMAMIDE]:
-    vs = variants_on(stem)
-    labels = model(stem, vs[0]).labels
+    variants = variants_on(stem)
+    site_labels = load_variant(stem, variants[0]).labels
     print(f"\n{stem}:  charge and |Q_1| |Q_2| |Q_3| |Q_4| of each atom (e a0^l)")
-    print(f"{'variant':16s}" + "".join(f"{lab:>30s}" for lab in labels))
-    for v in vs:
-        m = model(stem, v)
-        print(f"{style(v)[1]:16s}" + "".join(
-            f"{m.Q[a, 0]:+7.3f} " + " ".join(f"{x:5.2f}" for x in rank_magnitudes(m.Q[a], LMAX)[1:]) for a in range(m.nsite)))
+    print(f"{'variant':16s}" + "".join(f"{lab:>30s}" for lab in site_labels))
+    for variant in variants:
+        model = load_variant(stem, variant)
+        print(f"{variant_style(variant)[1]:16s}" + "".join(
+            f"{model.Q[atom, 0]:+7.3f} " + " ".join(f"{x:5.2f}" for x in rank_magnitudes(model.Q[atom], LMAX)[1:]) for atom in range(model.nsite)))
 """),
 md(r"""
 **Analysis.** This table is the raw material for Section 3. Becke stands apart at once, with small charges and large higher moments,
@@ -253,15 +274,15 @@ md(r"""
 """),
 code(r"""
 stem = FORMAMIDE
-vs = [v for v in variants_on(stem) if v != "becke"]
+variants = [variant for variant in variants_on(stem) if variant != "becke"]
 sites = [("C1", 0), ("N1", 2), ("H1", 3)]
 fig, axes = plt.subplots(1, len(sites), figsize=(12, 3.6), sharey=True)
-w = 0.8 / len(vs)
-for ax, (lab, a) in zip(axes, sites):
-    for k, v in enumerate(vs):
-        ax.bar(np.arange(LMAX + 1) + (k - (len(vs) - 1) / 2) * w, rank_magnitudes(model(stem, v).Q[a], LMAX), w,
-               color=style(v)[0], label=style(v)[1])
-    ax.set(title=f"formamide, atom {lab}", xlabel="rank $l$", yscale="log")
+bar_width = 0.8 / len(variants)
+for ax, (label, atom) in zip(axes, sites):
+    for k, variant in enumerate(variants):
+        ax.bar(np.arange(LMAX + 1) + (k - (len(variants) - 1) / 2) * bar_width, rank_magnitudes(load_variant(stem, variant).Q[atom], LMAX), bar_width,
+               color=variant_style(variant)[0], label=variant_style(variant)[1])
+    ax.set(title=f"formamide, atom {label}", xlabel="rank $l$", yscale="log")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 axes[0].set_ylabel(r"$|Q_l|$ / $e\,a_0^l$"); axes[-1].legend(fontsize=7)
 plt.tight_layout(); plt.show()
@@ -295,9 +316,23 @@ code(r"""
 # Your turn (Exercise 3.1)
 """),
 hint(r"""
-Loop over the two bases and the atoms: `d = np.abs(model(stem, "lisa-gauss").Q[a] - model(stem, "isa").Q[a])`, then take the
-maximum over each rank block `d[l*l:(l+1)**2]`.
-"""),
+**What to do.** For each L-ISA basis (`"lisa-gauss"`, `"lisa-slater"`, `"lisa-set2"`) and each atom of formamide, take
+the difference between its moments and the ISA moments, and print the largest absolute difference within each rank
+$l = 0 \dots 4$.
+
+**Useful objects.** `load_variant(FORMAMIDE, variant)` returns a model; `model.Q[atom]` is the array of moments of one
+atom, ordered by rank, and the components of rank $l$ are `model.Q[atom][l*l:(l+1)**2]`. `model.labels` names the atoms.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+isa = load_variant(FORMAMIDE, "isa")
+for variant in ("lisa-gauss", "lisa-slater", "lisa-set2"):
+    model = load_variant(FORMAMIDE, variant)
+    for atom, label in enumerate(model.labels):
+        difference = np.abs(model.Q[atom] - isa.Q[atom])
+        print(variant, label, [round(float(difference[l*l:(l+1)**2].max()), 3) for l in range(LMAX + 1)])
+```
+""", label="Hint: code"),
 hint(r"""
 Each small basis has its weak spot: `slater` the heavy atoms, `gauss` the hydrogens. set2 is close to ISA everywhere.
 "Closer to ISA" is a meaningful target because ISA is the unconstrained limit that L-ISA approaches as its basis grows.
@@ -316,18 +351,18 @@ rank, for each variant. **Why:** to put the main basis on the same scale as the 
 (Section 3). If the data are not there yet, the cell prints the commands that make them.
 """),
 code(r"""
-pairs = [(s, s.replace("_avdz", "_avtz")) for s in MONOMERS if s.endswith("_avdz") and s.replace("_avdz", "_avtz") in MONOMERS]
-if not pairs:
+basis_pairs = [(s, s.replace("_avdz", "_avtz")) for s in MONOMERS if s.endswith("_avdz") and s.replace("_avdz", "_avtz") in MONOMERS]
+if not basis_pairs:
     print("No aug-cc-pVTZ data yet. To make them (Psi4 + horton-part), for each monomer:")
     print("   python scripts/run_monomer.py data/xyz/h2o_A_s22_2.xyz --basis aug-cc-pvtz --methods mbis lisa")
     print("   python scripts/robustness_data.py data/moments/h2o_A_s22_2_avtz.fchk --grids fine:150 \\")
     print("          --variants mbis lisa:gauss lisa:slater isa")
-for dz, tz in pairs:
-    print(f"\n{dz} -> {tz}: max over atoms |Q_l(aVTZ) - Q_l(aVDZ)|, l = 0..4")
-    for v in [v for v in variants_on(dz) if v in variants_on(tz)]:
-        a, b = model(dz, v), model(tz, v)
-        d = [np.max(np.linalg.norm(b.Q[:, l*l:(l+1)**2] - a.Q[:, l*l:(l+1)**2], axis=1)) for l in range(LMAX + 1)]
-        print(f"   {style(v)[1]:15s} " + " ".join(f"{x:8.1e}" for x in d))
+for stem_avdz, stem_avtz in basis_pairs:
+    print(f"\n{stem_avdz} -> {stem_avtz}: max over atoms |Q_l(aVTZ) - Q_l(aVDZ)|, l = 0..4")
+    for variant in [variant for variant in variants_on(stem_avdz) if variant in variants_on(stem_avtz)]:
+        model_avdz, model_avtz = load_variant(stem_avdz, variant), load_variant(stem_avtz, variant)
+        max_change = [np.max(np.linalg.norm(model_avtz.Q[:, l*l:(l+1)**2] - model_avdz.Q[:, l*l:(l+1)**2], axis=1)) for l in range(LMAX + 1)]
+        print(f"   {variant_style(variant)[1]:15s} " + " ".join(f"{x:8.1e}" for x in max_change))
 """),
 md(r"""
 **Analysis.** From aug-cc-pVDZ to aug-cc-pVTZ the atomic charges, dipoles and quadrupoles change by at most 0.02–0.05 for the
@@ -338,9 +373,16 @@ the larger basis improves the tail of the density, and the high moments weight t
 > choice would you spend computer time on first?
 """),
 hint(r"""
-Collect the largest change at each rank from the three places: Section 2 (fine-150 to veryfine-200), Section 3 (between
-the L-ISA bases, or between a basis and ISA) and this section (aVDZ to aVTZ).
-""")]
+**What to do.** No code is needed. Collect the largest change in the moments at each rank from three places: Section 2
+(the grid, fine-150 to veryfine-200), Section 3 (the L-ISA basis: between the bases, or between a basis and ISA) and this
+section (the main basis, aVDZ to aVTZ). Put them in a small table, rank $l$ against effect, and compare.
+""", label="Hint: what to do"),
+hint(r"""
+For the stockholder methods the grid effect is the smallest, by orders of magnitude, once the grid is "fine". The
+AIM basis and the main basis matter more, and their relative size depends on the rank: the higher moments, which weight
+the density tails, are the most sensitive to both. Computer time is best spent on the main basis and, for L-ISA, on a
+good AIM basis.
+""", label="Analysis (open after you have tried the exercise)")]
 
 # =============================================================================
 cells += [md(r"""
@@ -361,25 +403,25 @@ geometry of ref. [1]) and outwards through O. **Why:** the curves show both regi
 convergence with rank at long range.
 """),
 code(r"""
-def probe(stem, line):
-    d = json.loads((RB / stem / "esp_lines.json").read_text())["lines"][line]
-    return np.array(d["s_angstrom"]), np.array(d["points_bohr"]), np.array(d["V_exact"])
+def probe_line(stem, line):
+    line_data = json.loads((ROBUSTNESS_DIR / stem / "esp_lines.json").read_text())["lines"][line]
+    return np.array(line_data["s_angstrom"]), np.array(line_data["points_bohr"]), np.array(line_data["V_exact"])
 
-def probe_errors(stem, variant, line, q=-1.0):
+def probe_errors(stem, variant, line, probe_charge=-1.0):
     # Delta E_L = q (V_exact - V_L) in kJ/mol, shape (npts, LMAX+1)
-    s, P, V = probe(stem, line)
-    VL = np.cumsum(multipole_potential(model(stem, variant), P, by_rank=True), axis=1)
-    return s, q * (V[:, None] - VL) * KJ
+    distance, points, V_exact = probe_line(stem, line)
+    V_L = np.cumsum(multipole_potential(load_variant(stem, variant), points, by_rank=True), axis=1)
+    return distance, probe_charge * (V_exact[:, None] - V_L) * KJ
 
 stem = FORMAMIDE
-vs = variants_on(stem)
+variants = variants_on(stem)
 for line in ("normal", "through-O1"):
-    fig, axes = plt.subplots(1, len(vs), figsize=(2.6 * len(vs), 3.4), sharey=True)
-    for ax, v in zip(axes, vs):
-        s, dE = probe_errors(stem, v, line)
+    fig, axes = plt.subplots(1, len(variants), figsize=(2.6 * len(variants), 3.4), sharey=True)
+    for ax, variant in zip(axes, variants):
+        distance, energy_error = probe_errors(stem, variant, line)
         for L in range(LMAX + 1):
-            ax.semilogy(s, np.abs(dE[:, L]), label=f"L = {L}", color=plt.cm.viridis(L / LMAX))
-        ax.set(title=style(v)[1], xlabel="distance / Å", ylim=(1e-4, 3e2))
+            ax.semilogy(distance, np.abs(energy_error[:, L]), label=f"L = {L}", color=plt.cm.viridis(L / LMAX))
+        ax.set(title=variant_style(variant)[1], xlabel="distance / Å", ylim=(1e-4, 3e2))
     axes[0].set_ylabel(r"$|\Delta E_L|$ / kJ mol$^{-1}$"); axes[-1].legend(fontsize=7)
     fig.suptitle(f"formamide: probe charge along '{line}'"); plt.tight_layout(); plt.show()
 """),
@@ -394,18 +436,18 @@ for both monomers. **Why:** criterion A is the $L = 4$ column; criterion B is ho
 """),
 code(r"""
 def far_rms(stem, variant, smin=4.0):
-    lines = json.loads((RB / stem / "esp_lines.json").read_text())["lines"]
-    errs = []
+    lines = json.loads((ROBUSTNESS_DIR / stem / "esp_lines.json").read_text())["lines"]
+    errors = []
     for line in lines:
-        s, dE = probe_errors(stem, variant, line)
-        errs.append(dE[s >= smin])
-    return np.sqrt(np.mean(np.vstack(errs)**2, axis=0))
+        distance, energy_error = probe_errors(stem, variant, line)
+        errors.append(energy_error[distance >= smin])
+    return np.sqrt(np.mean(np.vstack(errors)**2, axis=0))
 
 for stem in [WATER, FORMAMIDE]:
     print(f"\n{stem}: rms of Delta E_L beyond 4 Å, kJ/mol (probe charge -1)")
     print(f"{'variant':16s}" + "".join(f"{'L = ' + str(L):>10s}" for L in range(LMAX + 1)))
-    for v in variants_on(stem):
-        print(f"{style(v)[1]:16s}" + "".join(f"{x:10.3f}" for x in far_rms(stem, v)))
+    for variant in variants_on(stem):
+        print(f"{variant_style(variant)[1]:16s}" + "".join(f"{x:10.3f}" for x in far_rms(stem, variant)))
 """),
 md(r"""
 **Analysis.**
@@ -429,20 +471,20 @@ DIMERS = {"water": (WATER, f"h2o_B_s22_2_{CODE}", f"sapt_water_dimer_{CODE}"),
 
 def dimer_scan(name, variant):
     # U_L (kJ/mol) for L = 0..LMAX at every scan point, and the SAPT(DFT) data
-    a, b, ref = DIMERS[name]
-    sapt = load_sapt(ROOT / "data/reference" / f"{ref}.json")
-    A, B = model(a, variant), model(b, variant)
-    U = np.array([[interaction_energy(A, B.translate(sh), lmax=L) for L in range(LMAX + 1)] for sh in sapt["shift_bohr"]])
-    return U * KJ, sapt
+    monomer_a, monomer_b, sapt_file = DIMERS[name]
+    sapt_scan = load_sapt(ROOT / "data/reference" / f"{sapt_file}.json")
+    model_a, model_b = load_variant(monomer_a, variant), load_variant(monomer_b, variant)
+    U = np.array([[interaction_energy(model_a, model_b.translate(shift), lmax=L) for L in range(LMAX + 1)] for shift in sapt_scan["shift_bohr"]])
+    return U * KJ, sapt_scan
 
-for name, (a, b, _) in DIMERS.items():
-    vs = [v for v in variants_on(a) if v in variants_on(b)]
-    for fval in (1.5, 2.0):
-        print(f"\n{name}, f = {fval}: U_L - E1elst (kJ/mol)")
-        for v in vs:
-            U, sapt = dimer_scan(name, v)
-            i = int(np.argmin(np.abs(np.asarray(sapt["R_factor"]) - fval)))
-            print(f"   {style(v)[1]:15s}" + "".join(f"{x:9.3f}" for x in U[i] - sapt["elst1"][i] * KJ))
+for name, (monomer_a, monomer_b, _) in DIMERS.items():
+    variants = [variant for variant in variants_on(monomer_a) if variant in variants_on(monomer_b)]
+    for f_value in (1.5, 2.0):
+        print(f"\n{name}, f = {f_value}: U_L - E1elst (kJ/mol)")
+        for variant in variants:
+            U, sapt_scan = dimer_scan(name, variant)
+            i_scan = int(np.argmin(np.abs(np.asarray(sapt_scan["R_factor"]) - f_value)))
+            print(f"   {variant_style(variant)[1]:15s}" + "".join(f"{x:9.3f}" for x in U[i_scan] - sapt_scan["elst1"][i_scan] * KJ))
 """)]
 
 cells += [md(r"""
@@ -471,15 +513,15 @@ each other, straight) from GDMA (curves spread, even of different sign).
 """),
 code(r"""
 stem = FORMAMIDE
-vs = variants_on(stem)
+variants = variants_on(stem)
 for line in ("normal", "through-N1"):
-    fig, axes = plt.subplots(1, len(vs), figsize=(2.6 * len(vs), 3.4), sharey=True)
-    for ax, v in zip(axes, vs):
-        s, dE = probe_errors(stem, v, line)
-        near = s <= 3.5
+    fig, axes = plt.subplots(1, len(variants), figsize=(2.6 * len(variants), 3.4), sharey=True)
+    for ax, variant in zip(axes, variants):
+        distance, energy_error = probe_errors(stem, variant, line)
+        close = distance <= 3.5
         for L in range(1, LMAX + 1):
-            ax.plot(s[near], np.log(np.abs(dE[near, L])), label=f"L = {L}", color=plt.cm.viridis(L / LMAX))
-        ax.set(title=style(v)[1], xlabel="distance / Å")
+            ax.plot(distance[close], np.log(np.abs(energy_error[close, L])), label=f"L = {L}", color=plt.cm.viridis(L / LMAX))
+        ax.set(title=variant_style(variant)[1], xlabel="distance / Å")
     axes[0].set_ylabel(r"$\ln|\Delta E_L / {\rm kJ\,mol^{-1}}|$"); axes[-1].legend(fontsize=7)
     fig.suptitle(f"formamide: penetration error of a probe charge along '{line}'"); plt.tight_layout(); plt.show()
 """),
@@ -496,17 +538,17 @@ code(r"""
 fig, axes = plt.subplots(2, 1 + len(variants_on(FORMAMIDE)), figsize=(16, 6.4), sharex="row", sharey="row",
                          squeeze=False)
 for row, name in enumerate(DIMERS):
-    a, b, _ = DIMERS[name]
-    vs = [v for v in variants_on(a) if v in variants_on(b)]
-    for ax, v in zip(axes[row], vs):
-        U, sapt = dimer_scan(name, v)
-        R = np.asarray(sapt["R_com_bohr"]) * BOHR_TO_ANGSTROM
-        Ep = np.asarray(sapt["elst1"])[:, None] * KJ - U
-        ok = np.asarray(sapt["R_factor"]) <= 1.5
+    monomer_a, monomer_b, _ = DIMERS[name]
+    variants = [variant for variant in variants_on(monomer_a) if variant in variants_on(monomer_b)]
+    for ax, variant in zip(axes[row], variants):
+        U, sapt_scan = dimer_scan(name, variant)
+        R = np.asarray(sapt_scan["R_com_bohr"]) * BOHR_TO_ANGSTROM
+        E_pen = np.asarray(sapt_scan["elst1"])[:, None] * KJ - U
+        in_range = np.asarray(sapt_scan["R_factor"]) <= 1.5
         for L in range(LMAX + 1):
-            ax.plot(R[ok], np.log(np.abs(Ep[ok, L])), "o-", ms=3, color=plt.cm.viridis(L / LMAX), label=f"L = {L}")
-        ax.set_title(f"{name}: {style(v)[1]}", fontsize=9)
-    for ax in axes[row, len(vs):]:
+            ax.plot(R[in_range], np.log(np.abs(E_pen[in_range, L])), "o-", ms=3, color=plt.cm.viridis(L / LMAX), label=f"L = {L}")
+        ax.set_title(f"{name}: {variant_style(variant)[1]}", fontsize=9)
+    for ax in axes[row, len(variants):]:
         ax.set_visible(False)
     axes[row, 0].set_ylabel(r"$\ln|E_{\rm pen}(L)|$")
 for ax in axes[1]:
@@ -526,16 +568,16 @@ exponential decay is the same for all models, as it should be if it is a propert
 """),
 code(r"""
 print("formamide dimer: E_pen(f = 1) for L = 0..4 (kJ/mol); change L2->4 and L3->4; fitted beta of E_pen(L = 4)")
-a, b, _ = DIMERS["formamide"]
-for v in [v for v in variants_on(a) if v in variants_on(b)]:
-    U, sapt = dimer_scan("formamide", v)
-    f = np.asarray(sapt["R_factor"]); Rb = np.asarray(sapt["R_com_bohr"])
-    Ep = np.asarray(sapt["elst1"])[:, None] * KJ - U
-    i = int(np.argmin(np.abs(f - 1.0)))
-    ok = (f >= 0.9) & (f <= 1.5)
-    beta = -np.polyfit(Rb[ok], np.log(np.abs(Ep[ok, 4])), 1)[0]
-    print(f"   {style(v)[1]:15s}" + "".join(f"{x:8.2f}" for x in Ep[i]) +
-          f"   |  {Ep[i, 4] - Ep[i, 2]:+6.2f} {Ep[i, 4] - Ep[i, 3]:+6.2f}   beta = {beta:.2f} bohr^-1")
+monomer_a, monomer_b, _ = DIMERS["formamide"]
+for variant in [variant for variant in variants_on(monomer_a) if variant in variants_on(monomer_b)]:
+    U, sapt_scan = dimer_scan("formamide", variant)
+    f = np.asarray(sapt_scan["R_factor"]); R_bohr = np.asarray(sapt_scan["R_com_bohr"])
+    E_pen = np.asarray(sapt_scan["elst1"])[:, None] * KJ - U
+    i_eq = int(np.argmin(np.abs(f - 1.0)))
+    in_range = (f >= 0.9) & (f <= 1.5)
+    beta = -np.polyfit(R_bohr[in_range], np.log(np.abs(E_pen[in_range, 4])), 1)[0]
+    print(f"   {variant_style(variant)[1]:15s}" + "".join(f"{x:8.2f}" for x in E_pen[i_eq]) +
+          f"   |  {E_pen[i_eq, 4] - E_pen[i_eq, 2]:+6.2f} {E_pen[i_eq, 4] - E_pen[i_eq, 3]:+6.2f}   beta = {beta:.2f} bohr^-1")
 """),
 md(r"""
 **Analysis.** What criterion C says (aug-cc-pVTZ, default grid):
@@ -569,13 +611,13 @@ energy at equilibrium from $L = 2$ to 4 and from 3 to 4 (C). **Why:** to see the
 code(r"""
 print("kJ/mol" + " " * 10 + f"{'A: far, L=4':>12s}{'B: far, L=1':>12s}{'B: far, L=2':>12s}"
       f"{'C: |dE_pen| 2->4':>18s}{'C: |dE_pen| 3->4':>18s}")
-a, b, _ = DIMERS["formamide"]
-for v in [v for v in variants_on(a) if v in variants_on(b)]:
-    errs = np.maximum(far_rms(WATER, v), far_rms(FORMAMIDE, v))   # worst of the two molecules
-    U, sapt = dimer_scan("formamide", v)
-    i = int(np.argmin(np.abs(np.asarray(sapt["R_factor"]) - 1.0)))
+monomer_a, monomer_b, _ = DIMERS["formamide"]
+for variant in [variant for variant in variants_on(monomer_a) if variant in variants_on(monomer_b)]:
+    far_errors = np.maximum(far_rms(WATER, variant), far_rms(FORMAMIDE, variant))   # worst of the two molecules
+    U, sapt_scan = dimer_scan("formamide", variant)
+    i_eq = int(np.argmin(np.abs(np.asarray(sapt_scan["R_factor"]) - 1.0)))
     # E_pen(L) = E1elst - U_L, so E_pen(4) - E_pen(L) = U_L - U_4
-    print(f"{style(v)[1]:16s}{errs[4]:12.3f}{errs[1]:12.3f}{errs[2]:12.3f}{abs(U[i, 2] - U[i, 4]):18.2f}{abs(U[i, 3] - U[i, 4]):18.2f}")
+    print(f"{variant_style(variant)[1]:16s}{far_errors[4]:12.3f}{far_errors[1]:12.3f}{far_errors[2]:12.3f}{abs(U[i_eq, 2] - U[i_eq, 4]):18.2f}{abs(U[i_eq, 3] - U[i_eq, 4]):18.2f}")
 """),
 md(r"""
 **Analysis: reading the scorecard.**
@@ -617,13 +659,35 @@ code(r"""
 # Your turn (Exercises 7.1-7.3)
 """),
 hint(r"""
-For 7.1, edit the lists `"orders"`, `"exponents"` and `"initials"` of each element together (same length), and keep the
-initial populations adding up to about $Z$. The diffuse functions describe the tail of each atom, which the high moments
-weight most ($r^l$); the tight ones the core, which carries almost no multipole moment.
-For 7.3, `far_rms(stem, v, smin=...)` takes the distance. Try `smin` = 3, 5 and 6. For criterion C, use $f = 0.9$ or
-1.2 instead of 1.0 (change the `1.0` in `np.abs(... - 1.0)`). The separation of Becke from the stockholder methods
-survives every choice; the order within the stockholder family is more fragile.
-"""),
+**What to do.**
+
+* **7.1 (compute mode).** Make a trimmed copy of the set2 basis file and run the command in the exercise. In the copy, the
+  lists `"orders"`, `"exponents"` and `"initials"` of each element must keep the same length (remove the same entry from
+  all three), and the initial populations should still add up to about $Z$. Then rerun this notebook and compare the
+  new variant with `lisa-set2` in every table.
+* **7.2 (compute mode).** Follow Notebook 1 or Notebook 4 (Section 6) to make the fchk file, then
+  `scripts/robustness_data.py` (without `--no-esp`, so that the probe lines are made), and rerun Sections 5 and 6 with
+  your stem.
+* **7.3.** Change the settings of the scorecard: the distance beyond which criterion B is measured, and the scan point of
+  criterion C. See which rows change order.
+
+**Useful objects.** `far_rms(stem, variant, smin=...)` is criterion B: the rms error beyond `smin` Å. In the scorecard
+cell the scan point of criterion C is the `1.0` in `np.abs(... - 1.0)`; try 0.9 and 1.2.
+""", label="Hint: what to do"),
+hint(r"""
+For 7.3, copy the scorecard cell and change two things:
+
+```python
+SMIN, F_C = 5.0, 0.9                  # try smin = 3, 5, 6 and f = 0.9, 1.2
+monomer_a, monomer_b, _ = DIMERS["formamide"]
+for variant in [v for v in variants_on(monomer_a) if v in variants_on(monomer_b)]:
+    far_errors = np.maximum(far_rms(WATER, variant, smin=SMIN), far_rms(FORMAMIDE, variant, smin=SMIN))
+    U, sapt_scan = dimer_scan("formamide", variant)
+    i_scan = int(np.argmin(np.abs(np.asarray(sapt_scan["R_factor"]) - F_C)))
+    print(f"{variant_style(variant)[1]:16s}{far_errors[4]:10.3f}{far_errors[1]:10.3f}{far_errors[2]:10.3f}"
+          f"{abs(U[i_scan, 2] - U[i_scan, 4]):10.2f}{abs(U[i_scan, 3] - U[i_scan, 4]):10.2f}")
+```
+""", label="Hint: code"),
 hint(r"""
 Some conclusions survive any reasonable change of settings: Becke fails at every distance range and geometry, and the
 stockholder methods fall into the same groups. The order within a group does not survive. Any ranking should come with
@@ -672,23 +736,23 @@ each geometry. **Why:** to see directly which conclusions survive a change of ge
 """),
 code(r"""
 for name in DIMERS:
-    a, b, _ = DIMERS[name]
-    vs = [v for v in variants_on(a) if v in variants_on(b)]
-    data = {v: dimer_scan(name, v) for v in vs}
-    f = np.asarray(data[vs[0]][1]["R_factor"])
-    pick = [k for k, x in enumerate(f) if x <= 1.5]
+    monomer_a, monomer_b, _ = DIMERS[name]
+    variants = [variant for variant in variants_on(monomer_a) if variant in variants_on(monomer_b)]
+    scans = {variant: dimer_scan(name, variant) for variant in variants}
+    f = np.asarray(scans[variants[0]][1]["R_factor"])
+    scan_points = [k for k, x in enumerate(f) if x <= 1.5]
     print(f"{name} dimer: U_3 - U_4 = E_pen(4) - E_pen(3) in kJ/mol (rank among the stockholder models in brackets)")
-    print(" " * 16 + "".join(f"{'f = %.2f' % f[k]:>14s}" for k in pick))
-    vals = {v: np.array([data[v][0][k, 3] - data[v][0][k, 4] for k in pick]) for v in vs}
-    stock = [v for v in vs if not v.startswith("becke")]
-    ranks = {v: np.zeros(len(pick), int) for v in stock}
-    for j in range(len(pick)):
-        for r, v in enumerate(sorted(stock, key=lambda v: abs(vals[v][j])), start=1):
-            ranks[v][j] = r
-    for v in vs:
-        row = "".join(f"{x:9.3f}" + (f" ({ranks[v][j]})  " if v in ranks else "      ")
-                      for j, x in enumerate(vals[v]))
-        print(f"   {style(v)[1]:13s}{row}")
+    print(" " * 16 + "".join(f"{'f = %.2f' % f[k]:>14s}" for k in scan_points))
+    pen_changes = {variant: np.array([scans[variant][0][k, 3] - scans[variant][0][k, 4] for k in scan_points]) for variant in variants}
+    stockholder_variants = [variant for variant in variants if not variant.startswith("becke")]
+    ranks = {variant: np.zeros(len(scan_points), int) for variant in stockholder_variants}
+    for j in range(len(scan_points)):
+        for rank, variant in enumerate(sorted(stockholder_variants, key=lambda variant: abs(pen_changes[variant][j])), start=1):
+            ranks[variant][j] = rank
+    for variant in variants:
+        row = "".join(f"{x:9.3f}" + (f" ({ranks[variant][j]})  " if variant in ranks else "      ")
+                      for j, x in enumerate(pen_changes[variant]))
+        print(f"   {variant_style(variant)[1]:13s}{row}")
     print()
 """),
 md(r"""
@@ -771,30 +835,32 @@ displacements. **Why:** to see which partitionings lend themselves to charge-onl
 off-atom construction breaks down.
 """),
 code(r"""
-def mu_xyz(m):
+def dipoles_xyz(model):
     # Stone order of the rank-1 components: Q10 = mu_z, Q11c = mu_x, Q11s = mu_y
-    return np.column_stack([m.Q[:, 2], m.Q[:, 3], m.Q[:, 1]])
+    return np.column_stack([model.Q[:, 2], model.Q[:, 3], model.Q[:, 1]])
 
-def far_rms_model(stem, m, smin=4.0):
-    # rms of q (V_exact - V_model) beyond smin on all probe lines, for any SiteMultipoles m (all ranks summed)
-    errs = []
-    for d in json.loads((RB / stem / "esp_lines.json").read_text())["lines"].values():
-        s, P, V = np.array(d["s_angstrom"]), np.array(d["points_bohr"]), np.array(d["V_exact"])
-        errs.append(-(V - multipole_potential(m, P, by_rank=True).sum(axis=1))[s >= smin] * KJ)
-    return float(np.sqrt(np.mean(np.concatenate(errs)**2)))
+def far_rms_model(stem, model, smin=4.0):
+    # rms of q (V_exact - V_model) for a probe charge q = -1, beyond smin (angstrom) on all probe lines, for any model
+    # (all ranks summed)
+    errors = []
+    for line_data in json.loads((ROBUSTNESS_DIR / stem / "esp_lines.json").read_text())["lines"].values():
+        distance = np.array(line_data["s_angstrom"])
+        points, V_exact = np.array(line_data["points_bohr"]), np.array(line_data["V_exact"])
+        errors.append(-(V_exact - multipole_potential(model, points, by_rank=True).sum(axis=1))[distance >= smin] * KJ)
+    return float(np.sqrt(np.mean(np.concatenate(errors)**2)))
 
 for stem in [WATER, FORMAMIDE]:
     print(f"\n{stem}: rms error beyond 4 Å (kJ/mol, probe charge -1), and displacements |mu/q| (Å)")
     print(f"{'variant':16s}{'rank 4':>8s}{'charges':>9s}{'displaced':>11s}   displacements")
-    for v in variants_on(stem):
-        m = model(stem, v)
-        q = m.Q[:, 0]
-        d = mu_xyz(m) / q[:, None]
-        charges = SiteMultipoles.from_point_charges(q, m.positions, lmax=m.lmax)
-        displaced = SiteMultipoles.from_point_charges(q, m.positions + d, lmax=m.lmax)
-        dist = np.linalg.norm(d, axis=1) * BOHR_TO_ANGSTROM
-        print(f"{style(v)[1]:16s}{far_rms_model(stem, m):8.3f}{far_rms_model(stem, charges):9.3f}"
-              f"{far_rms_model(stem, displaced):11.3f}   " + " ".join(f"{l}:{x:.2f}" for l, x in zip(m.labels, dist)))
+    for variant in variants_on(stem):
+        model = load_variant(stem, variant)
+        charges = model.Q[:, 0]
+        displacement = dipoles_xyz(model) / charges[:, None]
+        charges_only_model = SiteMultipoles.from_point_charges(charges, model.positions, lmax=model.lmax)
+        displaced_model = SiteMultipoles.from_point_charges(charges, model.positions + displacement, lmax=model.lmax)
+        displacement_length = np.linalg.norm(displacement, axis=1) * BOHR_TO_ANGSTROM
+        print(f"{variant_style(variant)[1]:16s}{far_rms_model(stem, model):8.3f}{far_rms_model(stem, charges_only_model):9.3f}"
+              f"{far_rms_model(stem, displaced_model):11.3f}   " + " ".join(f"{label}:{x:.2f}" for label, x in zip(model.labels, displacement_length)))
 """),
 md(r"""
 **Analysis** (aug-cc-pVTZ).
@@ -904,11 +970,55 @@ code(r"""
 # Your turn (Exercises 8.1-8.4)
 """),
 hint(r"""
-For 8.3(a): `d[np.linalg.norm(d, axis=1) * BOHR_TO_ANGSTROM > 0.3] = 0.0` before building `displaced`.
-For 8.3(b): build the sites with `SiteMultipoles.from_point_charges(q, positions)`. The molecular plane is spanned by
-the two O–H bonds and its normal is their cross product. Use `scipy.optimize.minimize` on `far_rms_model` with the
-three parameters, starting from TIP5P's geometry. Keep the H charges from the partitioning.
-"""),
+**What to do.**
+
+* **8.1 and 8.2 (compute mode).** Make the fchk files with `scripts/run_monomer.py` (Notebook 4, Section 6), partition
+  them with `scripts/robustness_data.py ... --no-esp`, and load the results with `load_variant(stem, variant)`. Match the
+  atoms between molecules by their labels, and compare `rank_magnitudes(model.Q[atom], LMAX)` rank by rank.
+* **8.3 (a).** Copy the cell of Section 8.4. Before building the displaced model, set the displacement of every atom
+  whose displacement is longer than 0.3 Å to zero, and compare the far-field errors.
+* **8.3 (b).** Build a five-site model for water: the MBIS H charges at the H nuclei, two lone-pair charges near O, and the
+  O charge that makes the molecule neutral. Write a function of the three parameters ($\theta$, $d$, lone-pair charge)
+  that returns the far-field error of that model, and minimise it, starting from TIP5P's geometry.
+* **8.4.** No code: a short written answer.
+
+**Useful objects.** `far_rms_model(stem, model)` is the far-field rms error of any model (kJ/mol).
+`SiteMultipoles.from_point_charges(charges, positions)` builds a charge-only model. The molecular plane of water is
+spanned by the two O–H bonds; its normal is their cross product (`np.cross`). `scipy.optimize.minimize(function, x0)`
+minimises a function of several parameters.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+# 8.3 (a): inside the loop of the Section 8.4 cell, before displaced_model is built
+displacement[np.linalg.norm(displacement, axis=1) * BOHR_TO_ANGSTROM > 0.3] = 0.0
+
+# 8.3 (b)
+from scipy.optimize import minimize
+
+def lone_pair_model(params, model):
+    theta, distance, q_lp = params                          # radians, bohr, e
+    O, H1, H2 = model.positions
+    bisector = O - 0.5 * (H1 + H2); bisector /= np.linalg.norm(bisector)        # from the H atoms through O
+    normal = np.cross(H1 - O, H2 - O); normal /= np.linalg.norm(normal)
+    lone_pairs = [O + distance * (np.cos(theta) * bisector + sign * np.sin(theta) * normal) for sign in (1, -1)]
+    q_H = model.Q[1:3, 0]
+    charges = [-(q_H.sum() + 2 * q_lp), *q_H, q_lp, q_lp]
+    return SiteMultipoles.from_point_charges(charges, np.vstack([O, H1, H2, *lone_pairs]))
+
+model = load_variant(WATER, "mbis")
+best = minimize(lambda p: far_rms_model(WATER, lone_pair_model(p, model)),
+                x0=[np.radians(54.75), 0.70 / BOHR_TO_ANGSTROM, -0.24], method="Nelder-Mead")
+print(np.degrees(best.x[0]), best.x[1] * BOHR_TO_ANGSTROM, best.x[2], best.fun)
+```
+""", label="Hint: code"),
+hint(r"""
+Robustness has several faces that need not agree. A scheme can converge well with the grid and the basis and still give
+atomic moments that change with conformation or do not transfer between molecules, and the order of the schemes can be
+different on each test. Simplified models inherit the choice too: the displaced-charge construction breaks down for
+nearly neutral atoms, where $\boldsymbol\mu/q$ is long, and fitted lone-pair sites absorb whatever the partitioning put
+in the atomic dipoles and quadrupoles, so their fitted geometry depends on the partitioning. Which test matters is set
+by the application (Exercise 8.4).
+""", label="Analysis (open after you have tried the exercise)"),
 ]
 
 # =============================================================================
@@ -949,48 +1059,48 @@ for each method. The data come from `scripts/density_tails.py` and from the pro-
 **Why:** to see how good the tails are, and what the pro-atoms of the different methods impose.
 """),
 code(r"""
-tails = json.loads((ROOT / "data/reference/density_tails_avtz.json").read_text())
-grac = json.loads((ROOT / "data/reference/grac_shifts.json").read_text())
-PRO = ROOT / "data/precomputed"
-PRO_STYLE = {"mbis": ("C3", "MBIS"), "lisa": ("C5", "L-ISA / set2"), "isa": ("C2", "ISA"), "gisa": ("C0", "GISA")}
+density_tails = json.loads((ROOT / "data/reference/density_tails_avtz.json").read_text())
+grac_data = json.loads((ROOT / "data/reference/grac_shifts.json").read_text())
+PRECOMPUTED = ROOT / "data/precomputed"
+PROATOM_STYLE = {"mbis": ("C3", "MBIS"), "lisa": ("C5", "L-ISA / set2"), "isa": ("C2", "ISA"), "gisa": ("C0", "GISA")}
 
 def local_rate(r, rho):
     return -np.gradient(np.log(np.maximum(rho, 1e-300)), r)
 
-systems = [s for s in ("h2o_A_s22_2_avtz", "formamide_A_s22_4_avtz", "ne_avtz") if s in tails]
+systems = [name for name in ("h2o_A_s22_2_avtz", "formamide_A_s22_4_avtz", "ne_avtz") if name in density_tails]
 fig, axes = plt.subplots(2, len(systems), figsize=(4.6 * len(systems), 7), sharex=True, squeeze=False)
 for j, stem in enumerate(systems):
-    t = tails[stem]
-    r, rho = np.array(t["r_bohr"]), np.array(t["rho"])
-    g = grac[f"{stem.rsplit('_', 1)[0]}|pbe0|aug-cc-pvtz"]
-    two_kappa = 2 * np.sqrt(2 * g["IP"])
-    two_kappa_pbe0 = 2 * np.sqrt(2 * abs(g["eps_HOMO"]))       # PBE0 without the asymptotic correction
-    beta = 1 / np.sqrt(2 * g["IP"]) - 1
-    ok = rho > 1e-10                                              # below this the basis-set density is noise
+    tail = density_tails[stem]
+    r, rho = np.array(tail["r_bohr"]), np.array(tail["rho"])
+    grac_entry = grac_data[f"{stem.rsplit('_', 1)[0]}|pbe0|aug-cc-pvtz"]
+    two_kappa = 2 * np.sqrt(2 * grac_entry["IP"])
+    two_kappa_pbe0 = 2 * np.sqrt(2 * abs(grac_entry["eps_HOMO"]))       # PBE0 without the asymptotic correction
+    beta = 1 / np.sqrt(2 * grac_entry["IP"]) - 1
+    in_range = rho > 1e-10                                              # below this the basis-set density is noise
     ax = axes[0, j]
-    ax.semilogy(r[ok], rho[ok], "k", lw=2, label="molecule (PBE0-GRAC)")
-    i0 = np.argmin(np.abs(r - 5.0))                               # exact asymptotic form, matched at 5 bohr
-    asym = r**(2 * beta) * np.exp(-two_kappa * r); asym *= rho[i0] / asym[i0]
-    ax.semilogy(r, asym, "k:", label=r"$r^{2\beta}e^{-2\kappa r}$ (matched at 5 bohr)")
+    ax.semilogy(r[in_range], rho[in_range], "k", lw=2, label="molecule (PBE0-GRAC)")
+    i_match = np.argmin(np.abs(r - 5.0))                               # exact asymptotic form, matched at 5 bohr
+    asymptotic = r**(2 * beta) * np.exp(-two_kappa * r); asymptotic *= rho[i_match] / asymptotic[i_match]
+    ax.semilogy(r, asymptotic, "k:", label=r"$r^{2\beta}e^{-2\kappa r}$ (matched at 5 bohr)")
     ax = axes[1, j]
-    ax.plot(r[ok], local_rate(r, rho)[ok], "k", lw=2, label="molecule (PBE0-GRAC)")
+    ax.plot(r[in_range], local_rate(r, rho)[in_range], "k", lw=2, label="molecule (PBE0-GRAC)")
     ax.axhline(two_kappa, color="k", ls=":", label=r"$2\kappa = 2\sqrt{2I}$")
     ax.axhline(two_kappa_pbe0, color="0.5", ls="--", label=r"$2\sqrt{2|\varepsilon_{\rm HOMO}|}$, PBE0 without AC")
-    print(f"{stem}: I = {g['IP']:.4f}, eps_HOMO(GRAC) = {t['eps_HOMO']:.4f}, eps_HOMO(PBE0) = {g['eps_HOMO']:.4f} hartree;"
+    print(f"{stem}: I = {grac_entry['IP']:.4f}, eps_HOMO(GRAC) = {tail['eps_HOMO']:.4f}, eps_HOMO(PBE0) = {grac_entry['eps_HOMO']:.4f} hartree;"
           f"  2 kappa = {two_kappa:.3f}, 2 beta = {2 * beta:+.3f}")
-    for m, (c, lab) in PRO_STYLE.items():
-        f = PRO / f"{stem}_{m}.json"
-        if not f.exists():
+    for method, (colour, label) in PROATOM_STYLE.items():
+        proatom_file = PRECOMPUTED / f"{stem}_{method}.json"
+        if not proatom_file.exists():
             continue
-        meta = json.loads(f.read_text())["meta"]
-        a = t["atom_index"]
-        r0, p0 = np.array(meta["proatoms"]["r_bohr"]), np.array(meta["proatoms"]["rho"][a])
-        keep = (r0 >= r[0]) & (r0 <= r[-1]) & (p0 > 1e-10)
-        axes[0, j].semilogy(r0[keep], p0[keep], color=c, lw=1, label=f"pro-atom, {lab}")
-        axes[1, j].plot(r0[keep], local_rate(r0, p0)[keep], color=c, lw=1, label=f"pro-atom, {lab}")
+        meta = json.loads(proatom_file.read_text())["meta"]
+        atom = tail["atom_index"]
+        r_proatom, rho_proatom = np.array(meta["proatoms"]["r_bohr"]), np.array(meta["proatoms"]["rho"][atom])
+        keep = (r_proatom >= r[0]) & (r_proatom <= r[-1]) & (rho_proatom > 1e-10)
+        axes[0, j].semilogy(r_proatom[keep], rho_proatom[keep], color=colour, lw=1, label=f"pro-atom, {label}")
+        axes[1, j].plot(r_proatom[keep], local_rate(r_proatom, rho_proatom)[keep], color=colour, lw=1, label=f"pro-atom, {label}")
         if "mbis_shells" in meta["proatoms"]:
-            S = min(s for _, s in meta["proatoms"]["mbis_shells"][a])
-            print(f"     MBIS outermost exponent S = {S:.3f} bohr^-1  ({100 * (S / two_kappa - 1):+.0f} % from 2 kappa)")
+            outermost_exponent = min(exponent for _, exponent in meta["proatoms"]["mbis_shells"][atom])
+            print(f"     MBIS outermost exponent S = {outermost_exponent:.3f} bohr^-1  ({100 * (outermost_exponent / two_kappa - 1):+.0f} % from 2 kappa)")
     axes[0, j].set(title=stem.replace("_avtz", ""), ylim=(1e-10, 10))
     axes[1, j].set(xlabel="r from the atom / bohr", ylim=(0, 6))
 axes[0, 0].set_ylabel(r"$\rho$ / e bohr$^{-3}$"); axes[1, 0].set_ylabel(r"$-d\ln\rho/dr$ / bohr$^{-1}$")
@@ -1044,10 +1154,29 @@ code(r"""
 # Your turn (Exercises 9.1-9.2)
 """),
 hint(r"""
-For 9.1: `sel = (r >= 3) & (r <= 7)` and `np.polyfit(r[sel], np.log(rho[sel]), 1)`; the exponent is minus the slope.
-Adding a term $2\beta \ln r$ to the fit (`np.linalg.lstsq` on the columns $1, r, \ln r$) tests the prefactor, though
-the data are rarely good enough to fix it.
-"""),
+**What to do.**
+
+* **9.1.** Take the radial density of water from the stored tails, select the points between 3 and 7 bohr, and fit a
+  straight line to $\ln\rho$ against $r$; minus the slope is the exponent. Compare it with $2\kappa = 2\sqrt{2I}$ and with
+  MBIS's outermost exponent (both printed by the cell above). Repeat for 5–8 bohr.
+* **9.2 (compute mode).** Run the two commands in the exercise, then load the new tails file the same way and compare;
+  compare the moments with `rank_magnitudes`.
+
+**Useful objects.** `density_tails["h2o_A_s22_2_avtz"]` holds `"r_bohr"` and `"rho"` (the molecular density along a line
+from the atom); `grac_data["h2o_A_s22_2|pbe0|aug-cc-pvtz"]["IP"]` is the ionisation energy $I$ (hartree);
+`np.polyfit(x, y, 1)` fits a straight line.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+tail = density_tails["h2o_A_s22_2_avtz"]
+r, rho = np.array(tail["r_bohr"]), np.array(tail["rho"])
+two_kappa = 2 * np.sqrt(2 * grac_data["h2o_A_s22_2|pbe0|aug-cc-pvtz"]["IP"])
+for lo, hi in ((3, 7), (5, 8)):
+    in_range = (r >= lo) & (r <= hi)
+    exponent = -np.polyfit(r[in_range], np.log(rho[in_range]), 1)[0]
+    print(f"{lo}-{hi} bohr: exponent {exponent:.3f} bohr^-1   2 kappa = {two_kappa:.3f}")
+```
+""", label="Hint: code"),
 hint(r"""
 An exponent fitted to the density depends on the window: inner windows see the valence shell, outer ones the tail.
 Without the asymptotic correction the tail is too diffuse, and the higher moments, which weight the tail, change most.
@@ -1063,25 +1192,23 @@ Numbers are for the stored aug-cc-pVDZ data on the `fine-150` grid.
 solution("2.1", r"""
 ```python
 stem = f"formamide_A_s22_4_{GRID_CODE}"           # the aug-cc-pVDZ density of Section 2
-lines = json.loads((RB / stem / "esp_lines.json").read_text())["lines"]
-d = lines["normal"]
-P, V, s = np.array(d["points_bohr"]), np.array(d["V_exact"]), np.array(d["s_angstrom"])
-far = s >= 4
+distance, points, V_exact = probe_line(stem, "normal")
+far = distance >= 4
 for neutral in (False, True):
-    Vm = multipole_potential(model(stem, "mbis", neutral=neutral), P)
-    print(neutral, np.sqrt(np.mean(((Vm - V)[far] * KJ)**2)))
+    V_model = multipole_potential(load_variant(stem, "mbis", neutral=neutral), points)
+    print(neutral, np.sqrt(np.mean(((V_model - V_exact)[far] * KJ)**2)))
 ```
 Without neutralisation the rms error beyond 4 Å is 0.13 kJ/mol, falling off like $1/s$; with it, 0.004 kJ/mol. The excess charge, $-6\times10^{-4}\,e$, was the whole long-range error.
 """),
 solution("3.1", r"""
 ```python
 stem = FORMAMIDE
-isa = model(stem, "isa")
-for v in ("lisa-gauss", "lisa-slater", "lisa-set2"):
-    m = model(stem, v)
-    for a, lab in enumerate(m.labels):
-        d = np.abs(m.Q[a] - isa.Q[a])
-        print(v, lab, [round(float(d[l*l:(l+1)**2].max()), 3) for l in range(5)])
+isa = load_variant(stem, "isa")
+for variant in ("lisa-gauss", "lisa-slater", "lisa-set2"):
+    model = load_variant(stem, variant)
+    for atom, label in enumerate(model.labels):
+        difference = np.abs(model.Q[atom] - isa.Q[atom])
+        print(variant, label, [round(float(difference[l*l:(l+1)**2].max()), 3) for l in range(5)])
 ```
 For C and O the `gauss` basis is closer to ISA at every rank (for C the charge is 0.03 $e$ away, against 0.17 for
 `slater`; the hexadecapole 0.10 against 0.71). For N it is mixed: `gauss` is closer for $l = 1 \dots 3$, `slater` for the

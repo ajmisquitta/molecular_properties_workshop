@@ -74,12 +74,12 @@ DIMERS = {"water": ("h2o_A_s22_2", "h2o_B_s22_2"), "formamide": ("formamide_A_s2
 WINDOWS = [(1e-2, 1e-4), (1e-3, 1e-5), (1e-4, 1e-6)]  # fit windows: the density between these values (a.u.)
 NCORE = {1: 0, 6: 2, 7: 2, 8: 2}                  # core electrons kept at the nucleus in the Slater model
 
-def load(stem):
+def load_model(stem):
     return from_json(ROOT / "data/precomputed" / f"{stem}_{CODE}_{METHOD}.json").neutralised()
 
-models = {stem: load(stem) for pair in DIMERS.values() for stem in pair}
-sapt = {name: load_sapt(ROOT / "data/reference" / f"sapt_{name}_dimer_{CODE}.json") for name in DIMERS}
-print("basis:", BASIS, "  method:", METHOD, "  monomers:", list(models))
+monomer_models = {stem: load_model(stem) for pair in DIMERS.values() for stem in pair}
+sapt_scans = {name: load_sapt(ROOT / "data/reference" / f"sapt_{name}_dimer_{CODE}.json") for name in DIMERS}
+print("basis:", BASIS, "  method:", METHOD, "  monomers:", list(monomer_models))
 """),
 md(r"""
 ## 2. The local decay rate: why there is no single exponent
@@ -89,15 +89,15 @@ the three fit windows marked. **Why:** for a Slater function $k$ is a constant. 
 can only be a compromise, and the compromise depends on the window.
 """),
 code(r"""
-def profile(model, a):
+def proatom_density(model, atom):
     pr = model.meta["proatoms"]
-    return np.array(pr["r_bohr"]), np.array(pr["rho"][a])
+    return np.array(pr["r_bohr"]), np.array(pr["rho"][atom])
 
 fig, axes = plt.subplots(2, 2, figsize=(12, 7), sharex=True)
 for j, stem in enumerate(["h2o_A_s22_2", "formamide_A_s22_4"]):
-    m = models[stem]
-    for a, label in enumerate(m.labels):
-        r, rho = profile(m, a)
+    model = monomer_models[stem]
+    for atom, label in enumerate(model.labels):
+        r, rho = proatom_density(model, atom)
         ok = rho > 1e-9
         axes[0, j].semilogy(r[ok], rho[ok], label=label)
         axes[1, j].plot(r[ok], -np.gradient(np.log(rho), r)[ok], label=label)
@@ -130,15 +130,15 @@ def fit_tail(r, rho, window, weighted=False):
     c, cov = np.polyfit(r[sel], np.log(rho[sel]), 1, w=w, cov=True)
     return -c[0], np.sqrt(cov[0, 0]), r[sel].min(), r[sel].max()
 
-zetas = {}
+fitted_exponents = {}
 for stem in ["h2o_A_s22_2", "formamide_A_s22_4"]:
-    m = models[stem]
+    model = monomer_models[stem]
     print(f"{stem}: zeta / bohr^-1 (statistical error) for the windows; spread over all six fits")
-    for a, label in enumerate(m.labels):
-        r, rho = profile(m, a)
+    for atom, label in enumerate(model.labels):
+        r, rho = proatom_density(model, atom)
         fits = [fit_tail(r, rho, w, wt) for wt in (False, True) for w in WINDOWS]
         z = np.array([f[0] for f in fits])
-        zetas[stem, label] = z
+        fitted_exponents[stem, label] = z
         print(f"   {label:3s}" + "".join(f"  {f[0]:5.2f} ({f[1]:.3f})" for f in fits[:3])
               + f"   weighted: " + " ".join(f"{f[0]:5.2f}" for f in fits[3:])
               + f"   spread {z.max() - z.min():4.2f}")
@@ -164,6 +164,31 @@ window moves. That is the confidence we carry forward.
 code(r"""
 # Your turn (Exercise 3.1)
 """),
+hint(r"""
+**What to do.** Take one atom (start with the oxygen of water). For each of the three windows: select the radial points
+whose density lies in the window, fit $\ln\rho$ to the three-parameter form by linear least squares (it is linear in
+$\ln A$, $2\beta$ and $\zeta$), and print $\zeta$ and $2\beta$. Compare the spread of $\zeta$ over the windows with the
+spread of the two-parameter fits in the table above, and $2\beta$ with $2(1/\sqrt{2I} - 1)$ ($I$ = 0.463 hartree for
+water).
+
+**Useful objects.**
+
+* `proatom_density(monomer_models[stem], atom)` returns the radial grid `r` (bohr) and the pro-atom density `rho` of atom number `atom` of the
+  monomer `stem` (e.g. `"h2o_A_s22_2"`; atom 0 is O). `monomer_models[stem].labels` lists the atoms.
+* `WINDOWS` is the list of windows, each a pair (upper, lower) of density values.
+* `np.linalg.lstsq(X, y, rcond=None)[0]` solves the least-squares problem $X c \approx y$; build `X` with one column per
+  parameter: ones, $\ln r$ and $-r$.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+r, rho = proatom_density(monomer_models["h2o_A_s22_2"], 0)                 # the O atom of water
+for upper, lower in WINDOWS:
+    in_window = (rho <= upper) & (rho >= lower)
+    X = np.column_stack([np.ones(in_window.sum()), np.log(r[in_window]), -r[in_window]])
+    lnA, two_beta, zeta = np.linalg.lstsq(X, np.log(rho[in_window]), rcond=None)[0]
+    print(f"window {upper:.0e}: zeta = {zeta:.3f}, 2 beta = {two_beta:.3f}")
+```
+""", label="Hint: code"),
 hint(r"""
 Adding parameters to a model of the wrong form does not increase confidence. Over a narrow window $\ln r$ and $r$ are
 nearly collinear, so the prefactor and the exponent trade off against each other. The asymptotic form belongs to the far
@@ -194,66 +219,74 @@ def slater_atoms(model, window):
     # model S: core at the nucleus, valence electrons in one Slater cloud with the fitted exponent
     out = []
     Z = np.array(model.meta["site_Z"], dtype=float)
-    for a in range(model.nsite):
-        r, rho = profile(model, a)
+    for atom in range(model.nsite):
+        r, rho = proatom_density(model, atom)
         zeta = fit_tail(r, rho, window)[0]
-        nval = Z[a] - model.Q[a, 0] - NCORE[int(Z[a])]
+        nval = Z[atom] - model.Q[atom, 0] - NCORE[int(Z[atom])]
         rr, P, rn = penetration_profile(r, nval * zeta**3 * np.exp(-zeta * r) / (8 * np.pi), nval)
-        out.append(SphericalAtom(Z[a] - NCORE[int(Z[a])], model.Q[a, 0], rr, rn, P))
+        out.append(SphericalAtom(Z[atom] - NCORE[int(Z[atom])], model.Q[atom, 0], rr, rn, P))
     return out
 
 def tail_atoms(model, window, dzeta=0.0):
     # model T: the numerical pro-atom with its tail beyond the start of the window replaced by A exp(-zeta r)
     out = []
     Z = np.array(model.meta["site_Z"], dtype=float)
-    for a in range(model.nsite):
-        r, rho = profile(model, a)
+    for atom in range(model.nsite):
+        r, rho = proatom_density(model, atom)
         zeta = fit_tail(r, rho, window)[0] + dzeta
         i = int(np.argmax(rho <= window[0]))
         new = rho.copy()
         new[i:] = rho[i] * np.exp(-zeta * (r[i:] - r[i]))
-        rr, P, rn = penetration_profile(r, new, Z[a] - model.Q[a, 0])
-        out.append(SphericalAtom(Z[a], model.Q[a, 0], rr, rn, P))
+        rr, P, rn = penetration_profile(r, new, Z[atom] - model.Q[atom, 0])
+        out.append(SphericalAtom(Z[atom], model.Q[atom, 0], rr, rn, P))
     return out
 
-def pen_scan(name, make):
-    # penetration energy (kJ/mol) along the scan; make(model) -> spherical atoms
-    a, b = DIMERS[name]
-    A, B = models[a], models[b]
-    atA, atB = make(A), make(B)
-    return np.array([penetration_energy(atA, A.positions, atB, B.translate(sh).positions)
-                     for sh in sapt[name]["shift_bohr"]]) * KJ
+def penetration_scan(dimer, make_atoms):
+    # penetration energy (kJ/mol) of the spherical atoms along the scan of a dimer;
+    # make_atoms(model) builds the spherical atoms of one monomer (e.g. slater_atoms or tail_atoms)
+    monomer_a, monomer_b = DIMERS[dimer]
+    model_a, model_b = monomer_models[monomer_a], monomer_models[monomer_b]
+    atoms_a, atoms_b = make_atoms(model_a), make_atoms(model_b)
+    return np.array([penetration_energy(atoms_a, model_a.positions, atoms_b, model_b.translate(shift).positions)
+                     for shift in sapt_scans[dimer]["shift_bohr"]]) * KJ
 
-def reference(name):
-    a, b = DIMERS[name]
-    A, B = models[a], models[b]
-    U4 = np.array([interaction_energy(A, B.translate(sh), lmax=4) for sh in sapt[name]["shift_bohr"]])
-    return (np.asarray(sapt[name]["elst1"]) - U4) * KJ
+def reference_penetration(dimer):
+    # the reference: E1elst (SAPT(DFT)) - U_4 (multipoles, rank 4) along the scan, kJ/mol
+    monomer_a, monomer_b = DIMERS[dimer]
+    model_a, model_b = monomer_models[monomer_a], monomer_models[monomer_b]
+    U4 = np.array([interaction_energy(model_a, model_b.translate(shift), lmax=4)
+                   for shift in sapt_scans[dimer]["shift_bohr"]])
+    return (np.asarray(sapt_scans[dimer]["elst1"]) - U4) * KJ
 
 fig, axes = plt.subplots(1, 2, figsize=(13, 4.6))
-pen = {}
-for ax, name in zip(axes, DIMERS):
-    s = sapt[name]
-    R = np.asarray(s["R_com_bohr"]) * BOHR_TO_ANGSTROM
-    ok = np.asarray(s["R_factor"]) <= 1.75
-    p = pen[name] = {"reference": reference(name), "numerical": pen_scan(name, spherical_atoms)}
-    for k, w in enumerate(WINDOWS):
-        p[f"S {w[0]:.0e}"] = pen_scan(name, lambda m, w=w: slater_atoms(m, w))
-        p[f"T {w[0]:.0e}"] = pen_scan(name, lambda m, w=w: tail_atoms(m, w))
-    ax.semilogy(R[ok], -p["reference"][ok], "ko", ms=4, label=r"$-(E^{(1)}_{\rm elst} - U_4)$, SAPT(DFT)")
-    ax.semilogy(R[ok], -p["numerical"][ok], "k-", label="numerical pro-atoms")
-    S = np.array([p[f"S {w[0]:.0e}"] for w in WINDOWS])
-    T = np.array([p[f"T {w[0]:.0e}"] for w in WINDOWS])
-    ax.fill_between(R[ok], -S.max(axis=0)[ok], -S.min(axis=0)[ok], color="C3", alpha=0.3, label="model S, three windows")
-    ax.fill_between(R[ok], -T.max(axis=0)[ok], -T.min(axis=0)[ok], color="C0", alpha=0.5, label="model T, three windows")
-    ax.set(title=f"{name} dimer ({METHOD})", xlabel="R (centres of mass) / Å", ylabel=r"$-E_{\rm pen}$ / kJ mol$^{-1}$")
+# penetration_energies[dimer][label]: E_pen along the scan (kJ/mol) for the reference, the numerical pro-atoms, and
+# models S and T in each window (labels "S 1e-02", "T 1e-02", ...)
+penetration_energies = {}
+for ax, dimer in zip(axes, DIMERS):
+    scan = sapt_scans[dimer]
+    R = np.asarray(scan["R_com_bohr"]) * BOHR_TO_ANGSTROM
+    shown = np.asarray(scan["R_factor"]) <= 1.75
+    energies = penetration_energies[dimer] = {"reference": reference_penetration(dimer),
+                                              "numerical": penetration_scan(dimer, spherical_atoms)}
+    for window in WINDOWS:
+        energies[f"S {window[0]:.0e}"] = penetration_scan(dimer, lambda model, w=window: slater_atoms(model, w))
+        energies[f"T {window[0]:.0e}"] = penetration_scan(dimer, lambda model, w=window: tail_atoms(model, w))
+    ax.semilogy(R[shown], -energies["reference"][shown], "ko", ms=4, label=r"$-(E^{(1)}_{\rm elst} - U_4)$, SAPT(DFT)")
+    ax.semilogy(R[shown], -energies["numerical"][shown], "k-", label="numerical pro-atoms")
+    model_S = np.array([energies[f"S {w[0]:.0e}"] for w in WINDOWS])        # one row per window
+    model_T = np.array([energies[f"T {w[0]:.0e}"] for w in WINDOWS])
+    ax.fill_between(R[shown], -model_S.max(axis=0)[shown], -model_S.min(axis=0)[shown], color="C3", alpha=0.3,
+                    label="model S, three windows")
+    ax.fill_between(R[shown], -model_T.max(axis=0)[shown], -model_T.min(axis=0)[shown], color="C0", alpha=0.5,
+                    label="model T, three windows")
+    ax.set(title=f"{dimer} dimer ({METHOD})", xlabel="R (centres of mass) / Å", ylabel=r"$-E_{\rm pen}$ / kJ mol$^{-1}$")
 axes[0].legend(fontsize=8); plt.tight_layout(); plt.show()
 
 print("E_pen / kJ/mol at f = 0.9, 1.0, 1.2, 1.5")
-for name in DIMERS:
-    idx = [int(np.argmin(np.abs(np.asarray(sapt[name]["R_factor"]) - f))) for f in (0.9, 1.0, 1.2, 1.5)]
-    for key, E in pen[name].items():
-        print(f"   {name:9s} {key:12s}" + "".join(f"{E[i]:9.2f}" for i in idx))
+for dimer in DIMERS:
+    scan_points = [int(np.argmin(np.abs(np.asarray(sapt_scans[dimer]["R_factor"]) - f))) for f in (0.9, 1.0, 1.2, 1.5)]
+    for label, E in penetration_energies[dimer].items():
+        print(f"   {dimer:9s} {label:12s}" + "".join(f"{E[i]:9.2f}" for i in scan_points))
 """),
 md(r"""
 **Analysis.**
@@ -276,13 +309,15 @@ window spread from Section 3. **Why:** to put a number on how an uncertainty in 
 energy, and how that changes with distance.
 """),
 code(r"""
-for name in DIMERS:
-    idx = [int(np.argmin(np.abs(np.asarray(sapt[name]["R_factor"]) - f))) for f in (0.9, 1.0, 1.2, 1.5, 1.75)]
-    mid = pen_scan(name, lambda m: tail_atoms(m, WINDOWS[1]))
-    lo = pen_scan(name, lambda m: tail_atoms(m, WINDOWS[1], -0.1))
-    hi = pen_scan(name, lambda m: tail_atoms(m, WINDOWS[1], +0.1))
-    print(f"{name}: relative change of E_pen for zeta -0.1 / +0.1 at f = 0.9, 1.0, 1.2, 1.5, 1.75")
-    print("   " + "  ".join(f"{100 * (lo[i] / mid[i] - 1):+5.0f}% / {100 * (hi[i] / mid[i] - 1):+4.0f}%" for i in idx))
+for dimer in DIMERS:
+    scan_points = [int(np.argmin(np.abs(np.asarray(sapt_scans[dimer]["R_factor"]) - f)))
+                   for f in (0.9, 1.0, 1.2, 1.5, 1.75)]
+    central = penetration_scan(dimer, lambda model: tail_atoms(model, WINDOWS[1]))
+    smaller_zeta = penetration_scan(dimer, lambda model: tail_atoms(model, WINDOWS[1], -0.1))
+    larger_zeta = penetration_scan(dimer, lambda model: tail_atoms(model, WINDOWS[1], +0.1))
+    print(f"{dimer}: relative change of E_pen for zeta -0.1 / +0.1 at f = 0.9, 1.0, 1.2, 1.5, 1.75")
+    print("   " + "  ".join(f"{100 * (smaller_zeta[i] / central[i] - 1):+5.0f}% / "
+                          f"{100 * (larger_zeta[i] / central[i] - 1):+4.0f}%" for i in scan_points))
 """),
 md(r"""
 **Analysis.** A change of 0.1 bohr$^{-1}$ in every tail exponent changes the penetration energy by about 6–7 % at equilibrium,
@@ -304,10 +339,52 @@ code(r"""
 # Your turn (Exercises 4.1-4.2)
 """),
 hint(r"""
-For 4.1, give `slater_atoms` an extra argument `scale` that multiplies `zeta`, and minimise
-`(pen_scan("water", lambda m: slater_atoms(m, WINDOWS[1], s))[i] - reference("water")[i])**2` over `s` with
-`scipy.optimize.minimize_scalar`, with `i` the index of $f = 1$.
-"""),
+**What to do.**
+
+* **4.1.** Make a version of model S in which every fitted exponent is multiplied by one common factor $s$. Compute its
+  penetration energy for the water dimer at $f = 1$, and find the $s$ that makes it equal to the reference
+  $E^{(1)}_{\rm elst} - U_4$ there (minimise the squared difference). Then use the same $s$ for the formamide dimer, and
+  compare with formamide's reference along the scan.
+* **4.2.** Change `METHOD` in the first cell to `"mbis"` and rerun the notebook. Compare the fitted exponents in the table
+  of Section 3 with the exponents of the MBIS pro-atoms themselves, and the band of model T with the numerical model.
+
+**Useful objects.**
+
+* `slater_atoms(model, window)` builds the atoms of model S; copy it and multiply `zeta` by a new argument `scale`.
+* `penetration_scan(dimer, make)` returns the penetration energy (kJ/mol) along the scan of `"water"` or `"formamide"`, where
+  `make(model)` builds the spherical atoms of one monomer. `reference_penetration(dimer)` is $E^{(1)}_{\rm elst} - U_4$ (kJ/mol).
+* `sapt_scans[dimer]["R_factor"]` gives $f$ at each scan point; `np.argmin(np.abs(f - 1.0))` is the index of $f = 1$.
+* `scipy.optimize.minimize_scalar(function, bounds=(0.8, 1.4), method="bounded")` finds the best $s$ (`.x`).
+* For MBIS, `monomer_models[stem].meta["proatoms"]["mbis_shells"][atom]` lists the shells of atom `atom` as
+  [population, exponent] pairs; the last one is the outermost.
+""", label="Hint: what to do"),
+hint(r"""
+```python
+from scipy.optimize import minimize_scalar
+
+def slater_atoms_scaled(model, window, scale):
+    # model S with every fitted exponent multiplied by scale
+    out = []
+    Z = np.array(model.meta["site_Z"], dtype=float)
+    for atom in range(model.nsite):
+        r, rho = proatom_density(model, atom)
+        zeta = scale * fit_tail(r, rho, window)[0]
+        nval = Z[atom] - model.Q[atom, 0] - NCORE[int(Z[atom])]
+        rr, P, rn = penetration_profile(r, nval * zeta**3 * np.exp(-zeta * r) / (8 * np.pi), nval)
+        out.append(SphericalAtom(Z[atom] - NCORE[int(Z[atom])], model.Q[atom, 0], rr, rn, P))
+    return out
+
+i = int(np.argmin(np.abs(np.asarray(sapt_scans["water"]["R_factor"]) - 1.0)))
+target = reference_penetration("water")[i]
+squared_error = lambda scale: (penetration_scan("water", lambda model: slater_atoms_scaled(model, WINDOWS[1], scale))[i]
+                               - target) ** 2
+best_scale = minimize_scalar(squared_error, bounds=(0.8, 1.4), method="bounded").x
+print("best scale:", best_scale)
+print(penetration_scan("formamide", lambda model: slater_atoms_scaled(model, WINDOWS[1], best_scale)))
+print(reference_penetration("formamide"))
+```
+(Each call of `penetration_scan` takes a few seconds, so the minimisation takes a minute or two.)
+""", label="Hint: code"),
 hint(r"""
 Fitting to energies gives accuracy at the fit points, not transferability. Fitting to densities gives transferability by
 construction, but inherits the error of the model's form. MBIS shows a third trap: a perfectly precise fit of a biased
@@ -342,7 +419,7 @@ Numbers are for the stored aug-cc-pVTZ data and L-ISA (set2).
 """),
 solution("3.1", r"""
 ```python
-r, rho = profile(models["h2o_A_s22_2"], 0)                  # O of water
+r, rho = proatom_density(monomer_models["h2o_A_s22_2"], 0)                  # O of water
 for lo, hi in WINDOWS:
     sel = (rho <= lo) & (rho >= hi)
     X = np.column_stack([np.ones(sel.sum()), np.log(r[sel]), -r[sel]])
