@@ -114,7 +114,11 @@ from dmtools.units import BOHR_TO_ANGSTROM, HARTREE_TO_KJMOL as KJ
 # ---- choices you can change ------------------------------------------------
 BASIS = "auto"                   # "auto": aug-cc-pvtz if stored, else aug-cc-pvdz
 LMAX = 4
-MODELS = {"SC": ("total", "k"), "MBIS": ("mbis", "C3"), "L-ISA": ("lisa", "C4")}   # name: (file tag, colour)
+# The models: display name -> (file tag in data/precomputed/, colour). "SC" is the single-centre model (moments about
+# the centre of mass); the others are distributed (atoms-in-molecules) models. Colours are matplotlib colour names.
+# To compare more partitionings, add e.g. "ISA": ("isa", "tab:green") and "GISA": ("gisa", "tab:cyan").
+MODELS = {"SC": ("total", "black"), "MBIS": ("mbis", "tab:red"), "L-ISA": ("lisa", "tab:purple")}
+DISTRIBUTED = ["MBIS", "L-ISA"]  # the distributed models shown in the figures and tables (any keys of MODELS)
 # ------------------------------------------------------------------------------
 
 if BASIS == "auto":
@@ -176,7 +180,8 @@ md(r"""
 ## 3. Maps in the plane of the water molecule
 
 **What:** the exact potential in the molecular plane, and the error $\Delta V_L = V_L - V$ of the single-centre model at
-$L = 1, 2, 4$ and of the MBIS and L-ISA models at $L = 0, 2, 4$. The black line is the isodensity contour
+$L = 1, 2, 4$ (first row) and of each distributed model at $L = 0, 2, 4$ (one row each). The ranks and models are set
+by `SC_MAP_RANKS`, `DM_MAP_RANKS` and `DISTRIBUTED`. The black line is the isodensity contour
 $\rho = 10^{-3}$ a.u.; the crosses are the nuclei. The colour scale is logarithmic in both signs (`SymLogNorm`), so
 that errors from 0.1 to 100 kJ/mol are all visible. **Why:** to see *where* each model fails before reducing it to a
 number.
@@ -188,29 +193,38 @@ def plane_axes(d):
     nuc = (d["coordinates"] - d["centre"]) @ np.column_stack([d["e1"], d["e2"]]) * BOHR_TO_ANGSTROM
     return u, nuc
 
-def plane_maps(d, mods, panels, vmax=100.0):
+SC_MAP_RANKS = (1, 2, 4)        # ranks of the single-centre maps (first row, after the exact potential)
+DM_MAP_RANKS = (0, 2, 4)        # ranks of the maps of each distributed model in DISTRIBUTED (one row per model)
+
+def plane_maps(d, mods, sc_ranks=SC_MAP_RANKS, dm_ranks=DM_MAP_RANKS, distributed=DISTRIBUTED, vmax=100.0):
+    # first row: exact V, then Delta V of the single-centre model; then one row of Delta V per distributed model
     u, nuc = plane_axes(d)
     n = len(u)
     rho = d["plane_rho"].reshape(n, n)
-    errs = {name: errors(m, d["plane_points"], d["plane_V"]) for name, m in mods.items()}
-    fig, axes = plt.subplots(2, 4, figsize=(15, 7.0), sharex=True, sharey=True, layout="constrained")
-    norm = SymLogNorm(linthresh=0.1, vmin=-vmax, vmax=vmax)
-    for ax, (name, L) in zip(axes.flat, panels):
-        if name == "exact":
-            Z, title = d["plane_V"].reshape(n, n) * KJ, "exact $V$"
-        else:
-            Z, title = errs[name][:, L].reshape(n, n), rf"$\Delta V$, {name}, $L = {L}$"
-        im = ax.pcolormesh(u, u, Z.T, norm=norm, cmap="RdBu_r", shading="auto")
-        ax.contour(u, u, rho.T, levels=[1e-3], colors="k", linewidths=0.8)
-        ax.plot(nuc[:, 0], nuc[:, 1], "kx", ms=5)
-        ax.set_title(title, fontsize=10); ax.set_aspect("equal")
-    fig.colorbar(im, ax=axes, shrink=0.7, label="kJ/mol per e")
+    rows = [[("exact", None)] + [("SC", L) for L in sc_ranks]] + [[(m, L) for L in dm_ranks] for m in distributed]
+    ncol = max(len(r) for r in rows)
+    fig, axes = plt.subplots(len(rows), ncol, figsize=(3.7 * ncol, 3.5 * len(rows)), sharex=True, sharey=True,
+                             layout="constrained", squeeze=False)
+    norm = SymLogNorm(linthresh=0.1, vmin=-vmax, vmax=vmax)     # logarithmic in both signs
+    for row, panels in zip(axes, rows):
+        for ax, (name, L) in zip(row, panels):
+            if name == "exact":
+                Z, title = d["plane_V"].reshape(n, n) * KJ, "exact $V$"
+            else:
+                Z, title = errors(mods[name], d["plane_points"], d["plane_V"])[:, L].reshape(n, n), \
+                           rf"$\Delta V$, {name}, $L = {L}$"
+            im = ax.pcolormesh(u, u, Z.T, norm=norm, cmap="RdBu_r", shading="auto")
+            ax.contour(u, u, rho.T, levels=[1e-3], colors="k", linewidths=0.8)   # the molecular surface
+            ax.plot(nuc[:, 0], nuc[:, 1], "kx", ms=5)                              # the nuclei
+            ax.set_title(title, fontsize=10); ax.set_aspect("equal")
+        for ax in row[len(panels):]:
+            ax.set_visible(False)
+    fig.colorbar(im, ax=axes, shrink=0.6, label="kJ/mol per e")
     for ax in axes[-1]:
         ax.set_xlabel("Å")
     plt.show()
 
-plane_maps(water, models, [("exact", None), ("SC", 1), ("SC", 2), ("SC", 4),
-                           ("MBIS", 0), ("MBIS", 2), ("MBIS", 4), ("L-ISA", 4)])
+plane_maps(water, models)
 """),
 md(r"""
 **Analysis.** What to look for:
@@ -284,50 +298,81 @@ for name in DIMERS:
     display(show_structure(*dimer_geometries(name), width=360, height=260))
 """),
 md(r"""
-**What:** $E^{(1)}_{\rm elst}$ against the multipole interaction energy $U_L$ of the distributed models (MBIS and L-ISA,
-rank $L$ on every atom) along the three scans. Top: the energies at $L = 4$. Bottom: the **residual**
-$E^{(1)}_{\rm elst} - U_L$ on a logarithmic scale, for $L = 2$, 3 and 4. **Why:** if the expectation holds, the
+**What:** $E^{(1)}_{\rm elst}$ against the multipole interaction energy $U_L$ of the distributed models (rank $L$ on
+every atom) along the three scans. Top: the energies at $L = 4$. Bottom: the **residual** $E^{(1)}_{\rm elst} - U_L$ on a
+logarithmic scale, for $L = 2$, 3 and 4: one colour per model, one line style per rank. The settings at the top of the
+cell choose the models (`SHOW`), the ranks (`RANKS`) and the range; `dimer_energies` explains how $U_L$ is computed. **Why:** if the expectation holds, the
 residual should be small, and it should shrink as $L$ grows.
 """),
 code(r"""
-def dimer_energies(name, model_name):
-    # U_L (kJ/mol) at every scan point, L = 0..LMAX
+# ---- choices for this section ------------------------------------------------
+SHOW = DISTRIBUTED           # distributed models to compare with SAPT(DFT) (keys of MODELS)
+RANKS = (2, 3, 4)            # ranks L whose residuals are plotted (each must be <= LMAX)
+F_MAX = 2.0                  # plot scan points up to f = R/R_eq = F_MAX
+# line style of each rank in the residual plot; the colour of each model comes from MODELS
+RANK_STYLE = {0: (0, (1, 2)), 1: (0, (5, 2, 1, 2)), 2: ":", 3: "--", 4: "-"}
+# marker of each model (filled for the first model, open for the others, so that overlapping curves stay visible)
+MARKERS = {"MBIS": "o", "L-ISA": "s", "ISA": "^", "GISA": "v"}
+# ------------------------------------------------------------------------------
+
+def dimer_energies(name, model_name, lmax=LMAX):
+    # Multipole electrostatic interaction energy U_L of the two monomers of a dimer, in kJ/mol.
+    #
+    # Returns an array of shape (number of scan points, lmax + 1): U_L for L = 0 .. lmax at every scan point.
+    #
+    # How it is computed (Stone, ref. [1], Ch. 3; dmtools.interaction.interaction_energy): for every pair of sites, a on
+    # monomer A and b on monomer B,
+    #     U = sum_a sum_b sum_{l1, k1} sum_{l2, k2} Q^a_{l1 k1} T^{ab}_{l1 k1, l2 k2}(R_b - R_a) Q^b_{l2 k2},
+    # where T is the interaction function of the two sites, built from derivatives of 1/R_ab. The (l1, l2) = (0, 0) term
+    # is the charge-charge energy q_a q_b / R_ab, (1, 0) and (0, 1) are charge-dipole, and so on. U_L keeps every term with
+    # l1 <= L and l2 <= L ("per-site" truncation: rank L on every atom). The moments of B are those of the isolated
+    # monomer, moved rigidly to each scan geometry by the same shift as in the SAPT(DFT) calculation. B is not rotated, so
+    # its moments do not change. Nothing here knows about the overlap of the two charge clouds.
     a, b = DIMERS[name]
     A, B = load_model(f"{a}_{CODE}", model_name), load_model(f"{b}_{CODE}", model_name)
-    return np.array([[interaction_energy(A, B.translate(sh), lmax=L) for L in range(LMAX + 1)]
-                     for sh in SAPT[name]["shift_bohr"]]) * KJ
+    return np.array([[interaction_energy(A, B.translate(shift), lmax=L) for L in range(lmax + 1)]
+                     for shift in SAPT[name]["shift_bohr"]]) * KJ
 
-energies = {}
-fig, axes = plt.subplots(2, 3, figsize=(14, 7.5), sharex="col")
+def available(name, model_name):
+    # is this model stored for both monomers of the dimer?
+    return all((ROOT / "data/precomputed" / f"{m}_{CODE}_{MODELS[model_name][0]}.json").exists() for m in DIMERS[name])
+
+energies = {(name, m): dimer_energies(name, m) for name in DIMERS for m in SHOW if available(name, m)}
+
+fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharex="col")
 for j, name in enumerate(["water", "neon", "formamide"]):
     s = SAPT[name]
     R = np.asarray(s["R_com_bohr"]) * BOHR_TO_ANGSTROM
-    E1 = np.asarray(s["elst1"]) * KJ
-    ok = np.asarray(s["R_factor"]) <= 2.0
+    E1 = np.asarray(s["elst1"]) * KJ                        # the reference: SAPT(DFT) E1elst, kJ/mol
+    ok = np.asarray(s["R_factor"]) <= F_MAX
     axes[0, j].plot(R[ok], E1[ok], "ko", ms=5, label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
-    for model_name, ls in (("MBIS", "-"), ("L-ISA", "--")):
-        if not (ROOT / "data/precomputed" / f"{DIMERS[name][0]}_{CODE}_{MODELS[model_name][0]}.json").exists():
-            continue                                         # (no L-ISA file for neon: all its moments vanish anyway)
-        U = energies[name, model_name] = dimer_energies(name, model_name)
-        axes[0, j].plot(R[ok], U[ok, LMAX], ls, color=MODELS[model_name][1], label=f"{model_name}, $L = {LMAX}$")
-        for L, c in ((2, "C0"), (3, "C2"), (4, MODELS[model_name][1])):
-            if model_name == "L-ISA" and L < 4:
-                continue
-            axes[1, j].semilogy(R[ok], np.abs(E1 - U[:, L])[ok], ls, color=c, marker="o", ms=3,
-                                label=f"{model_name}, $L = {L}$")
+    for m in SHOW:
+        if (name, m) not in energies:
+            axes[1, j].plot([], [], " ", label=f"({m}: not stored)")
+            continue
+        U = energies[name, m]
+        axes[0, j].plot(R[ok], U[ok, LMAX], color=MODELS[m][1], label=f"{m}, $L = {LMAX}$")
+        for L in RANKS:                                     # residual E1elst - U_L on a log scale
+            axes[1, j].semilogy(R[ok], np.abs(E1 - U[:, L])[ok], color=MODELS[m][1], ls=RANK_STYLE[L],
+                                marker=MARKERS.get(m, "D"), ms=4, mfc=MODELS[m][1] if m == SHOW[0] else "none",
+                                label=f"{m}, $L = {L}$")
     axes[0, j].set(title=f"{name} dimer", ylabel="kJ/mol" if j == 0 else None)
-    axes[1, j].set(xlabel="R (centres of mass) / Å", ylabel=r"$|E^{(1)}_{\rm elst} - U_L|$ / kJ mol$^{-1}$" if j == 0 else None)
-    axes[0, j].legend(fontsize=8); axes[1, j].legend(fontsize=8)
+    axes[1, j].set(xlabel="R (centres of mass) / Å",
+                   ylabel=r"$|E^{(1)}_{\rm elst} - U_L|$ / kJ mol$^{-1}$" if j == 0 else None)
+    axes[0, j].legend(fontsize=8); axes[1, j].legend(fontsize=7, ncol=2)
 plt.tight_layout(); plt.show()
 
-print("residual E1elst - U_L (kJ/mol) at the equilibrium geometry (f = 1), MBIS; L = 2, 3, 4; and as a % of E1elst")
+print("residual E1elst - U_L (kJ/mol) at the equilibrium geometry (f = 1), and the last one as a % of E1elst")
 for name in ["water", "neon", "formamide"]:
     s = SAPT[name]
     i = int(np.argmin(np.abs(np.asarray(s["R_factor"]) - 1.0)))
     E1 = s["elst1"][i] * KJ
-    res = E1 - energies[name, "MBIS"][i, 2:]
-    print(f"   {name:10s} E1elst = {E1:9.3f}   residual = " + "  ".join(f"{x:8.3f}" for x in res)
-          + f"   ({100 * res[-1] / E1:.0f} %)")
+    for m in SHOW:
+        if (name, m) not in energies:
+            continue
+        res = [E1 - energies[name, m][i, L] for L in RANKS]
+        print(f"   {name:10s} {m:6s} E1elst = {E1:9.3f}   " + "  ".join(f"L={L}: {x:8.3f}" for L, x in zip(RANKS, res))
+              + f"   ({100 * res[-1] / E1:.0f} %)")
 """),
 md(r"""
 **Analysis.** The expectation fails, and the failure has a clear pattern.
@@ -341,8 +386,11 @@ md(r"""
   (below 0.2 kJ/mol for formamide). A truncation error would fall as a power of $R$. (The neon line flattens
   beyond 4.3 Å, below $10^{-3}$ kJ/mol: that is the numerical precision of the SAPT(DFT) energies, not physics.)
 * **It hardly depends on $L$.** For water the residual at equilibrium is 8.38, 8.19 and 8.16 kJ/mol at $L$ = 2, 3 and
-  4. For formamide, the dramatic case, it is 33.7, 29.6 and 28.1 kJ/mol: the rank-2 model still has some truncation
-  error, but adding ranks converges to a residual, not to zero. MBIS and L-ISA give the same residual.
+  4 with MBIS (8.20, 8.07 and 8.11 with L-ISA). For formamide, the dramatic case, it is 33.7, 29.6 and 28.1 kJ/mol with
+  MBIS and 33.4, 28.7 and 27.9 with L-ISA: the rank-2 model still has some truncation error, but adding ranks
+  converges to a residual, not to zero. The two partitionings give the same residual to within 1 kJ/mol, which is why
+  their curves lie on top of each other in the plot (the open symbols are L-ISA). (Neon is
+  stored only with MBIS; any model gives $U_L = 0$ for it.)
 
 So the distributed model converges, but to the wrong answer. Something is missing from every multipole model,
 whatever its rank.
@@ -401,7 +449,8 @@ code(r"""
 """),
 hint(r"""
 `f = np.asarray(SAPT[name]["R_factor"]); R = np.asarray(SAPT[name]["R_com_bohr"]); sel = (f >= 1) & (f <= 1.5)`, then
-`-np.polyfit(R[sel], np.log(np.abs(E1 - energies[name, "MBIS"][:, 4])[sel]), 1)[0]` with `E1 = np.asarray(SAPT[name]["elst1"]) * KJ`.
+`-np.polyfit(R[sel], np.log(np.abs(E1 - energies[name, m][:, 4])[sel]), 1)[0]` with `E1 = np.asarray(SAPT[name]["elst1"]) * KJ`,
+for each model `m` in `SHOW` (the dictionary `energies` has the key `(name, m)` for every stored combination).
 """),
 hint(r"""
 The penetration energy decays at a rate set by the density tails, close to $2\sqrt{2I}$ but not equal to it: over the
@@ -419,14 +468,15 @@ looks for it: first along a line, where power laws and exponentials can be told 
 ### 5.1 Along a line: power laws and penetration
 
 **What:** $|\Delta V_L|$ against the distance from the oxygen along the line outwards through it, on log–log axes, for
-the single-centre and the MBIS model. **Why:** far away, the error of a model truncated at rank $L$ is dominated by the
+the single-centre model and each distributed model. **Why:** far away, the error of a model truncated at rank $L$ is dominated by the
 first neglected term, of rank $L + 1$, so it should fall off as $s^{-(L+2)}$: a straight line of slope $-(L+2)$.
 Close in, the error is penetration, which falls off exponentially and does not depend on $L$.
 """),
 code(r"""
 s = water["line_s"] * BOHR_TO_ANGSTROM
-fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
-for ax, name in zip(axes, ["SC", "MBIS"]):
+LINE_MODELS = ["SC"] + DISTRIBUTED           # one panel per model
+fig, axes = plt.subplots(1, len(LINE_MODELS), figsize=(5.3 * len(LINE_MODELS), 4), sharey=True)
+for ax, name in zip(axes, LINE_MODELS):
     e = errors(models[name], water["line_points"], water["line_V"])
     for L in range(LMAX + 1):
         ax.loglog(s, np.abs(e[:, L]), color=plt.cm.viridis(L / LMAX), label=f"L = {L}")
@@ -445,10 +495,10 @@ md(r"""
 * Beyond about 3 Å the single-centre errors follow the dotted lines of slope $-(L+2)$, with one exception: for $L = 1$
   the error falls like $s^{-4}$, not $s^{-3}$, because the quadrupole term along this axis is very small (Section 2),
   so the first neglected term that matters is the octupole. Near 7 Å the two terms cancel, hence the dip.
-* For MBIS, the curves for $L \ge 1$ merge inside about 2 Å: there the error is penetration, which does not depend
+* For the distributed models, the curves for $L \ge 1$ merge inside about 2 Å: there the error is penetration, which does not depend
   on $L$. For the single-centre model they do not merge: close in, the series behaves erratically, and a higher rank
   may be better or worse.
-* The MBIS curves reach a given accuracy at shorter distances, and they are less regular: several sites contribute,
+* The distributed curves (MBIS and L-ISA alike) reach a given accuracy at shorter distances, and they are less regular: several sites contribute,
   with different distances and signs. (The sharp dips are changes of sign.)
 
 **Neon: nothing but penetration.** A neon atom is neutral and spherical, so all its moments vanish and every multipole
@@ -554,8 +604,7 @@ cannot converge.
 code(r"""
 form = esp_data(FORMAMIDE)
 fmodels = {name: load_model(FORMAMIDE, name) for name in MODELS}
-plane_maps(form, fmodels, [("exact", None), ("SC", 1), ("SC", 2), ("SC", 4),
-                           ("MBIS", 0), ("MBIS", 2), ("MBIS", 4), ("L-ISA", 4)])
+plane_maps(form, fmodels)
 print("formamide, isodensity surface 1e-3 a.u.:")
 surface_table(form, fmodels)
 shell_plot(form, fmodels, "formamide: error on the vdW shells")
@@ -582,7 +631,7 @@ code(r"""
 # Your turn (Exercise 6.1)
 """),
 hint(r"""
-`sc_C = fmodels["SC"].total(fmodels["MBIS"].positions[0], lmax=LMAX)` re-expands the single-centre moments about the
+`sc_C = fmodels["SC"].total(form["coordinates"][0], lmax=LMAX)` re-expands the single-centre moments about the
 carbon (site 0). Compare `surface_table(form, {"SC (COM)": fmodels["SC"], "SC (C)": sc_C})`; `surface_table` only needs
 a dictionary of models.
 """),
@@ -597,7 +646,8 @@ md(r"""
 
 The statistics of Sections 5 and 6 say *how large* the errors are on the molecular surface. A picture of the
 surface itself shows *where* they are. **What:** the exact potential on an isodensity surface, and the errors of the
-single-centre and the distributed (MBIS) models at $L = 4$, with the molecule drawn inside the semi-transparent surface.
+single-centre and the distributed models at $L = 4$, with the molecule drawn inside the semi-transparent surface. The
+models and the rank are set by `SURFACE_MODELS` and `SURFACE_L`.
 **Why:** to connect the errors with the structure of the molecule: which atoms, which regions, which sign.
 
 Two viewers are available. **plotly** (the default) draws interactive figures in Jupyter, JupyterLab and VS Code: drag
@@ -612,6 +662,8 @@ from dmtools.viz import geometry_from_arrays, mayavi_surface_image, plotly_surfa
 VIEWER = "plotly"          # "plotly", "mayavi" or "both"
 ISO_LEVEL = 1e-3           # stored: 1e-2, 1e-3, 1e-4 (a.u.)
 DV_MAX = 20.0              # colour range of the errors, kJ/mol per e (errors beyond it are saturated)
+SURFACE_MODELS = ["SC"] + DISTRIBUTED   # models whose errors are drawn, one panel each, after the exact potential
+SURFACE_L = LMAX           # rank of the models on the surface
 
 def iso_surface(d, level=ISO_LEVEL):
     # vertices (bohr), triangles and exact V (hartree/e) of a stored isodensity surface
@@ -620,15 +672,14 @@ def iso_surface(d, level=ISO_LEVEL):
         raise KeyError(f"no stored surface at {level:.0e}; stored: {list(d.get('iso_levels', [1e-3]))}")
     return d[f"{tag}_verts"], d[f"{tag}_faces"], d[f"{tag}_V"]
 
-def show_surfaces(d, mods, title, level=ISO_LEVEL, viewer=VIEWER, dv_max=DV_MAX):
+def show_surfaces(d, mods, title, level=ISO_LEVEL, viewer=VIEWER, dv_max=DV_MAX, names=SURFACE_MODELS, L=SURFACE_L):
+    # exact V on the surface, then Delta V = V_model - V_exact for each model in `names`, at rank L
     verts, faces, V = iso_surface(d, level)
-    geom = geometry_from_arrays(d["numbers"], d["coordinates"])
-    Vk = V * KJ
-    panels = [{"values": Vk, "title": "exact V", "cmax": 150.0, "unit": "kJ/mol/e"},
-              {"values": (multipole_potential(mods["SC"], verts) - V) * KJ, "title": f"ΔV single centre, L = {LMAX}",
-               "cmax": dv_max, "unit": "kJ/mol/e"},
-              {"values": (multipole_potential(mods["MBIS"], verts) - V) * KJ, "title": f"ΔV MBIS, L = {LMAX}",
-               "cmax": dv_max, "unit": "kJ/mol/e"}]
+    geom = geometry_from_arrays(d["numbers"], d["coordinates"])     # the molecule drawn inside the surface
+    panels = [{"values": V * KJ, "title": "exact V", "cmax": 150.0, "unit": "kJ/mol/e"}]
+    for name in names:
+        dV = (multipole_potential(mods[name], verts, lmax=L) - V) * KJ
+        panels.append({"values": dV, "title": f"ΔV {name}, L = {L}", "cmax": dv_max, "unit": "kJ/mol/e"})
     for p in panels[1:]:
         print(f"{title}, rho = {level:g}: {p['title']}: min {p['values'].min():7.1f}, max {p['values'].max():7.1f}, "
               f"rms {rms(p['values']):5.1f} kJ/mol/e")
@@ -641,7 +692,7 @@ def show_surfaces(d, mods, title, level=ISO_LEVEL, viewer=VIEWER, dv_max=DV_MAX)
         except ImportError:
             print("mayavi is not installed (optional): `conda install -c conda-forge mayavi` or `pip install mayavi vtk`")
             return
-        fig, axes = plt.subplots(1, 3, figsize=(13, 4))
+        fig, axes = plt.subplots(1, len(panels), figsize=(4.4 * len(panels), 4))
         for ax, img, p in zip(axes, imgs, panels):
             ax.imshow(img); ax.axis("off"); ax.set_title(p["title"], fontsize=10)
             sm = plt.cm.ScalarMappable(cmap="RdBu_r", norm=plt.Normalize(-p["cmax"], p["cmax"]))
@@ -664,7 +715,7 @@ md(r"""
   patches of alternating sign around the molecule. That is the signature of a series that has not converged
   (Section 6).
 * **The distributed error has the same sign everywhere**: $-4$ to $-11$ kJ/mol/$e$ for water and $-3$ to $-16$ for
-  formamide. It varies smoothly over the surface and is slightly larger over the hydrogens, whose small atoms let the
+  formamide with MBIS, and almost the same with L-ISA ($-4$ to $-10$ and $-4$ to $-15$). It varies smoothly over the surface and is slightly larger over the hydrogens, whose small atoms let the
   surface come closest to a nucleus. The model is too negative because it misses the positive penetration potential
   of the density beyond the surface (Section 4). This uniform, one-signed error is what makes the penetration energy
   of Section 4 attractive in every dimer.
@@ -683,8 +734,8 @@ code(r"""
 hint(r"""
 For 7.1 change `ISO_LEVEL` in the first cell of this section (or pass `level=1e-2` to `show_surfaces`). For 7.2 build
 the panels yourself, as in `show_surfaces`, with
-`{"values": (multipole_potential(fmodels["MBIS"], verts, lmax=L) - V) * KJ, "title": f"L = {L}", "cmax": 60}`
-and pass them to `plotly_surface_figure(verts, faces, panels, geom=geometry_from_arrays(form["numbers"], form["coordinates"]))`.
+`{"values": (multipole_potential(fmodels[name], verts, lmax=L) - V) * KJ, "title": f"{name}, L = {L}", "cmax": 60}`
+for each `name` in `DISTRIBUTED`, and pass them to `plotly_surface_figure(verts, faces, panels, geom=geometry_from_arrays(form["numbers"], form["coordinates"]))`.
 
 Other levels (compute mode, full environment): `dens = hd.load_density(ROOT / "data/precomputed" / f"{FORMAMIDE}.fchk")`
 with `from dmtools import horton_driver as hd`; the function `isodensity_surface` in `scripts/esp_data.py` gives the
@@ -779,7 +830,7 @@ def penetration_table(stem, d):
     P, V = d["iso_verts"], d["iso_V"]
     print(f"{stem}: rms error on the molecular surface, kJ/mol/e")
     print(f"   {'':22s}" + "".join(f"{'L = ' + str(L):>8s}" for L in range(LMAX + 1)))
-    for name in ("MBIS", "L-ISA"):
+    for name in DISTRIBUTED:
         m = load_model(stem, name)
         e = errors(m, P, V)
         Vp = penetration_potential(spherical_atoms(m), m.positions, P) * KJ
@@ -789,7 +840,7 @@ def penetration_table(stem, d):
 penetration_table(WATER, water)
 penetration_table(FORMAMIDE, form)
 
-m_ne = load_model(NEON, "MBIS")
+m_ne = load_model(NEON, "MBIS")                 # only MBIS is stored for neon
 Vp_ne = penetration_potential(spherical_atoms(m_ne), m_ne.positions, neon["line_points"])
 fig, ax = plt.subplots(figsize=(5.5, 3.6))
 ax.semilogy(sn[near], neon["line_V"][near] * KJ, "k", label="exact $V$")
@@ -822,7 +873,7 @@ from scipy.optimize import minimize_scalar
 for stem, d in ((WATER, water), (FORMAMIDE, form)):
     P, V = d["iso_verts"], d["iso_V"]
     print(f"{stem}: best scale s (rms error at that s, kJ/mol/e)")
-    for name in ("MBIS", "L-ISA"):
+    for name in DISTRIBUTED:
         m = load_model(stem, name)
         e = errors(m, P, V)
         row = []
@@ -871,7 +922,7 @@ code(r"""
 # Your turn (Exercises 10.1-10.2)
 """),
 hint(r"""
-For 10.1: `MODELS["ISA"] = ("isa", "C2"); MODELS["GISA"] = ("gisa", "C0")`, and loop over the four names in
+For 10.1: `MODELS["ISA"] = ("isa", "tab:green"); MODELS["GISA"] = ("gisa", "tab:cyan")`, and loop over the four names in
 `penetration_table` (it reads the method from `MODELS`).
 """),
 hint(r"""
@@ -934,7 +985,7 @@ alone ($L = 0$: 16 kJ/mol/$e$ with 6 parameters, against 36 for single-centre $L
 """),
 solution("6.1", r"""
 ```python
-pos = fmodels["MBIS"].positions                  # C1, O1, N1, H1, H2, H3
+pos = form["coordinates"]                        # nuclei (bohr): C1, O1, N1, H1, H2, H3
 surface_table(form, {"SC (COM)": fmodels["SC"],
                      "SC (C)": fmodels["SC"].total(pos[0], lmax=LMAX),
                      "SC (O)": fmodels["SC"].total(pos[1], lmax=LMAX),
@@ -942,14 +993,14 @@ surface_table(form, {"SC (COM)": fmodels["SC"],
 ```
 About the carbon the rank-4 error is *larger*: 48.9 kJ/mol/$e$ rms, against 36.1 about the centre of mass. About the
 oxygen it diverges: 236 at $L = 4$, getting worse with every rank. The best simple choice is the centroid of the nuclei
-(`fmodels["MBIS"].positions.mean(0)`), at 24.6, still nearly three times the 9 kJ/mol/$e$ of the distributed models.
+(`form["coordinates"].mean(0)`), at 24.6, still nearly three times the 9 kJ/mol/$e$ of the distributed models.
 No origin rescues it. Any sphere about a single origin that contains the whole molecule cuts through the region
 where the surface lies, so part of the surface is always inside the sphere of divergence. Distributing the expansion
 over the atoms is the only way to make every sphere small.
 """),
 solution("10.1", r"""
 ```python
-MODELS["ISA"] = ("isa", "C2"); MODELS["GISA"] = ("gisa", "C0")
+MODELS["ISA"] = ("isa", "tab:green"); MODELS["GISA"] = ("gisa", "tab:cyan")
 def penetration_table(stem, d, names=("MBIS", "L-ISA", "ISA", "GISA")):
     P, V = d["iso_verts"], d["iso_V"]
     for name in names:
@@ -970,7 +1021,7 @@ solution("10.2", r"""
 ```python
 for stem, d in ((WATER, water), (FORMAMIDE, form)):
     P, V = d["shell_1.4_points"], d["shell_1.4_V"]
-    for name in ("MBIS", "L-ISA"):
+    for name in DISTRIBUTED:
         m = load_model(stem, name); e = errors(m, P, V)
         f = lambda s: rms(e[:, 4] + penetration_potential(spherical_atoms(m, s), m.positions, P) * KJ)
         b = minimize_scalar(f, bounds=(0.7, 1.4), method="bounded")
@@ -985,17 +1036,16 @@ Section 9). L-ISA's atoms are within 2 % of the best fit wherever they are teste
 solution("4.1", r"""
 ```python
 I = {"water": 0.463, "formamide": 0.371, "neon": 0.789}
-for name in ["water", "formamide", "neon"]:
+for (name, m), U in energies.items():
     s = SAPT[name]
     f, R = np.asarray(s["R_factor"]), np.asarray(s["R_com_bohr"])
-    E1 = np.asarray(s["elst1"]) * KJ
-    res = E1 - energies[name, "MBIS"][:, 4]
+    res = np.asarray(s["elst1"]) * KJ - U[:, 4]
     sel = (f >= 1) & (f <= 1.5)
     beta = -np.polyfit(R[sel], np.log(np.abs(res[sel])), 1)[0]
-    print(name, round(beta, 2), round(2 * np.sqrt(2 * I[name]), 2))
+    print(name, m, round(beta, 2), round(2 * np.sqrt(2 * I[name]), 2))
 ```
-Decay constants (bohr$^{-1}$): water 1.81, formamide 1.65, neon 2.29, against $2\sqrt{2I}$ = 1.92, 1.72 and 2.51.
-L-ISA gives the same within 0.02. They are close to, and a little below, the density decay rates. Notebook 3,
+Decay constants (bohr$^{-1}$): water 1.81 (MBIS) and 1.81 (L-ISA), formamide 1.65 and 1.66, neon 2.29, against
+$2\sqrt{2I}$ = 1.92, 1.72 and 2.51. They are close to, and a little below, the density decay rates. Notebook 3,
 Section 7 shows how the neon value depends on the basis set.
 """),
 solution("7.1-7.2", r"""

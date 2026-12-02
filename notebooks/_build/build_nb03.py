@@ -78,7 +78,9 @@ BASIS = "auto"                   # "auto": aug-cc-pvtz if stored, else aug-cc-pv
 LMAX = 4                         # highest rank used in the multipole models
 METHODS = ["mbis", "lisa", "isa", "gisa"]
 DM_METHODS = ["mbis", "lisa"]    # the distributed models followed throughout (Section 9 compares them)
-DM_STYLE = {"mbis": ("C3", "MBIS"), "lisa": ("C4", "L-ISA")}   # colour and label of each in the plots
+DM_STYLE = {"mbis": ("C3", "MBIS"), "lisa": ("C4", "L-ISA")}   # colour ("C3" = matplotlib's 4th default colour, red;
+                                                               # "C4" = purple) and label of each in the plots
+DM = "mbis"                      # the distributed model used in the cells that show only one; try "lisa"
 # ------------------------------------------------------------------------------
 
 if BASIS == "auto":
@@ -284,19 +286,19 @@ law $R^{-n}$ is a straight line of slope $-n$; for two dipolar molecules the lea
 code(r"""
 s = data["water"]
 U_sc = scan_energy(s, "total")                     # single-centre, L = 4
-U_dm = scan_energy(s, "mbis")                      # distributed (MBIS), L = 4
+U_dm = scan_energy(s, DM)                          # distributed (DM), L = 4
 fig, ax = plt.subplots(figsize=(6.5, 4.2))
 ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -s["E1"] * KJ, "ko", label="SAPT(DFT) $E^{(1)}_{\\rm elst}$")
 ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -U_sc * KJ, "s--", mfc="none", label="single-centre, L = 4")
-ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -U_dm * KJ, "^-", mfc="none", label="distributed (MBIS), L = 4")
+ax.loglog(s["R"] * BOHR_TO_ANGSTROM, -U_dm * KJ, "^-", mfc="none", label=f"distributed ({DM_STYLE[DM][1]}), L = 4")
 Rg = np.array([4.0, 6.0])
 ax.loglog(Rg, 8.0 * (Rg / 4.0) ** -3, "k:", label="slope -3")       # a guide to the eye
 ax.set(xlabel="R / Å", ylabel=r"$-E$ / kJ mol$^{-1}$", title="water dimer"); ax.legend(fontsize=8); plt.show()
 
 i = at(s, 2.0)
-A, B = s["models"]["mbis"]
+A, B = s["models"][DM]
 Er = interaction_by_rank(A, B.translate(s["sapt"]["shift_bohr"][i])) * KJ    # Er[l1, l2], summed over site pairs
-print("distributed (MBIS) energy at f = 2.0 by total rank l1 + l2 (kJ/mol):")
+print(f"distributed ({DM_STYLE[DM][1]}) energy at f = 2.0 by total rank l1 + l2 (kJ/mol):")
 for n in range(2 * LMAX + 1):
     print(f"  l1 + l2 = {n}:  {sum(Er[l1, n - l1] for l1 in range(LMAX + 1) if 0 <= n - l1 <= LMAX):+9.4f}")
 print(f"  sum: {Er.sum():+.4f}    SAPT: {s['E1'][i] * KJ:+.4f}")
@@ -319,13 +321,13 @@ Think about what the single-centre dipole is made of: shift the atomic charges a
 """),
 md(r"""
 > **Exercise 4.2 (Your turn).** Make the same rank decomposition at $f = 2$ for the **single-centre** model. In the cell
-> below, use `interaction_by_rank` with the `"total"` models instead of `"mbis"`. Which total ranks are zero, and why?
+> below, use `interaction_by_rank` with the `"total"` models instead of `DM`. Which total ranks are zero, and why?
 """),
 code(r"""
 # Your turn (Exercise 4.2): rank decomposition of the single-centre energy at f = 2
 """),
 hint(r"""
-Copy the last part of the previous cell and replace `s["models"]["mbis"]` by `s["models"]["total"]`. The single-centre
+Copy the last part of the previous cell and replace `s["models"][DM]` by `s["models"]["total"]`. The single-centre
 models each have one site, so the sum over site pairs has a single term.
 """),
 hint(r"""
@@ -355,13 +357,16 @@ for col, name in enumerate(["water", "formamide"]):
         U = scan_energy(s, "total", lmax=L)
         ax.plot(x, U * KJ, "C0" + ls, label=f"SC, L={L}")
         axe.plot(x, (U - s["E1"]) * KJ, "C0" + ls, label=f"SC, L={L}")
-    for L, ls in zip([0, 2, 4], [":", "-.", "-"]):    # distributed MBIS models in red
-        U = scan_energy(s, "mbis", lmax=L)
-        ax.plot(x, U * KJ, "C3" + ls, label=f"DM (MBIS), L={L}")
-        axe.plot(x, (U - s["E1"]) * KJ, "C3" + ls, label=f"DM (MBIS), L={L}")
-    U = scan_energy(s, "lisa")                         # and L-ISA at L = 4, in purple
-    ax.plot(x, U * KJ, "C4-", lw=1, label="DM (L-ISA), L=4")
-    axe.plot(x, (U - s["E1"]) * KJ, "C4-", lw=1, label="DM (L-ISA), L=4")
+    for L, ls in zip([0, 2, 4], [":", "-.", "-"]):    # the distributed model DM, in its own colour
+        U = scan_energy(s, DM, lmax=L)
+        ax.plot(x, U * KJ, DM_STYLE[DM][0] + ls, label=f"DM ({DM_STYLE[DM][1]}), L={L}")
+        axe.plot(x, (U - s["E1"]) * KJ, DM_STYLE[DM][0] + ls, label=f"DM ({DM_STYLE[DM][1]}), L={L}")
+    for m in DM_METHODS:                               # the other distributed models at L = 4, thin lines
+        if m == DM:
+            continue
+        U = scan_energy(s, m)
+        ax.plot(x, U * KJ, DM_STYLE[m][0] + "-", lw=1, label=f"DM ({DM_STYLE[m][1]}), L=4")
+        axe.plot(x, (U - s["E1"]) * KJ, DM_STYLE[m][0] + "-", lw=1, label=f"DM ({DM_STYLE[m][1]}), L=4")
     ax.set(title=s["label"], ylabel=r"$E$ / kJ mol$^{-1}$", ylim=(1.3 * s["E1"].min() * KJ, 5))
     axe.axhline(0, color="k", lw=0.6)
     axe.set(xlabel=r"$f = R/R_{\rm eq}$", ylabel=r"$U_{\rm mult} - E^{(1)}_{\rm elst}$ / kJ mol$^{-1}$")
@@ -433,7 +438,7 @@ fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
 for ax, name in zip(axes, ["water", "formamide"]):
     s = data[name]
     i = at(s, 1.0); sh = s["sapt"]["shift_bohr"][i]
-    dA, dB = s["models"]["mbis"]
+    dA, dB = s["models"][DM]
     cA, cB = s["models"]["total"][0].positions[0], s["models"]["total"][1].positions[0]   # the COMs
     E = interaction_by_rank(dA.extend(LSC).total(cA, LSC), dB.extend(LSC).total(cB, LSC).translate(sh), lmax=LSC)
     U_sc = np.array([E[:L + 1, :L + 1].sum() for L in range(LSC + 1)]) * KJ
@@ -543,7 +548,7 @@ range: they converge to the wrong answer. That remaining difference cannot be fi
 code(r"""
 s = data["water"]
 i = at(s, 1.0)
-A, B = s["models"]["mbis"]
+A, B = s["models"][DM]
 P = interaction_by_site_pair(A, B.translate(s["sapt"]["shift_bohr"][i])) * KJ     # P[a, b] in kJ/mol
 print("MBIS, L = 4, kJ/mol      " + "".join(f"{'B:' + b:>10s}" for b in B.labels))
 for a, row in zip(A.labels, P):
@@ -580,7 +585,7 @@ LBIG = 12                                              # highest single-centre r
 fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.2), sharey=True)
 for ax, name in zip(axes, ["formamide", "water"]):
     s = data[name]
-    dA, dB = s["models"]["mbis"]                       # distributed models (sites at the atoms)
+    dA, dB = s["models"][DM]                       # distributed models (sites at the atoms)
     cA, cB = s["models"]["total"][0].positions[0], s["models"]["total"][1].positions[0]   # the COMs
     rA = np.linalg.norm(dA.positions - cA, axis=1).max()   # radius of the sphere enclosing A's sites
     rB = np.linalg.norm(dB.positions - cB, axis=1).max()
@@ -638,7 +643,7 @@ code(r"""
 # Your turn (Exercise 6.2)
 """),
 hint(r"""
-Copy the cell above and change `"mbis"` to another method (and `LBIG` if you like). Ask whether the *convergence
+Copy the cell above and change `DM` to another method (and `LBIG` if you like). Ask whether the *convergence
 criterion* $R > r_A + r_B$ depends on the method.
 """),
 hint(r"""
@@ -667,7 +672,7 @@ halves of the argument: are the moments really zero, and is the energy?
 """),
 code(r"""
 s = data["neon"]
-A, B = s["models"]["mbis"]
+A, B = s["models"]["mbis"]                       # only MBIS is stored for neon (any partitioning of an atom is the atom)
 print(f"largest |Q_lk| of the Ne atom (MBIS, l <= 4): {np.abs(A.Q).max():.1e} e a0^l")
 print(" f      R/Å     E1elst (SAPT(DFT)) / kJ/mol     U_mult (L = 4) / kJ/mol")
 for fval in (0.8, 0.9, 1.0, 1.2, 1.5):
@@ -1241,7 +1246,7 @@ def charge_energy(A, B):
     return float(np.sum(qA[:, None] * qB[None, :] / r))
 
 s = data["water"]; i = at(s, 1.0)
-A, B = s["models"]["mbis"]
+A, B = s["models"][DM]
 Bs = B.translate(s["sapt"]["shift_bohr"][i])
 print(charge_energy(A, Bs) * KJ, interaction_energy(A, Bs, lmax=0) * KJ)    # both -29.575 kJ/mol
 ```
@@ -1249,7 +1254,7 @@ print(charge_energy(A, Bs) * KJ, interaction_energy(A, Bs, lmax=0) * KJ)    # bo
 solution("5.4", r"""
 ```python
 for name in ("water", "formamide"):
-    s = data[name]; i = at(s, 1.0); A, B = s["models"]["mbis"]; Bs = B.translate(s["sapt"]["shift_bohr"][i])
+    s = data[name]; i = at(s, 1.0); A, B = s["models"][DM]; Bs = B.translate(s["sapt"]["shift_bohr"][i])
     print(name, interaction_energy(A, Bs) * KJ, interaction_energy(A, Bs, truncation="total", L=5) * KJ)
 ```
 Water: $-25.662$ (per site, $L = 4$) vs $-25.660$ kJ/mol (total, $L = 5$); formamide: $-78.324$ vs $-78.546$. The distributed
@@ -1262,7 +1267,7 @@ ring centre, so $r_A + r_B \approx 5$ Å, larger than typical benzene–benzene 
 would diverge at all relevant separations, which is why single-centre models are not used for molecules of that size.
 """),
 solution("6.2", r"""
-Change `dA, dB = s["models"]["mbis"]` to another method (e.g. `"gisa"`). The **convergence criterion does not depend on the
+Set `DM` to another method (e.g. `"gisa"`). The **convergence criterion does not depend on the
 method**: $r_A$ and $r_B$ are set by the positions of the *sites* (the nuclei), which are the same for all methods. The size of
 the divergent terms depends a little on the atomic moments, but the series diverges for the same separations.
 """),
