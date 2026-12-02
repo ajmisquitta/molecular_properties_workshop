@@ -37,11 +37,11 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 
+from dmtools.surfaces import VDW_ANGSTROM, fibonacci_sphere, isodensity_surface, vdw_shell  # noqa: E402,F401
 from dmtools.units import BOHR_TO_ANGSTROM  # noqa: E402
 
 DEFAULT_OUT = ROOT / "data" / "esp"
 A = 1.0 / BOHR_TO_ANGSTROM                        # one angstrom in bohr
-VDW_ANGSTROM = {1: 1.20, 6: 1.70, 7: 1.55, 8: 1.52, 9: 1.47, 10: 1.54, 16: 1.80, 17: 1.75}   # Bondi radii
 SHELL_FACTORS = (1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0)
 MAX_SHELL_POINTS = 800
 
@@ -53,53 +53,6 @@ def molecular_frame(coords):
         return centre, np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), np.array([0, 1.0, 0])
     _, _, vt = np.linalg.svd(coords - centre)
     return centre, vt[0], vt[1], vt[2]
-
-
-def fibonacci_sphere(n):
-    """n nearly uniform unit vectors."""
-    k = np.arange(n) + 0.5
-    phi = np.arccos(1 - 2 * k / n)
-    theta = np.pi * (1 + 5**0.5) * k
-    return np.column_stack([np.cos(theta) * np.sin(phi), np.sin(theta) * np.sin(phi), np.cos(phi)])
-
-
-def vdw_shell(coords, numbers, factor, density=3.0, max_points=None):
-    """Points (bohr) on the outer surface of the union of spheres of radius factor x vdW around the atoms.
-
-    density: points per square angstrom of each atom's sphere. If max_points is given and the shell would have more
-    points, the density is lowered so that it has about max_points (the points stay evenly spread).
-    """
-    pts = _vdw_shell(coords, numbers, factor, density)
-    if max_points is not None and len(pts) > max_points:
-        pts = _vdw_shell(coords, numbers, factor, density * max_points / len(pts))
-    return pts
-
-
-def _vdw_shell(coords, numbers, factor, density):
-    radii = np.array([VDW_ANGSTROM.get(int(z), 1.8) for z in numbers]) * factor * A
-    pts = []
-    for a, (x, r) in enumerate(zip(coords, radii)):
-        n = max(20, int(density * 4 * np.pi * (r / A) ** 2))
-        p = x + r * fibonacci_sphere(n)
-        d = np.linalg.norm(p[:, None, :] - coords[None, :, :], axis=2)
-        inside = (d < radii[None, :] - 1e-8)
-        inside[:, a] = False
-        pts.append(p[~inside.any(axis=1)])
-    return np.vstack(pts)
-
-
-def isodensity_surface(dens, level=1e-3, spacing=0.2, margin=3.5):
-    """Vertices (bohr) and faces of the surface rho = level."""
-    from skimage.measure import marching_cubes  # noqa: PLC0415
-
-    X = dens.coordinates
-    lo, hi = X.min(axis=0) - margin * A, X.max(axis=0) + margin * A
-    h = spacing * A
-    axes = [np.arange(lo[i], hi[i] + h, h) for i in range(3)]
-    grid = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
-    rho = dens.density_at(grid.reshape(-1, 3)).reshape(grid.shape[:3])
-    verts, faces, _, _ = marching_cubes(rho, level=level, spacing=(h, h, h))
-    return verts + lo, faces
 
 
 SPHERE_RADII_ANGSTROM = (1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0)

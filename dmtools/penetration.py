@@ -106,3 +106,53 @@ def penetration_energy(atoms_A, pos_A, atoms_B, pos_B) -> float:
     return float(sum(pair_penetration_energy(a, b, float(np.linalg.norm(pb - pa)))
                      for a, pa in zip(atoms_A, np.atleast_2d(pos_A))
                      for b, pb in zip(atoms_B, np.atleast_2d(pos_B))))
+
+
+# ---------------------------------------------------------------------------
+# Tail-fitted atoms (Notebook 6, model T; used by the workflow notebooks 07a/07b)
+# ---------------------------------------------------------------------------
+
+def fit_tail_exponent(r, rho, window=(1e-3, 1e-5)) -> dict:
+    """Fit ln rho = ln A - zeta r over the part of a radial density that lies inside `window`.
+
+    window : (upper, lower) density values (a.u.); the fit uses the points with lower <= rho <= upper.
+    Returns {"zeta": exponent (bohr^-1), "A": prefactor, "r_range": (r_min, r_max) of the fit (bohr),
+    "npoints": number of points used}.
+    """
+    r, rho = np.asarray(r, dtype=float), np.asarray(rho, dtype=float)
+    upper, lower = window
+    sel = (rho <= upper) & (rho >= lower)
+    if sel.sum() < 3:
+        raise ValueError(f"fewer than 3 points with {lower:g} <= rho <= {upper:g}")
+    slope, intercept = np.polyfit(r[sel], np.log(rho[sel]), 1)
+    return {"zeta": float(-slope), "A": float(np.exp(intercept)),
+            "r_range": (float(r[sel].min()), float(r[sel].max())), "npoints": int(sel.sum())}
+
+
+def tail_fitted_atoms(model: SiteMultipoles, window=(1e-3, 1e-5)) -> tuple[list[SphericalAtom], list[dict]]:
+    """Spherical atoms whose density tails are single exponentials fitted to the AIM pro-atoms.
+
+    For each atom the pro-atom density is kept up to the point where it falls to window[0]; beyond that point it is
+    replaced by A exp(-zeta r), with zeta fitted to the pro-atom over the window and A chosen so that the two pieces
+    join continuously. The atom is normalised to Z_a - q_a electrons, as in spherical_atoms. This is model T of
+    Notebook 6, a variant of the Slater-ISA approach (Van Vleet et al., JCTC 12, 3851 (2016)): the overlap of the
+    tails decides the penetration energy at long range, and one exponent per atom describes it.
+
+    Returns (atoms, fits): the SphericalAtom objects and, for each atom, the dict of fit_tail_exponent.
+    """
+    prof = model.meta.get("proatoms")
+    if not prof:
+        raise ValueError("this model has no stored pro-atom profiles (meta['proatoms'])")
+    r = np.asarray(prof["r_bohr"], dtype=float)
+    Z = np.asarray(model.meta["site_Z"], dtype=float)
+    atoms, fits = [], []
+    for a in range(model.nsite):
+        rho = np.asarray(prof["rho"][a], dtype=float)
+        fit = fit_tail_exponent(r, rho, window)
+        start = int(np.argmax(rho <= window[0]))                 # first grid point inside the window
+        tail = rho.copy()
+        tail[start:] = rho[start] * np.exp(-fit["zeta"] * (r[start:] - r[start]))
+        rr, P, rn = penetration_profile(r, tail, Z[a] - model.Q[a, 0])
+        atoms.append(SphericalAtom(Z[a], float(model.Q[a, 0]), rr, rn, P))
+        fits.append(fit)
+    return atoms, fits

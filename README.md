@@ -19,13 +19,18 @@ charge distributions**:
    range, and rank convergence of the penetration energy.
 6. **Notebook 6 (advanced):** penetration models with analytic atoms: fitting the tails of the AIM densities, how
    confident we can be in the fitted exponents, and what that does to the penetration energy.
+7. **Notebooks 7a and 7b (workflow):** the whole path for a molecule of your own, as a front end to
+   `dmtools/workflow.py`. 7a: XYZ → structure → editable Psi4 and horton-part inputs → Psi4 → horton-part → total and
+   distributed multipoles. 7b: the exact potential on isodensity surfaces, the errors of the models there, a
+   penetration model from the AIM density tails, and $E^{(1)}_{\rm elst}$ from SAPT(DFT) compared with the models.
+   Without Psi4, the stored results of the S22 water and formamide dimers stand in for the Psi4 steps.
 
 Each notebook contains "false alleys": short episodes in which students predict a result, meet an apparent
 contradiction, and are led out of it (see `docs/plans/08_false_alleys.md`).
 
 Notation and conventions follow A. J. Stone, *The Theory of Intermolecular Forces*, 2nd ed. (OUP, 2013).
 
-> **Status (December 2026):** under development. The support package and Notebooks 1–6 work; the optional SAPT(DFT)
+> **Status (December 2026):** under development. The support package and Notebooks 1–7 work; the optional SAPT(DFT)
 > notebook and the stored reference data are being prepared.
 
 ---

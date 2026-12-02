@@ -25,6 +25,7 @@ _scratch/
 
 # student / local outputs (stored reference data lives in data/precomputed and data/reference)
 data/moments/
+data/workflow/
 data/reference/mine/
 logs/
 *.json.tmp

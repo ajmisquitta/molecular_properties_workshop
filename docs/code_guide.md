@@ -19,7 +19,11 @@ distributed_multipoles_tutorial/
 │   ├── moments.py            SiteMultipoles container; exact origin shift; rotation; totals
 │   ├── potential.py          electrostatic potential of a multipole model
 │   ├── interaction.py        interaction functions T; multipole interaction energies
-│   ├── penetration.py        spherical-atom penetration potentials and energies from stored pro-atoms
+│   ├── penetration.py        spherical-atom penetration potentials and energies from stored pro-atoms;
+│   │                         tail-fitted atoms (fit_tail_exponent, tail_fitted_atoms)
+│   ├── surfaces.py           isodensity surfaces (marching cubes) and van der Waals shells
+│   ├── workflow.py           the step-by-step workflow behind Notebooks 7a/7b: Psi4 and horton-part input files,
+│   │                         runs, multipoles, surface tests, penetration model, SAPT(DFT) comparison
 │   ├── viz.py                molecular structures (py3Dmol) and properties on surfaces (plotly; mayavi optional)
 │   ├── geometry.py           Geometry (bohr), XYZ I/O, centre of mass, dimer scans (S22x5 convention)
 │   ├── units.py              CODATA constants and conversions; atomic masses
@@ -35,6 +39,7 @@ distributed_multipoles_tutorial/
 │   ├── precomputed/          stored monomer results (fchk, moments)    -- produced by make_precomputed.sh
 │   ├── reference/            stored SAPT(DFT) scans, GRAC shifts       -- produced by make_precomputed.sh
 │   ├── moments/              students' own results (git-ignored)
+│   ├── workflow/             work folders of Notebooks 7a/7b, one per system (git-ignored)
 │   └── reference/mine/       students' own SAPT scans (git-ignored)
 ├── tests/                    pytest suite (section 8)
 ├── install/                  conda environments and check_install.py
@@ -71,6 +76,15 @@ The code has four layers. Each layer uses only the layers below it.
 **The one shared data structure** is `moments.SiteMultipoles`: site labels, site positions (bohr),
 moments `Q` (one row per site, `(lmax+1)^2` columns in Stone's order), `lmax`, and a free-form `meta`
 dict for provenance. A single-centre model is simply a `SiteMultipoles` with one site.
+
+**The workflow module** (`workflow.py`, Notebooks 7a/7b) sits on top of all four layers. Each step is a function
+that reads files written by an earlier step and writes its own, in `data/workflow/<system>/<monomer>/`:
+`psi4_input.dat` (written by `psi4_input_text`, run with the `psi4` program by `run_psi4`; it writes the fchk file and
+`psi4_results.json` with Psi4's Cartesian moments, converted by `total_moments` with
+`psi4_driver.raw_from_oeprop_arrays`), `horton_input.yaml` (`horton_input_text`, run by `run_horton_part`), the models
+`<method>.json`, and `surface_<level>.npz` (`reference_potential_on_surfaces`). Input files edited by hand are never
+overwritten unless asked (`write_input(..., overwrite=True)`). `workflow.json` records the settings of a system.
+Without Psi4, `use_stored_psi4_results` and `stored_sapt_energy` use the stored data. Tests: `tests/test_workflow.py`.
 
 ## 3. Data flow, end to end
 

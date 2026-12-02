@@ -37,7 +37,8 @@ from .moments import SiteMultipoles, shift
 from .units import BOHR_TO_ANGSTROM
 
 __all__ = ["setup", "molecule", "run_scf", "grac_shift", "total_moments",
-           "raw_cartesian_moments", "write_fchk", "esp_on_points"]
+           "raw_cartesian_moments", "raw_from_oeprop_arrays", "total_moments_from_raw", "write_fchk",
+           "esp_on_points"]
 
 _RANK_NAMES = {1: "DIPOLE", 2: "QUADRUPOLE", 3: "OCTUPOLE", 4: "HEXADECAPOLE"}
 
@@ -135,6 +136,26 @@ def grac_shift(geom: Geometry, functional: str = "pbe0", basis: str = "aug-cc-pv
             "IP": ip, "eps_HOMO": homo, "shift": ip + homo}
 
 
+def raw_from_oeprop_arrays(arrays: dict, net_charge: float) -> dict:
+    """Raw Cartesian moments {(i, j, k): M_ijk} from Psi4 OEProp multipole arrays (no Psi4 needed).
+
+    arrays : {l: flat array of the full rank-l tensor, 3**l numbers}, as Psi4 stores the variables
+             "<title> DIPOLE", "<title> QUADRUPOLE", ... (l = 1 ... 4), about Psi4's origin (0, 0, 0)
+    net_charge : M_000, the total charge (nuclei minus electrons)
+    """
+    raw = {(0, 0, 0): float(net_charge)}
+    for l, values in arrays.items():
+        arr = np.asarray(values, dtype=float).reshape(-1)
+        if arr.size != 3**l:
+            raise ValueError(f"unexpected size {arr.size} for rank {l} (expected {3**l})")
+        tensor = arr.reshape((3,) * l)
+        for idx in itertools.product(range(3), repeat=l):
+            key = (idx.count(0), idx.count(1), idx.count(2))
+            if key not in raw:
+                raw[key] = float(tensor[idx])
+    return raw
+
+
 def raw_cartesian_moments(wfn, lmax: int = 4, title: str = "DMTUT") -> dict:
     """Raw Cartesian moments M_ijk about (0,0,0) from Psi4 OEProp, i+j+k <= lmax.
 
@@ -147,17 +168,16 @@ def raw_cartesian_moments(wfn, lmax: int = 4, title: str = "DMTUT") -> dict:
     mol = wfn.molecule()
     Z = np.array([mol.Z(i) for i in range(mol.natom())])
     nel = wfn.nalpha() + wfn.nbeta()
-    raw = {(0, 0, 0): float(Z.sum() - nel)}
-    for l in range(1, lmax + 1):
-        arr = np.asarray(wfn.variable(f"{title} {_RANK_NAMES[l]}"), dtype=float).reshape(-1)
-        if arr.size != 3**l:
-            raise ValueError(f"unexpected size {arr.size} for {_RANK_NAMES[l]} (expected {3**l})")
-        tensor = arr.reshape((3,) * l)
-        for idx in itertools.product(range(3), repeat=l):
-            key = (idx.count(0), idx.count(1), idx.count(2))
-            if key not in raw:
-                raw[key] = float(tensor[idx])
-    return raw
+    arrays = {l: np.asarray(wfn.variable(f"{title} {_RANK_NAMES[l]}"), dtype=float) for l in range(1, lmax + 1)}
+    return raw_from_oeprop_arrays(arrays, Z.sum() - nel)
+
+
+def total_moments_from_raw(raw: dict, origin, lmax: int = 4, meta: dict | None = None) -> SiteMultipoles:
+    """Single-centre model (one site at `origin`, bohr) from raw Cartesian moments about (0, 0, 0)."""
+    Q0 = h.cartesian_to_spherical(raw, lmax)                # about (0, 0, 0)
+    o = np.asarray(origin, dtype=float)
+    Q = shift(Q0, -o, lmax)                                 # site (0,0,0) seen from o
+    return SiteMultipoles(["total"], o[None, :], Q[None, :], lmax, dict(meta or {}))
 
 
 def total_moments(wfn, geom: Geometry | None = None, origin="COM", lmax: int = 4,
@@ -167,7 +187,6 @@ def total_moments(wfn, geom: Geometry | None = None, origin="COM", lmax: int = 4
     origin : "COM" (needs geom), "zero", or a 3-vector in bohr.
     """
     raw = raw_cartesian_moments(wfn, lmax, title)
-    Q0 = h.cartesian_to_spherical(raw, lmax)                # about (0, 0, 0)
     if isinstance(origin, str):
         if origin.upper() == "COM":
             if geom is None:
@@ -179,12 +198,11 @@ def total_moments(wfn, geom: Geometry | None = None, origin="COM", lmax: int = 4
             raise ValueError("origin must be 'COM', 'zero' or a vector")
     else:
         o = np.asarray(origin, dtype=float)
-    Q = shift(Q0, -o, lmax)                                 # site (0,0,0) seen from o
     meta = {"source": "psi4 oeprop", "origin": o.tolist(), "origin_label": origin if isinstance(origin, str) else "custom",
             "psi4_version": _psi4().__version__}
     if geom is not None:
         meta["molecule"] = geom.name
-    return SiteMultipoles(["total"], o[None, :], Q[None, :], lmax, meta)
+    return total_moments_from_raw(raw, o, lmax, meta)
 
 
 def write_fchk(wfn, path) -> Path:
