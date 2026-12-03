@@ -33,7 +33,15 @@ distributed_multipoles_tutorial/
 │   ├── psi4_driver.py        Psi4: SCF with GRAC, total moments, fchk, exact ESP      [needs Psi4]
 │   └── horton_driver.py      fchk -> grid density -> horton-part partitioning; AIM weights [needs horton-part]
 ├── scripts/                  command-line pipelines built from dmtools (see scripts/README.md)
-├── notebooks/                the student notebooks; generated from notebooks/_build/*.py
+├── notebooks/                the notebooks, in five folders (see the README, "Where to start"):
+│   ├── 1_introduction/       I1, I2: the multipole expansion with point charges (stand-alone)
+│   ├── 2_aim_introduction/   A1, A2: divergences and stockholder partitioning in 1D (stand-alone)
+│   ├── 3_computational/      01, 02: multipoles of real molecules; the potential   (built from _build/)
+│   ├── 4_workflow/           07a, 07b: the workflow front end                      (built from _build/)
+│   ├── 5_in_progress/        03-06 (built from _build/), I1a, sapt_dft_energy_scans/
+│   ├── _build/               the builders of notebooks 01-07 (edit these, not the .ipynb)
+│   ├── archive/              earlier versions (NB2 v1, NB7a/7b v1)
+│   └── figures/              images used by the notebooks
 ├── data/
 │   ├── xyz/                  geometries (core systems; all 22 S22 dimers in xyz/s22/)
 │   ├── examples/             water GDMA and BS-ISA moment files
@@ -246,7 +254,7 @@ Run `pytest` from the repository root. Tests that need Psi4 or horton-part skip 
 ```bash
 pip install -e ".[test]"; pytest                                  # tests
 python notebooks/_build/build_nb01.py                             # regenerate a notebook
-jupyter nbconvert --to notebook --execute notebooks/01_*.ipynb --output-dir _scratch   # run it
+jupyter nbconvert --to notebook --execute notebooks/3_computational/01_*.ipynb --output-dir _scratch   # run it
 python install/check_install.py                                   # environment check
 BASIS=aug-cc-pvdz bash scripts/make_precomputed.sh                # stored data (instructors)
 ```

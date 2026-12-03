@@ -1,4 +1,4 @@
-"""Build notebooks/04_workflows_with_dmtools.ipynb.  Run: python notebooks/_build/build_nb04.py
+"""Build notebooks/5_in_progress/04_workflows_with_dmtools.ipynb.  Run: python notebooks/_build/build_nb04.py
 
 Notebook 4 opens up the support code (dmtools) so that students can build their own workflows.
 Conventions as in the other build scripts: every code cell is preceded by a short "what and why" note;
@@ -1091,4 +1091,4 @@ cells += [md(r"""
 10. C. I. Bayly, P. Cieplak, W. D. Cornell and P. A. Kollman, *J. Phys. Chem.* **97**, 10269 (1993) (RESP). <!-- CHECK-REF -->
 """)]
 
-write(HERE.parent / "04_workflows_with_dmtools.ipynb", cells)
+write(HERE.parent / "5_in_progress" / "04_workflows_with_dmtools.ipynb", cells)

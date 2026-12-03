@@ -1,4 +1,4 @@
-"""Build notebooks/02_potential_analysis.ipynb.  Run: python notebooks/_build/build_nb02.py
+"""Build notebooks/3_computational/02_potential_analysis.ipynb.  Run: python notebooks/_build/build_nb02.py
 
 Notebook 2: how good is a multipole model? The electrostatic potential of a molecule, exact and from single-centre and
 distributed multipoles. Plan: docs/plans/02_plan_nb02_potential_analysis.md (the lean version of 1 Dec 2026).
@@ -1394,4 +1394,4 @@ md(r"""
     electrostatics). <!-- CHECK-REF -->
 """)]
 
-write(HERE.parent / "02_potential_analysis.ipynb", cells)
+write(HERE.parent / "3_computational" / "02_potential_analysis.ipynb", cells)

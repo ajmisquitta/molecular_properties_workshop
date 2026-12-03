@@ -1,4 +1,4 @@
-"""Build notebooks/03_electrostatic_energies_penetration.ipynb.  Run: python notebooks/_build/build_nb03.py
+"""Build notebooks/5_in_progress/03_electrostatic_energies_penetration.ipynb.  Run: python notebooks/_build/build_nb03.py
 
 Conventions for the notebook text: every code cell is preceded by a short "what and why" note; "Your turn"
 cells ask students to write or change code; hints sit directly below each exercise; solutions and references
@@ -1584,4 +1584,4 @@ md(r"""
     PhD thesis, University of Delaware (2004) (the development of SAPT(DFT)).
 """)]
 
-write(HERE.parent / "03_electrostatic_energies_penetration.ipynb", cells)
+write(HERE.parent / "5_in_progress" / "03_electrostatic_energies_penetration.ipynb", cells)

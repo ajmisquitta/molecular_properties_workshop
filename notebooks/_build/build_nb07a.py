@@ -1,4 +1,4 @@
-"""Build notebooks/07a_workflow_data_generation.ipynb.  Run: python notebooks/_build/build_nb07a.py
+"""Build notebooks/4_workflow/07a_workflow_data_generation.ipynb.  Run: python notebooks/_build/build_nb07a.py
 
 Notebook 7a: the workflow, part 1 -- from an XYZ file to total and distributed multipoles (steps 1-6).
 The code lives in dmtools/workflow.py; the notebook is its front end. No exercises.
@@ -477,4 +477,4 @@ for m in monomers.values():
 """),
 ]
 
-write(HERE.parent / "07a_workflow_data_generation.ipynb", cells)
+write(HERE.parent / "4_workflow" / "07a_workflow_data_generation.ipynb", cells)

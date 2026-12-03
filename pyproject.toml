@@ -8,7 +8,8 @@ version = "0.1.0"
 description = "Support code for the distributed-multipoles tutorial (Psi4 + horton-part), in A. J. Stone's notation"
 readme = "README.md"
 requires-python = ">=3.10"
-authors = [{ name = "Alston Misquitta" }]
+license = { text = "MIT" }
+authors = [{ name = "Alston J. Misquitta" }, { name = "Bruno von Brüning" }, { name = "Claude (Anthropic)" }]
 dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]

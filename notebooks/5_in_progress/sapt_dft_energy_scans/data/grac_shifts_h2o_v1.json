@@ -1,0 +1,10 @@
+{
+  "method": "pbe0",
+  "basis": "aug-cc-pVDZ",
+  "molecule": "H2O (S22 water-dimer monomer geometry)",
+  "HOMO_energy_au": -0.3328687438812183,
+  "IP_vert_au": 0.46315706691945024,
+  "GRAC_shift_au": 0.13028832303823196,
+  "GRAC_shift_eV": 3.545327673522545,
+  "note": "GRAC shift = IP_vert - |eps_HOMO|.  For the symmetric water dimer both monomers use the same shift."
+}

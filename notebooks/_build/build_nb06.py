@@ -1,4 +1,4 @@
-"""Build notebooks/06_advanced_penetration_models_and_tail_fits.ipynb.  Run: python notebooks/_build/build_nb06.py
+"""Build notebooks/5_in_progress/06_advanced_penetration_models_and_tail_fits.ipynb.  Run: python notebooks/_build/build_nb06.py
 
 Notebook 6 (advanced): penetration models with analytic atoms. Fitting the tails of the AIM densities, how confident
 we can be in the fitted exponents, and what that uncertainty does to the penetration energy. Follows Notebook 2,
@@ -473,4 +473,4 @@ md(r"""
 8. A. J. Stone, *J. Phys. Chem. A* **115**, 7017 (2011) (electrostatic damping functions and the penetration energy). <!-- CHECK-REF -->
 """)]
 
-write(HERE.parent / "06_advanced_penetration_models_and_tail_fits.ipynb", cells)
+write(HERE.parent / "5_in_progress" / "06_advanced_penetration_models_and_tail_fits.ipynb", cells)

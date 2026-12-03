@@ -1,4 +1,4 @@
-"""Build notebooks/01_multipoles_psi4_hortonpart.ipynb.  Run: python notebooks/_build/build_nb01.py
+"""Build notebooks/3_computational/01_multipoles_psi4_hortonpart.ipynb.  Run: python notebooks/_build/build_nb01.py
 
 Conventions for the notebook text: every code cell is preceded by a short "what and why" note; "Your turn"
 cells ask students to write or change code; hints sit directly below each exercise; solutions and references
@@ -126,9 +126,9 @@ these notebooks:
 
 | code | what it does | example here |
 |---|---|---|
-| `Path.cwd()` | the folder the notebook is running in | `notebooks/` |
+| `Path.cwd()` | the folder the notebook is running in | `notebooks/3_computational/` |
 | `.resolve()` | the full, absolute path (no `..`, no symbolic links) | `/Users/you/.../distributed_multipoles_tutorial/notebooks` |
-| `.parent` | the folder one level up | used to climb from `notebooks/` to the repository root |
+| `.parent` | the folder one level up | used to climb from `notebooks/3_computational/` to the repository root |
 | `p / "a/b.xyz"` | join paths with `/` (works the same on macOS, Linux and Windows) | `XYZ = ROOT / "data/xyz/h2o_B_s22_2.xyz"` |
 | `.exists()` | is there a file or folder at this path? | finding the root; checking for stored results |
 | `.mkdir(parents=True, exist_ok=True)` | create a folder (and its parents); no error if it is already there | `MINE.mkdir(...)` |
@@ -332,14 +332,14 @@ The three figures below show the exchange–correlation potential $v_{\rm xc}(r)
 distance $r$ from the nucleus [17]. The black line is a near-exact potential, obtained from an accurate Brueckner
 doubles (BD) density with the multiplicative Kohn–Sham (MKS) method of Allen and Tozer [18]; the blue line is the potential of a typical gradient-corrected functional, HCTH407 [19].
 
-<img src="figures/he_vxc_1_exact_vs_hcth407.png" width="460">
+<img src="../figures/he_vxc_1_exact_vs_hcth407.png" width="460">
 
 **Two things are wrong with the approximate potential.** (i) Far from the atom it decays to zero *exponentially*,
 like the density, whereas the exact potential decays as $-1/r$: an electron that leaves a neutral atom sees the
 hole it left behind. (ii) In the region where the density is (the "bulk", $r \lesssim 2\,a_0$ here) it is too
 shallow, by an almost constant amount.
 
-<img src="figures/he_vxc_2_exact_shifted.png" width="460">
+<img src="../figures/he_vxc_2_exact_shifted.png" width="460">
 
 **The bulk error is a shift.** Move the exact potential up by a constant $\Delta$ (green arrows; dashed line) and it
 lies on top of the approximate one in the bulk. A constant shift of the potential does not change the orbitals or the
@@ -351,7 +351,7 @@ with $I$ from a $\Delta$SCF calculation (energy of the cation minus that of the 
 $\varepsilon_{\rm HOMO}$ from the uncorrected functional. For helium with HCTH407, $\Delta \approx 0.3\,E_h$. Where the
 two potentials differ is the outer region, where the approximate one has the wrong shape.
 
-<img src="figures/he_vxc_3_thfa_corrected.png" width="460">
+<img src="../figures/he_vxc_3_thfa_corrected.png" width="460">
 
 **The correction.** Keep the approximate potential in the bulk, where its shape is right, and replace it in the outer
 region by a potential with the right $-1/r$ shape, shifted by the same $\Delta$ so that the two pieces join smoothly.
@@ -684,7 +684,7 @@ The methods differ in how the pro-atoms are chosen:
 | BS-ISA (not in horton-part) | ISA with pro-atoms in a large auxiliary basis set (CamCASP) | Misquitta, Stone & Fazeli 2014 [10] |
 
 The ISA family can all be derived by minimising a Kullback–Leibler divergence between $\rho_a$ and
-$\rho^0_a$ [11] (see `notebooks/04_stockholder_kl.ipynb` and `slides/kl_divergence_aim.pdf` in the parent
+$\rho^0_a$ [11] (see `notebooks/2_aim_introduction/A2_stockholder_kl.ipynb`, and `slides/kl_divergence_aim.pdf` in the parent
 series). Because the ISA pro-atoms are as spherical as the molecule allows, the atomic high-rank moments
 are small, and distributed expansions converge quickly.
 
@@ -1607,4 +1607,4 @@ cells += [md(r"""
     potential); E. Fermi and E. Amaldi, *Mem. R. Accad. Italia* **6**, 119 (1934). <!-- CHECK-REF -->
 """)]
 
-write(HERE.parent / "01_multipoles_psi4_hortonpart.ipynb", cells)
+write(HERE.parent / "3_computational" / "01_multipoles_psi4_hortonpart.ipynb", cells)

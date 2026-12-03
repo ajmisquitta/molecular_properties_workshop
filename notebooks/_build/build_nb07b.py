@@ -1,4 +1,4 @@
-"""Build notebooks/07b_workflow_analysis_and_models.ipynb.  Run: python notebooks/_build/build_nb07b.py
+"""Build notebooks/4_workflow/07b_workflow_analysis_and_models.ipynb.  Run: python notebooks/_build/build_nb07b.py
 
 Notebook 7b: the workflow, part 2 -- testing the multipoles on isodensity surfaces, a penetration model from the AIM
 density tails, and E(1)elst from SAPT(DFT) (steps 7-10). Reads the work folder written by Notebook 7a.
@@ -418,4 +418,4 @@ induction, dispersion) and models for each.
 """),
 ]
 
-write(HERE.parent / "07b_workflow_analysis_and_models.ipynb", cells)
+write(HERE.parent / "4_workflow" / "07b_workflow_analysis_and_models.ipynb", cells)

@@ -1,0 +1,38 @@
+# Conda environment for NB-04: SAPT(DFT) with Psi4
+#
+# USAGE (first time):
+#   conda env create -f environment_p4dev.yml
+#   conda activate p4dev
+#
+# If you already have a p4dev environment from your instructor, activate it
+# and install only the analysis extras below:
+#   conda activate p4dev
+#   pip install nbformat
+#
+# NOTE: Psi4 is NOT on conda-forge. It is distributed via its own channel.
+# The recommended one-line install (adjust psi4 version to what is available):
+#
+#   conda create -n p4dev -c conda-forge -c psi4 psi4=1.9.1 python=3.11 \
+#         numpy matplotlib scipy jupyter ipykernel ipywidgets pyyaml
+#
+# This YAML documents the REQUIRED packages. Adjust psi4 channel/version
+# to match your local installation.
+
+name: p4dev
+channels:
+  - conda-forge
+  - psi4           # official Psi4 channel
+  - defaults
+dependencies:
+  - python=3.11
+  - psi4=1.9.1          # core requirement; adjust to your installed version
+  - numpy>=1.24
+  - scipy>=1.11
+  - matplotlib>=3.7
+  - jupyter>=1.0
+  - ipykernel
+  - ipywidgets
+  - pyyaml
+  - pip
+  - pip:
+    - nbformat           # only needed to run create_notebook.py

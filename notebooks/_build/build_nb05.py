@@ -1,4 +1,4 @@
-"""Build notebooks/05_advanced_robustness_and_model_choice.ipynb.  Run: python notebooks/_build/build_nb05.py
+"""Build notebooks/5_in_progress/05_advanced_robustness_and_model_choice.ipynb.  Run: python notebooks/_build/build_nb05.py
 
 Notebook 5 (advanced): how distributed multipoles depend on the integration grid and on the basis sets, and how
 to choose between models when the atomic moments are not observables (rank convergence; rank convergence of
@@ -1285,4 +1285,4 @@ cells += [md(r"""
     calculations). <!-- CHECK-REF -->
 """)]
 
-write(HERE.parent / "05_advanced_robustness_and_model_choice.ipynb", cells)
+write(HERE.parent / "5_in_progress" / "05_advanced_robustness_and_model_choice.ipynb", cells)
