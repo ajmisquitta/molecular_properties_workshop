@@ -1,0 +1,286 @@
+% Introductory slides for the one-hour tutorial: setting up and using the introductory notebooks (I1, I2).
+% Build:  pdflatex intro_tutorial_slides.tex   (run twice; figures in figs/, made from the executed notebooks)
+\documentclass[10pt,aspectratio=169]{beamer}
+\usetheme{CambridgeUS}
+\usepackage{times}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\setbeamertemplate{navigation symbols}{}
+\newcommand{\red}[1]{\textcolor{red}{#1}}
+\newcommand{\blue}[1]{\textcolor{blue}{#1}}
+\newcommand{\nb}[1]{\texttt{\small #1}}
+
+\title[Multipoles tutorial: getting started]{Multipoles and distributed multipoles}
+\subtitle{Getting started with the tutorial notebooks}
+\author[A. J. Misquitta]{Alston J. Misquitta}
+\institute[QMUL]{CEPQT, Queen Mary University of London}
+\date{}
+
+\begin{document}
+
+% ---------------------------------------------------------------- 1
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------- 2
+\begin{frame}{The plan for the next hour}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Questions we will answer}
+      \begin{itemize}
+        \item When can the potential of a molecule be replaced by a \blue{few multipole moments}?
+        \item Where does this \red{fail}, and why? (the \emph{sphere of divergence})
+        \item How do we get \blue{interaction energies} from multipoles?
+        \item Why are \blue{distributed} multipoles (one expansion per atom) so much better?
+      \end{itemize}
+      \vspace{1ex}
+      Everything is done with \textbf{point charges}: no quantum chemistry, no heavy installation.
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Timetable}\\[1ex]
+      \begin{tabular}{@{}rl@{}}
+        \toprule
+        min & \\
+        \midrule
+        0--5   & set-up (next slides) \\
+        5--30  & \textbf{I1}: the multipole expansion \\
+        30--55 & \textbf{I2}: interaction energies \\
+        55--60 & wrap-up, where next \\
+        \bottomrule
+      \end{tabular}
+      \vspace{2ex}
+
+      \small Notebooks A1, A2 (atoms in molecules) and the computational notebooks are for \emph{after} the session.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 3
+\begin{frame}[fragile]{Set-up: the lightweight route (recommended today)}
+  I1 and I2 need only \nb{numpy}, \nb{scipy}, \nb{matplotlib}, \nb{ipywidgets} and Jupyter.
+
+  \vspace{1ex}
+  \textbf{1. Get the repository}\vspace{-0.5ex}
+{\footnotesize
+\begin{verbatim}
+git clone https://github.com/ajmisquitta/molecular_properties_workshop.git
+cd molecular_properties_workshop
+\end{verbatim}}
+  \vspace{-1ex}\textbf{2. Make a small environment} (either one)\vspace{-0.5ex}
+{\footnotesize
+\begin{verbatim}
+conda create -n mpintro -c conda-forge python=3.11 \
+             numpy scipy matplotlib ipywidgets jupyterlab
+conda activate mpintro
+                                  # ... or, without conda:
+python3 -m venv mpintro && source mpintro/bin/activate
+pip install numpy scipy matplotlib ipywidgets jupyterlab
+\end{verbatim}}
+  \vspace{-1ex}\textbf{3. Start Jupyter}\vspace{-0.5ex}
+{\footnotesize
+\begin{verbatim}
+jupyter lab notebooks/1_introduction/
+\end{verbatim}}
+  \vspace{-1ex}
+  \small\textbf{No Python on your laptop?} I1 and I2 are self-contained: upload the \nb{.ipynb} file to Google Colab
+  and run it there.
+\end{frame}
+
+% ---------------------------------------------------------------- 4
+\begin{frame}[fragile]{Set-up: the full route (for later)}
+  The computational notebooks (groups 3--5) need Psi4, horton-part and the support package \nb{dmtools}.
+  One script builds and tests everything:
+\begin{verbatim}
+bash install/test_install.sh    # builds env 'dmtut': 5-15 min
+conda activate dmtut
+jupyter lab notebooks/
+\end{verbatim}
+  It ends with \nb{INSTALLATION TEST PASSED}; if not, send \nb{install\_test\_report.txt}.
+  Windows: use WSL2 (Ubuntu).
+
+  \vspace{2ex}
+  \textbf{The repository}\\[0.5ex]
+  \begin{tabular}{@{}ll@{}}
+    \nb{notebooks/1\_introduction/}    & \textbf{I1, I2}: multipoles of point charges \quad $\leftarrow$ \red{today} \\
+    \nb{notebooks/2\_aim\_introduction/} & A1, A2: dividing a density into atoms (1D models) \\
+    \nb{notebooks/3\_computational/}   & 01, 02: real molecules with Psi4 + horton-part \\
+    \nb{notebooks/4\_workflow/}        & 07a, 07b: a scriptable workflow for your own molecules \\
+    \nb{README.md}                     & ``Where to start'': three learning paths \\
+  \end{tabular}
+\end{frame}
+
+% ---------------------------------------------------------------- 5
+\begin{frame}{How the notebooks work}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}
+        \item Run the cells \textbf{in order} (Shift+Enter). If something looks odd:
+              \emph{Kernel $\to$ Restart and run all}.
+        \item Each code cell has a short note above it: \textbf{what} it does and \textbf{why}.
+        \item Each result is followed by an \textbf{Analysis} cell: read it, and check it against what you see.
+        \item Click the grey \emph{Derivation} boxes only if you want the mathematics.
+        \item \textbf{Your turn} cells are exercises, with three collapsed boxes below:
+              \begin{enumerate}
+                \item \emph{Hint: what to do} (in words; the objects to use)
+                \item \emph{Hint: code}
+                \item \emph{Analysis} (open after you have tried)
+              \end{enumerate}
+        \item Worked \textbf{solutions} are at the end of each notebook.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \textbf{Good habits}
+      \begin{itemize}
+        \item Change a number and re-run: every cell starts with its settings.
+        \item Predict before you run: ``will the error go up or down?''
+        \item Units: atomic units throughout (bohr, hartree).
+        \item The sliders (\nb{ipywidgets}) are optional; skip them if they do not appear.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 6
+\begin{frame}{I1: the multipole expansion and the sphere of divergence}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      For charges $q_i$ on the $z$ axis, about an origin:
+      \[
+        V(r,\theta) = \sum_{l=0}^{\infty} \frac{Q_l}{r^{l+1}}\,P_l(\cos\theta),
+        \qquad Q_l = \sum_i q_i\, r_i^l\, P_l(\cos\theta_i)
+      \]
+      \begin{itemize}
+        \item The series converges only for $r > R_\mathrm{SoD} = \max_i r_i$: the \red{sphere of divergence}.
+        \item Outside it the error falls geometrically:\\
+              two charges $\pm q$ at $\pm a$: \quad $\epsilon_L \approx (a/r)^{L+1}$.
+        \item Inside it, adding ranks makes things \red{worse}.
+        \item The moments depend on the \textbf{origin}; so does the accuracy at finite $L$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=0.78\textwidth]{figs/I1_error_map.png}\\
+      \tiny Relative error of the $l\le7$ expansion of $\pm q$ at $\pm a$ (I1, Section 5).
+      Inside $r=a$: no convergence. Bright lines: zeros of the first omitted term.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 7
+\begin{frame}{I1: a route through the notebook (25 min)}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      {\small\begin{tabular}{@{}lll@{}}
+        \toprule
+        \S & Topic & \\
+        \midrule
+        1--3 & two charges; the expansion & \textbf{run} \\
+        4    & exact vs truncated maps & \textbf{run} \\
+        5    & sphere of divergence & \textbf{run} \\
+        6    & interactive explorer & optional \\
+        7    & convergence with rank & \textbf{Ex 7.1} \\
+        8    & origin dependence & if time \\
+        9    & distributed multipoles & \textbf{Ex 9.1} \\
+        \bottomrule
+      \end{tabular}}
+      \vspace{1ex}
+
+      \small \textbf{Ex} = do this exercise. Ex 9.1 is a ``false alley'': a formula that converges, but to the wrong answer.
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{figs/I1_sec9_errors.png}\\
+      \tiny Six charges in two groups, $l \le 3$ (I1, Section 9). Single centre (left) vs one expansion per group
+      (right): about 70 times more accurate at 5 bohr.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 8
+\begin{frame}{I2: interaction energies from multipoles}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      Molecule A at the origin, B at $z=R$:
+      \[
+        U = \sum_{l_A,l_B} (-1)^{l_B}\binom{l_A+l_B}{l_A}
+            \frac{Q^A_{l_A}\,Q^B_{l_B}}{R^{\,l_A+l_B+1}}
+      \]
+      \begin{itemize}
+        \item Each term falls off as $R^{-(l_A+l_B+1)}$; neutral, non-polar molecules: quadrupole--quadrupole $\propto R^{-5}$.
+        \item \textbf{Pseudo-molecules}: two opposed local dipoles ($\pm q$ at $\pm\delta$) at $\pm b$.
+        \item Convergence ratio = (sum of sphere radii)/(separation):
+              $\rho_\mathrm{single} = 2(b+\delta)/R$, \ $\rho_\mathrm{DMA} = 2\delta/(R-2b)$.
+        \item Distributing does \red{not} let you go closer; it makes the series converge \blue{much faster}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{figs/I2_dma_vs_single.png}\\
+      \tiny Relative error of the energy vs separation (I2, Section 5). Dashed: single centre, $L=2\dots8$.
+      Solid: DMA with site dipoles ($L=1$) and dipoles + octupoles ($L=3$).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 9
+\begin{frame}{I2: a route through the notebook (25 min)}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      {\small\begin{tabular}{@{}lll@{}}
+        \toprule
+        \S & Topic & \\
+        \midrule
+        1    & the formula (two dipoles) & \textbf{run} \\
+        2    & pseudo-molecules & \textbf{Ex 2.1} \\
+        3--4 & exact energy; single centre & \textbf{run} \\
+        5    & distributed model & \textbf{Ex 5.1} \\
+        6    & size of the molecule & \textbf{run} \\
+        7    & interactive explorer & optional \\
+        \bottomrule
+      \end{tabular}}
+
+      \vspace{1ex}\small \textbf{Ex} = do this exercise; \textbf{run} = run and read the Analysis cells.
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \textbf{Things to notice}
+      \begin{itemize}
+        \item Ex 2.1: the site moments add up to the global moments; two displaced dipoles make a quadrupole.
+        \item The DMA sites carry only odd moments: $L=2$ adds nothing to $L=1$.
+        \item Ex 5.1: ranks needed $\propto 1/|\ln\rho|$. Smaller spheres beat more ranks.
+        \item Section 6: a single centre is limited by the size of the \emph{molecule}; DMA by the size of its
+              \emph{pieces}.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 10
+\begin{frame}{Take-home messages, and where next}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{enumerate}
+        \item A multipole expansion is valid only \textbf{outside its sphere of divergence}.
+        \item Outside, the error falls as $\rho^{L}$: the convergence ratio $\rho$ matters more than the rank $L$.
+        \item \textbf{Distributed} multipoles have small spheres, so they converge quickly close to the molecule,
+              with the same total moments.
+        \item Real molecules are not point charges: the electron density must first be \textbf{divided into atoms}.
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{After the session}
+      \begin{itemize}
+        \item Finish the exercises; solutions are at the end.
+        \item \textbf{A1, A2}: how to divide a density into atoms (KL divergence, stockholder / ISA), still in 1D.
+        \item \textbf{3\_computational}: real molecules (Psi4 + horton-part), penetration, SAPT(DFT).
+        \item \textbf{4\_workflow}: your own molecules.
+      \end{itemize}
+      \vspace{1ex}
+      \small Notation: A.\,J. Stone, \emph{The Theory of Intermolecular Forces}, 2nd ed. (OUP, 2013).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}
