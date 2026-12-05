@@ -9,6 +9,9 @@
 #   psi4 1.11       conda-forge builds exist for linux-64, osx-arm64 (Python 3.10-3.15)
 #   scipy < 1.17    required by horton-part 1.2.0
 #   numpy >= 2      required by qc-gbasis 1.0
+# ipympl, pythreejs and fortecubeview are needed only by the SAPT notebook (patkowski_chennai.ipynb).
+# To add them to an existing dmtut:  conda install -n dmtut -c conda-forge ipympl pythreejs
+#                                    conda run -n dmtut pip install fortecubeview
 # Windows: use WSL2 (Ubuntu) and run the commands above inside it.
 name: dmtut
 channels:
@@ -24,6 +27,8 @@ dependencies:
   - plotly
   - scikit-image          # marching cubes for isodensity surfaces (NB2)
   - ipywidgets
+  - ipympl                # %matplotlib ipympl (SAPT notebook)
+  - pythreejs             # 3D widgets used by fortecubeview (SAPT notebook)
   - jupyterlab
   - ipykernel
   - pyyaml
@@ -38,5 +43,6 @@ dependencies:
       - qpsolvers
       - horton-part==1.2.0
       - py3Dmol             # molecular structures in the notebooks (dmtools.viz.show_structure)
+      - fortecubeview       # F-SAPT .pdb and density .cube viewer (SAPT notebook)
 # Optional, for the mayavi viewer of Notebook 2, Section 7 (plotly is the default):
 #   conda install -c conda-forge mayavi      (or: pip install mayavi vtk)

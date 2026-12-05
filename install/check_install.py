@@ -65,7 +65,9 @@ def check_packages():
     mods = [("numpy", "numpy"), ("scipy", "scipy"), ("sympy", "sympy"), ("matplotlib", "matplotlib"),
             ("plotly", "plotly"), ("skimage", "scikit-image"), ("ipywidgets", "ipywidgets"),
             ("psi4", "psi4"), ("iodata", "qc-iodata"), ("grid", "qc-grid"), ("gbasis", "qc-gbasis"),
-            ("horton_part", "horton-part"), ("cvxopt", "cvxopt"), ("dmtools", "dmtools")]
+            ("horton_part", "horton-part"), ("cvxopt", "cvxopt"), ("dmtools", "dmtools"),
+            # used only by the SAPT notebook
+            ("ipympl", "ipympl"), ("pythreejs", "pythreejs"), ("fortecubeview", "fortecubeview")]
     for mod, name in mods:
         try:
             m = importlib.import_module(mod)

@@ -34,3 +34,6 @@ logs/
 
 # installation test report (send it if the test fails; not committed)
 install_test_report.txt
+
+# Presentation: kept separate from the tutorial material (AJM, 3 Dec 2026)
+presentation/
