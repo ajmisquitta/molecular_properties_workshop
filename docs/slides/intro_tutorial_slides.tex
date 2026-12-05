@@ -27,71 +27,77 @@
 
 % ---------------------------------------------------------------- 2
 \begin{frame}{The plan for the next hour: choose a route}
-  \begin{columns}[T]
-    \begin{column}{0.40\textwidth}
-      \textbf{Questions we will answer}
-      \begin{itemize}
-        \item When is a potential well described by a \blue{few multipole moments}?
-        \item Where does this \red{fail}? (the \emph{sphere of divergence})
-        \item Why are \blue{distributed} multipoles better?
-        \item \textbf{A}: \blue{interaction energies} from multipoles.
-        \item \textbf{B}: how different are \blue{two densities}? (the KL divergence)
-      \end{itemize}
-      \vspace{1ex}
-      \small Point charges and 1D densities only: no quantum chemistry.
-    \end{column}
-    \begin{column}{0.56\textwidth}
-      \textbf{Timetable}\\[1ex]
-      {\small\begin{tabular}{@{}rll@{}}
-        \toprule
-        min & \textbf{Route A}: energies & \textbf{Route B}: concepts \\
-        \midrule
-        0--5   & set-up & set-up \\
-        5--30  & \textbf{I1} multipole expansion & \textbf{I1} multipole expansion \\
-        30--55 & \textbf{I2} interaction energies & \textbf{A1} divergences, KL \\
-        55--60 & wrap-up & wrap-up \\
-        \bottomrule
-      \end{tabular}}
-      \vspace{2ex}
+  \small
+  \begin{tabular}{@{}rlll@{}}
+    \toprule
+    min & \textbf{Route A}: energies & \textbf{Route B}: concepts & \textbf{Route C}: the codes \\
+    \midrule
+    0--5   & set-up (light) & set-up (light) & check the full install \\
+    5--30  & \textbf{I1} multipole expansion & \textbf{I1} multipole expansion & \textbf{07a} XYZ $\to$ Psi4 $\to$ horton-part \\
+    30--55 & \textbf{I2} interaction energies & \textbf{A1} divergences, KL & \textbf{07b} models, errors, SAPT(DFT) \\
+    55--60 & wrap-up & wrap-up & wrap-up \\
+    \bottomrule
+  \end{tabular}
+  \vspace{2ex}
 
-      \small
-      \textbf{Route A} goes on to energies, towards the computational notebooks.\\[0.5ex]
-      \textbf{Route B} is a gentler introduction to the two key concepts of the course, the multipole expansion and
-      the Kullback--Leibler (KL) divergence. Choose it if these ideas are new to you.\\[0.5ex]
-      Do the other notebook (and A2) after the session.
+  \begin{columns}[T]
+    \begin{column}{0.31\textwidth}
+      \textbf{Route A}: when does a multipole expansion work, and how do we get \blue{interaction energies} from it?
+      Point charges only.
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \textbf{Route B}: a gentler introduction to the two key concepts, the \blue{multipole expansion} and the
+      \blue{Kullback--Leibler divergence}. Choose it if these ideas are new to you.
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \textbf{Route C}: for those who know the ideas and want to \blue{use Psi4 and horton-part} on real molecules
+      and try the workflow. Needs the \red{full installation, done before the session}.
     \end{column}
   \end{columns}
+  \vspace{2ex}
+  Do the other notebooks after the session: all routes lead to the same material.
 \end{frame}
 
 % ---------------------------------------------------------------- 3
-\begin{frame}[fragile]{Set-up: the lightweight route (recommended today)}
-  I1, I2, A1 and A2 need only \nb{numpy}, \nb{scipy}, \nb{matplotlib}, \nb{ipywidgets} and Jupyter.
-
-  \vspace{1ex}
-  \textbf{1. Get the repository}\vspace{-0.5ex}
+\begin{frame}[fragile]{Set-up}
+  \textbf{Get the repository} (all routes)\vspace{-0.5ex}
 {\footnotesize
 \begin{verbatim}
 git clone https://github.com/ajmisquitta/molecular_properties_workshop.git
 cd molecular_properties_workshop
 \end{verbatim}}
-  \vspace{-1ex}\textbf{2. Make a small environment} (either one)\vspace{-0.5ex}
-{\footnotesize
+  \vspace{-1.5ex}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \textbf{Routes A and B: a light environment}\\
+      \footnotesize I1, I2, A1, A2 need only numpy, scipy, matplotlib, ipywidgets and Jupyter (2 minutes).
+{\scriptsize
 \begin{verbatim}
 conda create -n mpintro -c conda-forge python=3.11 \
-             numpy scipy matplotlib ipywidgets jupyterlab
+      numpy scipy matplotlib ipywidgets jupyterlab
 conda activate mpintro
-                                  # ... or, without conda:
-python3 -m venv mpintro && source mpintro/bin/activate
-pip install numpy scipy matplotlib ipywidgets jupyterlab
+#   or: python3 -m venv mpintro
+#       source mpintro/bin/activate
+#       pip install numpy scipy matplotlib \
+#                   ipywidgets jupyterlab
+jupyter lab notebooks/
 \end{verbatim}}
-  \vspace{-1ex}\textbf{3. Start Jupyter}\vspace{-0.5ex}
-{\footnotesize
+      \footnotesize No Python? Upload the \nb{.ipynb} to Google Colab.
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \textbf{Route C: full install, \red{beforehand}}\\
+      \footnotesize Psi4, horton-part and \nb{dmtools}; 5--15 min and $\sim$3\,GB the first time; macOS or Linux
+      (Windows: WSL2).
+{\scriptsize
 \begin{verbatim}
-jupyter lab notebooks/          # I1, I2 in 1_introduction/, A1 in 2_aim_introduction/
+bash install/test_install.sh
+# ... INSTALLATION TEST PASSED (environment 'dmtut')
+conda activate dmtut
+jupyter lab notebooks/4_workflow/
 \end{verbatim}}
-  \vspace{-1ex}
-  \small\textbf{No Python on your laptop?} These notebooks are self-contained: upload the \nb{.ipynb} file to Google Colab
-  and run it there.
+      \footnotesize If the test fails, send \nb{install\_test\_report.txt}, and take Route A or B today.
+    \end{column}
+  \end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------- 5
@@ -120,6 +126,8 @@ jupyter lab notebooks/          # I1, I2 in 1_introduction/, A1 in 2_aim_introdu
         \item Predict before you run: ``will the error go up or down?''
         \item Units: atomic units throughout (bohr, hartree).
         \item The sliders (\nb{ipywidgets}) are optional; skip them if they do not appear.
+        \item Route C: 07a and 07b have \textbf{no exercises}. Everything you can change is in the
+              \textbf{Settings} cell at the top (molecule, basis, methods, folders).
       \end{itemize}
     \end{column}
   \end{columns}
@@ -184,7 +192,7 @@ jupyter lab notebooks/          # I1, I2 in 1_introduction/, A1 in 2_aim_introdu
 \end{frame}
 
 % ---------------------------------------------------------------- 8
-\begin{frame}{Route A. I2: interaction energies from multipoles}
+\begin{frame}{Route A. I2: interaction energies from multipoles (25 min)}
   \begin{columns}[T]
     \begin{column}{0.50\textwidth}
       Molecule A at the origin, B at $z=R$:
@@ -193,50 +201,31 @@ jupyter lab notebooks/          # I1, I2 in 1_introduction/, A1 in 2_aim_introdu
             \frac{Q^A_{l_A}\,Q^B_{l_B}}{R^{\,l_A+l_B+1}}
       \]
       \begin{itemize}
-        \item Each term falls off as $R^{-(l_A+l_B+1)}$; neutral, non-polar molecules: quadrupole--quadrupole $\propto R^{-5}$.
-        \item \textbf{Pseudo-molecules}: two opposed local dipoles ($\pm q$ at $\pm\delta$) at $\pm b$.
+        \item Each term falls off as $R^{-(l_A+l_B+1)}$.
+        \item \textbf{Pseudo-molecules}: two opposed local dipoles at $\pm b$.
         \item Convergence ratio = (sum of sphere radii)/(separation):
               $\rho_\mathrm{single} = 2(b+\delta)/R$, \ $\rho_\mathrm{DMA} = 2\delta/(R-2b)$.
         \item Distributing does \red{not} let you go closer; it makes the series converge \blue{much faster}.
+              Ranks needed $\propto 1/|\ln\rho|$.
       \end{itemize}
     \end{column}
     \begin{column}{0.46\textwidth}
-      \centering
-      \includegraphics[width=\textwidth]{figs/I2_dma_vs_single.png}\\
-      \tiny Relative error of the energy vs separation (I2, Section 5). Dashed: single centre, $L=2\dots8$.
-      Solid: DMA with site dipoles ($L=1$) and dipoles + octupoles ($L=3$).
-    \end{column}
-  \end{columns}
-\end{frame}
-
-% ---------------------------------------------------------------- 9
-\begin{frame}{Route A. I2: a route through the notebook (25 min)}
-  \begin{columns}[T]
-    \begin{column}{0.46\textwidth}
-      {\small\begin{tabular}{@{}lll@{}}
+      {\footnotesize\begin{tabular}{@{}lll@{}}
         \toprule
         \S & Topic & \\
         \midrule
-        1    & the formula (two dipoles) & \textbf{run} \\
+        1    & the formula (two dipoles) & run \\
         2    & pseudo-molecules & \textbf{Ex 2.1} \\
-        3--4 & exact energy; single centre & \textbf{run} \\
+        3--4 & exact energy; single centre & run \\
         5    & distributed model & \textbf{Ex 5.1} \\
-        6    & size of the molecule & \textbf{run} \\
+        6    & size of the molecule & run \\
         7    & interactive explorer & optional \\
         \bottomrule
-      \end{tabular}}
-
-      \vspace{1ex}\small \textbf{Ex} = do this exercise; \textbf{run} = run and read the Analysis cells.
-    \end{column}
-    \begin{column}{0.50\textwidth}
-      \textbf{Things to notice}
-      \begin{itemize}
-        \item Ex 2.1: the site moments add up to the global moments; two displaced dipoles make a quadrupole.
-        \item The DMA sites carry only odd moments: $L=2$ adds nothing to $L=1$.
-        \item Ex 5.1: ranks needed $\propto 1/|\ln\rho|$. Smaller spheres beat more ranks.
-        \item Section 6: a single centre is limited by the size of the \emph{molecule}; DMA by the size of its
-              \emph{pieces}.
-      \end{itemize}
+      \end{tabular}}\\[1ex]
+      \centering
+      \includegraphics[height=0.40\textheight]{figs/I2_dma_vs_single.png}\\
+      \tiny Relative error of the energy (I2, \S5). Dashed: single centre, $L=2\dots8$. Solid: DMA, site dipoles
+      ($L=1$) and dipoles + octupoles ($L=3$).
     \end{column}
   \end{columns}
 \end{frame}
@@ -277,6 +266,45 @@ jupyter lab notebooks/          # I1, I2 in 1_introduction/, A1 in 2_aim_introdu
   \end{columns}
 \end{frame}
 
+% ---------------------------------------------------------------- 9
+\begin{frame}{Route C. The workflow: 07a and 07b with Psi4 and horton-part}
+  \small\setlength{\itemsep}{0pt}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \textbf{07a} (25 min): the water dimer, one function call per step\\[0.5ex]
+      \begin{tabular}{@{}rl@{}}
+        1 & XYZ $\to$ structure (3D view) \\
+        2 & an editable Psi4 input (PBE0, GRAC) \\
+        3 & an editable horton-part input (MBIS, L-ISA) \\
+        4 & run Psi4 (a few minutes) \\
+        5 & run horton-part \\
+        6 & total and distributed multipoles; JSON record \\
+      \end{tabular}\\[1ex]
+      \textbf{07b} (20 min): the models put to the test\\[0.5ex]
+      \begin{tabular}{@{}rl@{}}
+        7 & the exact potential on the $\rho = 10^{-3}$ surface \\
+        8 & the errors of each model there (3D) \\
+        9 & a penetration model from the density tails \\
+        10 & $E^{(1)}_\mathrm{elst}$: SAPT(DFT) vs multipoles (+ pen.) \\
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{How to run it}
+      \begin{itemize}
+        \item First pass: default settings. All files go into a \textbf{container} folder, \nb{CONTAINER/SYSTEM/}.
+        \item While Psi4 runs, read the inputs of steps 2--3; you may edit them by hand.
+      \end{itemize}
+      \textbf{Then experiment} (change only the Settings cell)
+      \begin{itemize}
+        \item the formamide dimer (\nb{data/xyz/formamide\_A/B\_s22\_4.xyz}); stored SAPT(DFT) exists;
+        \item another S22 dimer (\nb{data/xyz/s22/}) with \nb{basis="aug-cc-pvdz"}, \nb{RUN\_SAPT = False};
+        \item more methods: \nb{methods=("mbis", "lisa", "isa")}.
+      \end{itemize}
+      \footnotesize Notebooks 01, 02 (\nb{3\_computational/}) explain each step in depth.
+    \end{column}
+  \end{columns}
+\end{frame}
+
 % ---------------------------------------------------------------- 10
 \begin{frame}{Take-home messages, and where next}
   \begin{columns}[T]
@@ -293,14 +321,13 @@ jupyter lab notebooks/          # I1, I2 in 1_introduction/, A1 in 2_aim_introdu
     \begin{column}{0.44\textwidth}
       \textbf{After the session}
       \begin{itemize}
-        \item Finish the exercises; solutions are at the end. Do the route you did not take.
+        \item Finish the exercises; solutions are at the end. Try the other routes.
         \item \textbf{A2}: dividing a density into atoms (stockholder, Hirshfeld-I, ISA), still in 1D.
         \item \textbf{3\_computational}: real molecules (Psi4, horton-part).
         \item \textbf{4\_workflow}: your own molecules.
       \end{itemize}
       \vspace{0.5ex}
-      \footnotesize Groups 3--4 need Psi4: run \nb{bash install/test\_install.sh} (5--15 min; Windows: WSL2).
-      See ``Where to start'' in \nb{README.md}.\\[0.5ex]
+      \footnotesize See ``Where to start'' in \nb{README.md} for the three learning paths.\\[0.5ex]
       Notation: A.\,J. Stone, \emph{The Theory of Intermolecular Forces}, 2nd ed. (OUP, 2013).
     \end{column}
   \end{columns}
