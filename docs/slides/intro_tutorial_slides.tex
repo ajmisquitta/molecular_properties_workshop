@@ -26,41 +26,46 @@
 \end{frame}
 
 % ---------------------------------------------------------------- 2
-\begin{frame}{The plan for the next hour}
+\begin{frame}{The plan for the next hour: choose a route}
   \begin{columns}[T]
-    \begin{column}{0.52\textwidth}
+    \begin{column}{0.40\textwidth}
       \textbf{Questions we will answer}
       \begin{itemize}
-        \item When can the potential of a molecule be replaced by a \blue{few multipole moments}?
-        \item Where does this \red{fail}, and why? (the \emph{sphere of divergence})
-        \item How do we get \blue{interaction energies} from multipoles?
-        \item Why are \blue{distributed} multipoles (one expansion per atom) so much better?
+        \item When is a potential well described by a \blue{few multipole moments}?
+        \item Where does this \red{fail}? (the \emph{sphere of divergence})
+        \item Why are \blue{distributed} multipoles better?
+        \item \textbf{A}: \blue{interaction energies} from multipoles.
+        \item \textbf{B}: how different are \blue{two densities}? (the KL divergence)
       \end{itemize}
       \vspace{1ex}
-      Everything is done with \textbf{point charges}: no quantum chemistry, no heavy installation.
+      \small Point charges and 1D densities only: no quantum chemistry.
     \end{column}
-    \begin{column}{0.44\textwidth}
+    \begin{column}{0.56\textwidth}
       \textbf{Timetable}\\[1ex]
-      \begin{tabular}{@{}rl@{}}
+      {\small\begin{tabular}{@{}rll@{}}
         \toprule
-        min & \\
+        min & \textbf{Route A}: energies & \textbf{Route B}: concepts \\
         \midrule
-        0--5   & set-up (next slides) \\
-        5--30  & \textbf{I1}: the multipole expansion \\
-        30--55 & \textbf{I2}: interaction energies \\
-        55--60 & wrap-up, where next \\
+        0--5   & set-up & set-up \\
+        5--30  & \textbf{I1} multipole expansion & \textbf{I1} multipole expansion \\
+        30--55 & \textbf{I2} interaction energies & \textbf{A1} divergences, KL \\
+        55--60 & wrap-up & wrap-up \\
         \bottomrule
-      \end{tabular}
+      \end{tabular}}
       \vspace{2ex}
 
-      \small Notebooks A1, A2 (atoms in molecules) and the computational notebooks are for \emph{after} the session.
+      \small
+      \textbf{Route A} goes on to energies, towards the computational notebooks.\\[0.5ex]
+      \textbf{Route B} is a gentler introduction to the two key concepts of the course, the multipole expansion and
+      the Kullback--Leibler (KL) divergence. Choose it if these ideas are new to you.\\[0.5ex]
+      Do the other notebook (and A2) after the session.
     \end{column}
   \end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------- 3
 \begin{frame}[fragile]{Set-up: the lightweight route (recommended today)}
-  I1 and I2 need only \nb{numpy}, \nb{scipy}, \nb{matplotlib}, \nb{ipywidgets} and Jupyter.
+  I1, I2, A1 and A2 need only \nb{numpy}, \nb{scipy}, \nb{matplotlib}, \nb{ipywidgets} and Jupyter.
 
   \vspace{1ex}
   \textbf{1. Get the repository}\vspace{-0.5ex}
@@ -82,34 +87,11 @@ pip install numpy scipy matplotlib ipywidgets jupyterlab
   \vspace{-1ex}\textbf{3. Start Jupyter}\vspace{-0.5ex}
 {\footnotesize
 \begin{verbatim}
-jupyter lab notebooks/1_introduction/
+jupyter lab notebooks/          # I1, I2 in 1_introduction/, A1 in 2_aim_introduction/
 \end{verbatim}}
   \vspace{-1ex}
-  \small\textbf{No Python on your laptop?} I1 and I2 are self-contained: upload the \nb{.ipynb} file to Google Colab
+  \small\textbf{No Python on your laptop?} These notebooks are self-contained: upload the \nb{.ipynb} file to Google Colab
   and run it there.
-\end{frame}
-
-% ---------------------------------------------------------------- 4
-\begin{frame}[fragile]{Set-up: the full route (for later)}
-  The computational notebooks (groups 3--5) need Psi4, horton-part and the support package \nb{dmtools}.
-  One script builds and tests everything:
-\begin{verbatim}
-bash install/test_install.sh    # builds env 'dmtut': 5-15 min
-conda activate dmtut
-jupyter lab notebooks/
-\end{verbatim}
-  It ends with \nb{INSTALLATION TEST PASSED}; if not, send \nb{install\_test\_report.txt}.
-  Windows: use WSL2 (Ubuntu).
-
-  \vspace{2ex}
-  \textbf{The repository}\\[0.5ex]
-  \begin{tabular}{@{}ll@{}}
-    \nb{notebooks/1\_introduction/}    & \textbf{I1, I2}: multipoles of point charges \quad $\leftarrow$ \red{today} \\
-    \nb{notebooks/2\_aim\_introduction/} & A1, A2: dividing a density into atoms (1D models) \\
-    \nb{notebooks/3\_computational/}   & 01, 02: real molecules with Psi4 + horton-part \\
-    \nb{notebooks/4\_workflow/}        & 07a, 07b: a scriptable workflow for your own molecules \\
-    \nb{README.md}                     & ``Where to start'': three learning paths \\
-  \end{tabular}
 \end{frame}
 
 % ---------------------------------------------------------------- 5
@@ -172,25 +154,27 @@ jupyter lab notebooks/
 % ---------------------------------------------------------------- 7
 \begin{frame}{I1: a route through the notebook (25 min)}
   \begin{columns}[T]
-    \begin{column}{0.44\textwidth}
-      {\small\begin{tabular}{@{}lll@{}}
+    \begin{column}{0.53\textwidth}
+      {\footnotesize\begin{tabular}{@{}llll@{}}
         \toprule
-        \S & Topic & \\
+        \S & Topic & Route A & Route B \\
         \midrule
-        1--3 & two charges; the expansion & \textbf{run} \\
-        4    & exact vs truncated maps & \textbf{run} \\
-        5    & sphere of divergence & \textbf{run} \\
-        6    & interactive explorer & optional \\
-        7    & convergence with rank & \textbf{Ex 7.1} \\
-        8    & origin dependence & if time \\
-        9    & distributed multipoles & \textbf{Ex 9.1} \\
+        1--3 & two charges; expansion & run & \textbf{Ex 3.1} \\
+        4    & exact vs truncated & run & run \\
+        5    & sphere of divergence & run & run \\
+        6    & interactive explorer & optional & \textbf{play} \\
+        7    & convergence & \textbf{Ex 7.1} & \textbf{Ex 7.1} \\
+        8    & origin dependence & if time & if time \\
+        9    & distributed & \textbf{Ex 9.1} & run \\
         \bottomrule
       \end{tabular}}
       \vspace{1ex}
 
-      \small \textbf{Ex} = do this exercise. Ex 9.1 is a ``false alley'': a formula that converges, but to the wrong answer.
+      \small \textbf{Ex} = do this exercise; run = run the cells and read the Analysis cells.\\[0.5ex]
+      Route B spends longer on the basics: Ex 3.1 (a linear quadrupole) and the explorer.
+      Ex 9.1 is a ``false alley'': a formula that converges, but to the wrong answer.
     \end{column}
-    \begin{column}{0.53\textwidth}
+    \begin{column}{0.44\textwidth}
       \centering
       \includegraphics[width=\textwidth]{figs/I1_sec9_errors.png}\\
       \tiny Six charges in two groups, $l \le 3$ (I1, Section 9). Single centre (left) vs one expansion per group
@@ -200,7 +184,7 @@ jupyter lab notebooks/
 \end{frame}
 
 % ---------------------------------------------------------------- 8
-\begin{frame}{I2: interaction energies from multipoles}
+\begin{frame}{Route A. I2: interaction energies from multipoles}
   \begin{columns}[T]
     \begin{column}{0.50\textwidth}
       Molecule A at the origin, B at $z=R$:
@@ -226,7 +210,7 @@ jupyter lab notebooks/
 \end{frame}
 
 % ---------------------------------------------------------------- 9
-\begin{frame}{I2: a route through the notebook (25 min)}
+\begin{frame}{Route A. I2: a route through the notebook (25 min)}
   \begin{columns}[T]
     \begin{column}{0.46\textwidth}
       {\small\begin{tabular}{@{}lll@{}}
@@ -257,6 +241,42 @@ jupyter lab notebooks/
   \end{columns}
 \end{frame}
 
+% ---------------------------------------------------------------- 9
+\begin{frame}{Route B. A1: how different are two densities? (25 min)}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      To divide a molecule into atoms we must measure how far an atom is from a reference (``pro-atom'') density:
+      \[
+        D_{\rm KL}(P\|Q) = \int P\ln\frac{P}{Q}\,{\rm d}x \ \ge 0 ,
+      \]
+      compared in 1D with $L^1$, $L^2$, Hellinger and Jensen--Shannon.
+      \begin{itemize}
+        \item KL responds to the \blue{ratio} $P/Q$, so tails count; $L^2$ squares them away.
+        \item KL is \red{not symmetric}: the forward KL punishes a $Q$ that fails to cover $P$; it is infinite
+              where $Q=0<P$.
+        \item Hence stockholder/ISA methods minimise $D_{\rm KL}(\rho_\mathrm{mol}\|\rho_\mathrm{pro})$ (A2).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      {\footnotesize\begin{tabular}{@{}lll@{}}
+        \toprule
+        \S & Topic & \\
+        \midrule
+        1--3 & densities, measures, two Gaussians & run (Ex 3.1) \\
+        4    & asymmetry of KL & \textbf{Ex 4.1} \\
+        5    & Laplace vs Gaussian tails & run \\
+        6--7 & a small tail; zero support & run \\
+        9    & interactive explorer & \textbf{play} \\
+        \bottomrule
+      \end{tabular}}\\[1ex]
+      \centering
+      \includegraphics[height=0.40\textheight]{figs/A1_laplace_vs_gaussian_local.png}\\
+      \tiny Laplace (exponential tail, like an atom) vs Gaussian of equal variance (A1, \S5): local contribution of
+      each measure. 54\,\% of $D_{\rm KL}(P\|Q)$ comes from $|x|>2$; 0.3\,\% of $L^2$.
+    \end{column}
+  \end{columns}
+\end{frame}
+
 % ---------------------------------------------------------------- 10
 \begin{frame}{Take-home messages, and where next}
   \begin{columns}[T]
@@ -266,19 +286,22 @@ jupyter lab notebooks/
         \item Outside, the error falls as $\rho^{L}$: the convergence ratio $\rho$ matters more than the rank $L$.
         \item \textbf{Distributed} multipoles have small spheres, so they converge quickly close to the molecule,
               with the same total moments.
-        \item Real molecules are not point charges: the electron density must first be \textbf{divided into atoms}.
+        \item Real molecules are not point charges: the density must first be \textbf{divided into atoms},
+              using the KL divergence (A1, A2).
       \end{enumerate}
     \end{column}
     \begin{column}{0.44\textwidth}
       \textbf{After the session}
       \begin{itemize}
-        \item Finish the exercises; solutions are at the end.
-        \item \textbf{A1, A2}: how to divide a density into atoms (KL divergence, stockholder / ISA), still in 1D.
-        \item \textbf{3\_computational}: real molecules (Psi4 + horton-part), penetration, SAPT(DFT).
+        \item Finish the exercises; solutions are at the end. Do the route you did not take.
+        \item \textbf{A2}: dividing a density into atoms (stockholder, Hirshfeld-I, ISA), still in 1D.
+        \item \textbf{3\_computational}: real molecules (Psi4, horton-part).
         \item \textbf{4\_workflow}: your own molecules.
       \end{itemize}
-      \vspace{1ex}
-      \small Notation: A.\,J. Stone, \emph{The Theory of Intermolecular Forces}, 2nd ed. (OUP, 2013).
+      \vspace{0.5ex}
+      \footnotesize Groups 3--4 need Psi4: run \nb{bash install/test\_install.sh} (5--15 min; Windows: WSL2).
+      See ``Where to start'' in \nb{README.md}.\\[0.5ex]
+      Notation: A.\,J. Stone, \emph{The Theory of Intermolecular Forces}, 2nd ed. (OUP, 2013).
     \end{column}
   \end{columns}
 \end{frame}
